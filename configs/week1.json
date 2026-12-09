@@ -7,10 +7,11 @@
   "measure_seconds": 1200.0,
   "deadline_seconds": 10.0,
   "total_h100_gpus": 12,
-  "qwen_efficiency_sensitivity": [0.1, 0.2, 0.3],
-  "arrival_profile": {"kind": "poisson", "reference": "mixed_rule_capacity", "loads": [0.3, 0.8, 1.2]},
+  "qwen_decode_memory_efficiency_sensitivity": [0.25, 0.5, 0.75],
+  "arrival_profile": {"kind": "poisson", "reference": "ideal_aggregate_mixed_capacity", "loads": [0.3, 0.8, 1.2]},
   "workload": {
     "kind": "task_conditional_lognormal",
+    "input_lognormal_sigma": 0.35,
     "source": "BizFinBench.v2 task counts; lengths are explicit scenario assumptions",
     "tasks": {
       "FQC": {"weight": 0.306, "input_tokens_mean": 1984, "output_tokens_median": 120, "output_tokens_sigma": 0.45, "routine": true},
@@ -26,7 +27,6 @@
       "reference_concurrency": 30,
       "weight_memory_gb": 39.7,
       "prefill_efficiency": 0.2,
-      "decode_memory_efficiency": 0.5,
       "h100_memory_bandwidth_gb_s": 3350.0,
       "overhead_seconds": 0.1,
       "prefill_source": "derived: 2 * active_params / (H100 FP8 peak * efficiency)",
@@ -56,7 +56,7 @@
     "all_deepseek": "all_deepseek",
     "mixed_rule": "routine_to_qwen_otherwise_deepseek",
     "random_mixed": "random_with_capacity_share",
-    "queue_aware": "choose_lower_estimated_wait_with_deepseek_preference_margin",
+    "queue_aware": "choose_lower_online_wait_estimate_with_deepseek_preference_margin",
     "queue_switch_margin_seconds": 0.0
   },
   "quality_scenarios": {

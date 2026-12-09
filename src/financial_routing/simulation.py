@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import heapq
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 H100_FP8_TFLOPS = 1979.0
@@ -40,23 +40,44 @@ class Request:
 
 @dataclass
 class Replica:
-    """FCFS pool of identical effective servers; times are known completion times."""
+    """FCFS pool with an online estimator separated from exact scheduler state."""
 
     finish_times: list[float]
+    prior_mean_service: float
+    arrived: int = 0
+    started: int = 0
+    completed: int = 0
+    completed_service_sum: float = 0.0
+    history: list[tuple[float, float]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         heapq.heapify(self.finish_times)
 
-    def estimated_wait(self, now: float) -> float:
-        # A free slot means no wait. Only when every slot is busy does FCFS put
-        # the new arrival behind the latest of the current completion times.
-        residuals = sorted(max(0.0, finish - now) for finish in self.finish_times)
-        return 0.0 if residuals[0] == 0.0 else residuals[-1]
+    def observable_wait(self, now: float) -> float:
+        """Estimate wait from active/queued counts and completed durations only.
+
+        Exact finish times drive the environment scheduler but are never read by
+        the router. Active count is observable; residual durations are not.
+        """
+        while self.history and self.history[0][0] <= now:
+            _, service = heapq.heappop(self.history)
+            self.completed += 1
+            self.completed_service_sum += service
+        active = self.started - self.completed
+        queued = max(0, self.arrived - self.started)
+        mean_service = (
+            self.completed_service_sum / self.completed
+            if self.completed else self.prior_mean_service
+        )
+        slots = len(self.finish_times)
+        return queued * mean_service / slots + (mean_service if active >= slots else 0.0)
 
     def start_and_finish(self, arrival: float, service: float) -> tuple[float, float]:
         begin = max(arrival, self.finish_times[0])
         finish = begin + service
         heapq.heapreplace(self.finish_times, finish)
+        self.started += 1
+        heapq.heappush(self.history, (finish, service))
         return begin, finish
 
 
@@ -88,7 +109,7 @@ def mean_workload(config: dict[str, Any]) -> tuple[float, float, float]:
     return input_mean, output_mean, routine
 
 
-def make_deployments(config: dict[str, Any], qwen_efficiency: float, pool: str) -> dict[str, Deployment]:
+def make_deployments(config: dict[str, Any], qwen_memory_efficiency: float, pool: str) -> dict[str, Deployment]:
     raw = config["deployments"]
     counts = config["pools"][pool]
     if sum(counts[m] * raw[m]["gpus_per_replica"] for m in counts) != config["total_h100_gpus"]:
@@ -97,9 +118,8 @@ def make_deployments(config: dict[str, Any], qwen_efficiency: float, pool: str) 
     compute_rate = H100_FP8_TFLOPS * 1e12 * q["prefill_efficiency"]
     prefill = compute_rate / (2 * q["active_params_billion"] * 1e9)
     # Decode compute scales with active batch; calibrate to the same B=30 as DeepSeek.
-    compute_tpot = q["reference_concurrency"] * 2 * q["active_params_billion"] * 1e9 / (H100_FP8_TFLOPS * 1e12 * qwen_efficiency)
-    memory_efficiency = q["decode_memory_efficiency"] * qwen_efficiency / 0.2
-    memory_tpot = q["weight_memory_gb"] / (q["h100_memory_bandwidth_gb_s"] * memory_efficiency)
+    compute_tpot = q["reference_concurrency"] * 2 * q["active_params_billion"] * 1e9 / (H100_FP8_TFLOPS * 1e12 * q["prefill_efficiency"])
+    memory_tpot = q["weight_memory_gb"] / (q["h100_memory_bandwidth_gb_s"] * qwen_memory_efficiency)
     tpot = max(compute_tpot, memory_tpot)
     d = raw["deepseek"]
     return {
@@ -119,14 +139,55 @@ def service_seconds(request: Request, deployment: Deployment) -> float:
     )
 
 
-def reference_capacity(config: dict[str, Any], qwen_efficiency: float) -> float:
+def reference_capacity(config: dict[str, Any], qwen_memory_efficiency: float) -> float:
+    """Ideal aggregate mixed-pool capacity, assuming perfectly splittable routing."""
     input_mean, output_mean, _ = mean_workload(config)
     proxy = Request(0, 0, "", False, round(input_mean), round(output_mean), 0, 0)
-    deployments = make_deployments(config, qwen_efficiency, "mixed_rule")
+    deployments = make_deployments(config, qwen_memory_efficiency, "mixed_rule")
     return sum(
         dep.replicas * dep.reference_concurrency / service_seconds(proxy, dep)
         for dep in deployments.values()
     )
+
+
+def strategy_capacities(config: dict[str, Any], qwen_memory_efficiency: float) -> dict[str, float]:
+    """Capacity under each policy; static rules use conditional task lengths."""
+    tasks = config["workload"]["tasks"]
+    groups = {
+        group: [t for t in tasks.values() if t["routine"] == (group == "routine")]
+        for group in ("routine", "hard")
+    }
+    result: dict[str, float] = {}
+    for strategy in config["pools"]:
+        deployments = make_deployments(config, qwen_memory_efficiency, strategy)
+        if strategy in ("all_qwen", "all_deepseek"):
+            model = strategy.removeprefix("all_")
+            result[strategy] = deployments[model].replicas * deployments[model].reference_concurrency / service_seconds(
+                Request(0, 0, "", False, round(mean_workload(config)[0]), round(mean_workload(config)[1]), 0, 0), deployments[model]
+            )
+        elif strategy == "mixed_rule":
+            legs = []
+            for group, model in (("routine", "qwen"), ("hard", "deepseek")):
+                weight = sum(t["weight"] for t in groups[group])
+                input_mean = sum(t["weight"] * t["input_tokens_mean"] for t in groups[group]) / weight
+                output_mean = sum(
+                    t["weight"] * t["output_tokens_median"] * math.exp(t["output_tokens_sigma"] ** 2 / 2)
+                    for t in groups[group]
+                ) / weight
+                dep = deployments[model]
+                legs.append(dep.replicas * dep.reference_concurrency / weight / service_seconds(
+                    Request(0, 0, "", False, round(input_mean), round(output_mean), 0, 0), dep
+                ))
+            result[strategy] = min(legs)
+        else:
+            # Capacity-balanced random and queue-aware routing can ideally use both legs.
+            result[strategy] = sum(
+                dep.replicas * dep.reference_concurrency / service_seconds(
+                    Request(0, 0, "", False, round(mean_workload(config)[0]), round(mean_workload(config)[1]), 0, 0), dep
+                )
+                for dep in deployments.values()
+            )
+    return result
 
 
 def sample_requests(config: dict[str, Any], lam: float, seed: int) -> list[Request]:
@@ -142,7 +203,7 @@ def sample_requests(config: dict[str, Any], lam: float, seed: int) -> list[Reque
         task = rng.choices(names, weights=[tasks[n]["weight"] for n in names])[0]
         spec = tasks[task]
         # Lognormal is normalized to the requested mean input length.
-        sigma = 0.35
+        sigma = config["workload"]["input_lognormal_sigma"]
         input_tokens = max(16, round(spec["input_tokens_mean"] * math.exp(rng.gauss(-sigma * sigma / 2, sigma))))
         output_tokens = max(8, round(spec["output_tokens_median"] * math.exp(rng.gauss(-spec["output_tokens_sigma"] ** 2 / 2, spec["output_tokens_sigma"]))))
         requests.append(Request(len(requests), arrival, task, spec["routine"], input_tokens, output_tokens, rng.random(), rng.random()))
@@ -151,16 +212,19 @@ def sample_requests(config: dict[str, Any], lam: float, seed: int) -> list[Reque
 
 
 def simulate(
-    config: dict[str, Any], requests: list[Request], strategy: str, qwen_efficiency: float, quality_scenario: str
+    config: dict[str, Any], requests: list[Request], strategy: str, qwen_memory_efficiency: float, quality_scenario: str
 ) -> Result:
-    deployments = make_deployments(config, qwen_efficiency, strategy)
+    deployments = make_deployments(config, qwen_memory_efficiency, strategy)
+    input_mean, output_mean, _ = mean_workload(config)
+    mean_request = Request(0, 0, "", False, round(input_mean), round(output_mean), 0, 0)
     queues = {
-        name: Replica([0.0] * (dep.replicas * dep.reference_concurrency))
+        name: Replica(
+            [0.0] * (dep.replicas * dep.reference_concurrency),
+            prior_mean_service=service_seconds(mean_request, dep),
+        )
         for name, dep in deployments.items() if dep.replicas
     }
     quality = config["quality_scenarios"][quality_scenario]
-    input_mean, output_mean, _ = mean_workload(config)
-    mean_request = Request(0, 0, "", False, round(input_mean), round(output_mean), 0, 0)
     capacity = {
         name: dep.replicas * dep.reference_concurrency / service_seconds(mean_request, dep)
         for name, dep in deployments.items() if dep.replicas
@@ -176,9 +240,12 @@ def simulate(
     end = start + config["measure_seconds"]
     switch_margin = config["routing"]["queue_switch_margin_seconds"]
 
+    measured_arrivals = 0
     for request in requests:
-        if request.arrival < start or request.arrival >= end:
-            continue
+        if request.arrival >= end:
+            break
+        measured = request.arrival >= start
+        measured_arrivals += int(measured)
         service = {name: service_seconds(request, dep) for name, dep in deployments.items() if dep.replicas}
         if strategy == "all_qwen":
             model = "qwen"
@@ -191,14 +258,17 @@ def simulate(
         elif strategy == "queue_aware":
             model = "qwen"
             if not request.routine:
-                qwen_wait = queues["qwen"].estimated_wait(request.arrival)
-                deepseek_wait = queues["deepseek"].estimated_wait(request.arrival)
+                qwen_wait = queues["qwen"].observable_wait(request.arrival)
+                deepseek_wait = queues["deepseek"].observable_wait(request.arrival)
                 if deepseek_wait <= qwen_wait + switch_margin:
                     model = "deepseek"
         else:
             raise ValueError(f"Unknown strategy {strategy}")
         queue = queues[model]
+        queue.arrived += 1
         begin, finish = queue.start_and_finish(request.arrival, service[model])
+        if not measured:
+            continue
         routed[model] += 1
         latency = finish - request.arrival
         timely = latency <= config["deadline_seconds"]
@@ -214,7 +284,7 @@ def simulate(
         waits.append(max(0.0, begin - request.arrival))
         latencies.append(latency)
         output_tokens += request.output_tokens
-    return Result(len([r for r in requests if start <= r.arrival < end]), completed, on_time, timed_out,
+    return Result(measured_arrivals, completed, on_time, timed_out,
                   correct, correct_on_time, waits, latencies, output_tokens, routed)
 
 
@@ -234,7 +304,8 @@ def summarize(result: Result) -> dict[str, Any]:
         "completed": result.completed,
         "on_time_rate": result.on_time / n,
         "timeout_rate": result.timed_out / n,
-        "accuracy_if_completed": result.correct / n,
+        "quality_rate_all_arrivals": result.correct / n,
+        "accuracy_if_on_time": result.correct_on_time / max(1, result.on_time),
         "correct_on_time_rate": result.correct_on_time / n,
         "mean_wait_seconds": sum(result.waits) / n,
         "p95_wait_seconds": ordered_waits[max(0, math.ceil(0.95 * len(ordered_waits)) - 1)] if ordered_waits else 0.0,
@@ -242,5 +313,10 @@ def summarize(result: Result) -> dict[str, Any]:
         "p95_latency_seconds": ordered_latencies[max(0, math.ceil(0.95 * len(ordered_latencies)) - 1)] if ordered_latencies else 0.0,
         "output_tokens": result.output_tokens,
         "routed": result.routed,
-        "accounting_balanced": result.completed == result.arrivals,
+        "accounting_balanced": (
+            result.completed == result.arrivals
+            and result.on_time + result.timed_out == result.arrivals
+            and sum(result.routed.values()) == result.arrivals
+            and len(result.waits) == len(result.latencies) == result.arrivals
+        ),
     }

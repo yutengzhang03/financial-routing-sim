@@ -35,7 +35,7 @@
 | Qwen4-35B-A3B-FP8 | revision `96ea0a85…`；1×H100；GPU 权重约39.7GB | 官方模型卡/配方 | 无匹配 B=30 的 H100 服务曲线；KV 安全并发未实测 |
 | DeepSeek-V4-Flash | revision `60d8d707…`；第三方 4×H100 TP4 | 第三方一手测量 | 字符/token 转换、平均输出为推导；与官方混合精度表述需区分 |
 | DeepSeek 性能点 | TTFT 0.2648s、TPOT 0.0214s、1293.77 output tok/s、8.5876 req/s | 第三方 compiled/CUDA graph 工况 | 2000字符、30 runners、max output 300，不是金融容量 |
-| Qwen 服务速度 | prefill/decode 受算力与显存带宽共同约束 | **理论推导＋效率假设** | η=0.1/0.2/0.3 敏感性不能替代实测 |
+| Qwen 服务速度 | prefill/decode 受算力与显存带宽共同约束 | **理论推导＋效率假设** | decode 内存效率 0.25/0.5/0.75 敏感性不能替代实测 |
 
 DeepSeek 性能快照固定为 `kaitakuai/experiments@64255bf6384ee3880f51a15a191fb819cbdc195c`。
 
