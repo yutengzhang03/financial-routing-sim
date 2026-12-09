@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "name": "week1-single-turn",
+  "seed": 20261209,
+  "repetitions": 20,
+  "warmup_seconds": 300.0,
+  "measure_seconds": 1200.0,
+  "deadline_seconds": 10.0,
+  "total_h100_gpus": 12,
+  "qwen_efficiency_sensitivity": [0.1, 0.2, 0.3],
+  "arrival_profile": {"kind": "poisson", "reference": "mixed_rule_capacity", "loads": [0.3, 0.8, 1.2]},
+  "workload": {
+    "kind": "task_conditional_lognormal",
+    "source": "BizFinBench.v2 task counts; lengths are explicit scenario assumptions",
+    "tasks": {
+      "FQC": {"weight": 0.306, "input_tokens_mean": 1984, "output_tokens_median": 120, "output_tokens_sigma": 0.45, "routine": true},
+      "ELR": {"weight": 0.603, "input_tokens_mean": 437, "output_tokens_median": 180, "output_tokens_sigma": 0.55, "routine": false},
+      "CI": {"weight": 0.091, "input_tokens_mean": 2267, "output_tokens_median": 240, "output_tokens_sigma": 0.60, "routine": false}
+    }
+  },
+  "deployments": {
+    "qwen": {
+      "model": "Qwen/Qwen4-35B-A3B-FP8",
+      "gpus_per_replica": 1,
+      "active_params_billion": 3.0,
+      "reference_concurrency": 30,
+      "weight_memory_gb": 39.7,
+      "prefill_efficiency": 0.2,
+      "decode_memory_efficiency": 0.5,
+      "h100_memory_bandwidth_gb_s": 3350.0,
+      "overhead_seconds": 0.1,
+      "prefill_source": "derived: 2 * active_params / (H100 FP8 peak * efficiency)",
+      "decode_source": "derived: concurrency * 2 * active_params / (H100 FP8 peak * efficiency)"
+    },
+    "deepseek": {
+      "model": "deepseek-ai/DeepSeek-V4-Flash",
+      "gpus_per_replica": 4,
+      "prefill_tokens_per_second": 8940.023,
+      "reference_concurrency": 30,
+      "ttft_seconds": 0.2648,
+      "tpot_seconds": 0.0214,
+      "aggregate_output_tokens_per_second": 1293.7693,
+      "output_tokens_per_request_derived": 150.6555,
+      "source": "kaitakuai 2026-07-24, compiled s2_short_prompt_high_concurrency"
+    }
+  },
+  "pools": {
+    "all_qwen": {"qwen": 12, "deepseek": 0},
+    "all_deepseek": {"qwen": 0, "deepseek": 3},
+    "mixed_rule": {"qwen": 8, "deepseek": 1},
+    "random_mixed": {"qwen": 8, "deepseek": 1},
+    "queue_aware": {"qwen": 8, "deepseek": 1}
+  },
+  "routing": {
+    "all_qwen": "all_qwen",
+    "all_deepseek": "all_deepseek",
+    "mixed_rule": "routine_to_qwen_otherwise_deepseek",
+    "random_mixed": "random_with_capacity_share",
+    "queue_aware": "choose_lower_estimated_wait_with_deepseek_preference_margin",
+    "queue_switch_margin_seconds": 0.0
+  },
+  "quality_scenarios": {
+    "equal": {"qwen": {"routine": 0.85, "hard": 0.85}, "deepseek": {"routine": 0.85, "hard": 0.85}, "status": "assumption"},
+    "complementary": {"qwen": {"routine": 0.95, "hard": 0.65}, "deepseek": {"routine": 0.93, "hard": 0.90}, "status": "assumption_not_measured"},
+    "deepseek_advantage": {"qwen": {"routine": 0.97, "hard": 0.70}, "deepseek": {"routine": 0.95, "hard": 0.93}, "status": "assumption_not_measured"}
+  },
+  "provenance": {
+    "hardware": "NVIDIA H100 SXM 80GB; FP8 dense peak 1979 TFLOPS (without sparsity)",
+    "hardware_url": "https://www.nvidia.com/en-eu/data-center/h100/",
+    "deepseek_url": "https://raw.githubusercontent.com/kaitakuai/experiments/main/2026-07/deepseek-v4-flash-4xh100/compressa-perf-comparison.md",
+    "qwen_url": "https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B.json?hardware=h100",
+    "workload_url": "https://arxiv.org/html/2601.06401v2#S3.SS4",
+    "warning": "Output lengths, arrival rates, SLA, efficiency and quality are assumptions, not company data or target-model financial measurements."
+  }
+}

@@ -6,6 +6,7 @@
 venv/
 __pycache__/
 *.py[cod]
+*.egg-info/
 .cache/
 .pytest_cache/
 models/
@@ -13,6 +14,11 @@ models/
 *.gguf
 data/
 runs/
-outputs/
+outputs/*
+!outputs/week1/
+outputs/week1/*
+!outputs/week1/report.md
+!outputs/week1/summary.csv
+!outputs/week1/manifest.json
 *.sqlite*
 *.db

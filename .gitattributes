@@ -1,0 +1,3 @@
+# Vendored evidence is kept byte-for-byte as fetched, including Markdown spacing.
+docs/evidence/*.md -whitespace
+outputs/week1/summary.csv whitespace=-blank-at-eol

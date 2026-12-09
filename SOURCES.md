@@ -24,3 +24,19 @@
 **来源/日期/版本 → 模型与精度 → GPU/卡数/并行 → 引擎 → 输入输出长度 → 并发与调度 → 缓存/MTP → 指标与单位 → 实测/推导/假设及适用范围。**
 
 当前缺口：目标输入分布、目标实际输出分布、两模型可比H100服务曲线。完整早期调研记录保留在Git历史中。
+
+## 第一周冻结的服务证据（2026-12-09）
+
+快照见 [`docs/evidence/`](docs/evidence/)，完整方法见 [`docs/WEEK1_METHODOLOGY.md`](docs/WEEK1_METHODOLOGY.md)。
+
+| 对象 | 第一轮采用 | 来源类别 | 仍未解决 |
+|---|---|---|---|
+| H100 SXM 80GB | FP8 dense 1979 TFLOPS，带宽 3.35TB/s | NVIDIA 官方规格 | 稀疏峰值 3958 不用于 dense 理论估算 |
+| Qwen4-35B-A3B-FP8 | revision `96ea0a85…`；1×H100；GPU 权重约39.7GB | 官方模型卡/配方 | 无匹配 B=30 的 H100 服务曲线；KV 安全并发未实测 |
+| DeepSeek-V4-Flash | revision `60d8d707…`；第三方 4×H100 TP4 | 第三方一手测量 | 字符/token 转换、平均输出为推导；与官方混合精度表述需区分 |
+| DeepSeek 性能点 | TTFT 0.2648s、TPOT 0.0214s、1293.77 output tok/s、8.5876 req/s | 第三方 compiled/CUDA graph 工况 | 2000字符、30 runners、max output 300，不是金融容量 |
+| Qwen 服务速度 | prefill/decode 受算力与显存带宽共同约束 | **理论推导＋效率假设** | η=0.1/0.2/0.3 敏感性不能替代实测 |
+
+DeepSeek 性能快照固定为 `kaitakuai/experiments@64255bf6384ee3880f51a15a191fb819cbdc195c`。
+
+**第一轮明确未冻结**：两模型逐题金融正确率、真实输出长度、公司 QPS/SLA、Qwen KV 容量。它们在实验中均为显式情景或待验证条件，不能从公开总体 benchmark 分数反推。
