@@ -274,11 +274,15 @@ def simulate(
             model = "deepseek" if request.route_uniform < ds_share else "qwen"
         elif strategy == "queue_aware":
             model = "qwen"
-            if not request.routine:
-                qwen_wait = queues["qwen"].observable_wait(request.arrival)
-                deepseek_wait = queues["deepseek"].observable_wait(request.arrival)
-                if deepseek_wait <= qwen_wait + switch_margin:
+            qwen_wait = queues["qwen"].observable_wait(request.arrival)
+            deepseek_wait = queues["deepseek"].observable_wait(request.arrival)
+            if request.routine:
+                # Routine work prefers Qwen, but may spill to an idle/less busy
+                # strong pool instead of building an unbounded weak-model queue.
+                if deepseek_wait + switch_margin < qwen_wait:
                     model = "deepseek"
+            elif deepseek_wait <= qwen_wait + switch_margin:
+                model = "deepseek"
         else:
             raise ValueError(f"Unknown strategy {strategy}")
         queue = queues[model]

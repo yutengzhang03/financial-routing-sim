@@ -34,7 +34,7 @@
 | 参考并发 | B=30 | 与 DeepSeek 测点对齐；Qwen 的 KV 可行性未验证 |
 | 固定开销 | Qwen 0.1s；DeepSeek 由测点扣除 prefill 推导 | 简化 kernel/调度开销 |
 | 质量情景 | equal / complementary / deepseek_advantage | 不含逐题实测；只检验路由机制的条件性收益 |
-| 队列感知偏好 | 难题选择在线等待估计较短的池，平手优先 DeepSeek | 仅用活跃/排队计数与已完成请求平均时长；不使用精确剩余时间 |
+| 队列感知偏好 | 难题平手优先 DeepSeek；常规任务优先 Qwen，但 Qwen 更拥堵时溢出到 DeepSeek | 仅用活跃/排队计数与已完成请求平均时长；不使用精确剩余时间 |
 | 排队 | FCFS，c×B 有效槽，超时不撤销 | 不模拟 KV 分页、抢占、continuous batching |
 | Demo 缓存策略 | 结束释放/30s/5min → 0%/15%/35% 等效 prefill 命中 | UI 交互近似，不是真实 KV 保留模拟 |
 | Demo 统计窗口 | 3 种子、120s 预热、300s 测量 | 为交互速度缩短；正式实验使用完整窗口 |

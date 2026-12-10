@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from financial_routing.demo import build_config, feasible_strategies, run_dynamic
-from financial_routing.simulation import Request, make_deployments, service_seconds
+from financial_routing.simulation import Request, make_deployments, sample_requests, service_seconds, simulate
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,6 +39,42 @@ def test_cache_policy_reduces_effective_prefill():
     a = service_seconds(request, make_deployments(released, 0.5, "all_qwen")["qwen"])
     b = service_seconds(request, make_deployments(cached, 0.5, "all_qwen")["qwen"])
     assert b < a
+
+
+def test_queue_aware_spills_routine_work_to_idle_strong_pool():
+    config = build_config({"scenario": "benchmark", "strong_gpus": 36, "cache_policy": "release"})
+    config["warmup_seconds"] = 0.0
+    config["measure_seconds"] = 2.0
+    requests = sample_requests(config, 400.0, 42)
+    result = simulate(config, requests, "queue_aware", 0.5, "complementary", capture_trace=True)
+    routine_ids = {r.request_id for r in requests if r.routine}
+    spilled = [e for e in result.trace if e["type"] == "route" and e["model"] == "deepseek" and e["id"] in routine_ids]
+    assert spilled, "Routine requests should use idle strong capacity instead of flooding Qwen"
+
+
+def test_strong_pool_does_not_idle_while_qwen_backlog_grows():
+    data = run_dynamic({
+        "scenario": "benchmark", "strong_gpus": 36, "load": 1.2,
+        "weight_0": 0.31, "weight_1": 0.6, "weight_2": 0.09,
+        "input_scale": 1, "output_scale": 1, "cache_policy": "release",
+    })
+    requests = {}
+    for event in data["events"]:
+        request = requests.setdefault(event["id"], {})
+        if event["type"] == "arrive":
+            request["arrival"] = event["t"]
+        elif event["type"] == "route":
+            request["model"] = event["model"]
+        elif event["type"] == "start":
+            request["start"] = event["t"]
+        elif event["type"] == "finish":
+            request["finish"] = event["t"]
+    start = min(r["arrival"] for r in requests.values())
+    for fraction in (0.2, 0.3, 0.4, 0.5, 0.6):
+        t = start + (data["duration"] - start) * fraction
+        qwen_queue = sum(r["model"] == "qwen" and r["arrival"] <= t < r["start"] for r in requests.values())
+        ds_busy = sum(r["model"] == "deepseek" and r["arrival"] <= t < r["finish"] for r in requests.values())
+        assert not (qwen_queue > 100 and ds_busy == 0)
 
 
 def test_dynamic_trace_has_ordered_lifecycle_and_conservation():

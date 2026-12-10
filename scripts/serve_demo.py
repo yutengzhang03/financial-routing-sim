@@ -53,11 +53,16 @@ class DemoHandler(SimpleHTTPRequestHandler):
 
     def _json(self, payload, status=200):
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            # Slider changes can abort fetches while a short simulation is still
+            # running. A disconnected client is not a server failure.
+            self.close_connection = True
 
     def log_message(self, fmt, *args):
         if "/api/" not in str(args[0] if args else ""):
