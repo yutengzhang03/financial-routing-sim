@@ -1,67 +1,81 @@
-const $=id=>document.getElementById(id), ids=['hcards','rate','window','mix','input_scale','output_scale','share','seqs','tokens','kv','policy','seed'];
-let data=null,selected=null,t=0,playing=false,last=0,view='lab',chosen='',dirty=false,renderAt=0;
-const repName=n=>{let s='';do{s=String.fromCharCode(65+n%26)+s;n=Math.floor(n/26)-1}while(n>=0);return s};
-const fmt=(v,n=1)=>v==null?'—':Number(v).toLocaleString('zh-CN',{maximumFractionDigits:n,minimumFractionDigits:n});
-const tasks={FQC:'金融计算',ELR:'事件逻辑',CI:'反事实推理',FDD:'数据核对',AIT:'信息溯源',FRA:'财报分析'};
-const weights={short:[.4,.3,.3,0,0,0],production:[.2,.1,.1,.25,.2,.15],doc_heavy:[.1,.05,.05,.2,.2,.4]},colors=['#55e6c1','#a78bfa','#60a5fa','#f6bf66','#51b8ce','#d393cc'];
-function config(){return Object.fromEntries(ids.map(id=>[id,['mix','kv','policy'].includes(id)?$(id).value:Number($(id).value)]))}
-function labels(){const c=config();$('hcards-v').textContent=`${c.hcards} / 48 · ${Math.round(c.hcards/48*100)}%`;$('rate-v').textContent=c.rate+' req/s';$('input_scale-v').textContent=c.input_scale+'×';$('output_scale-v').textContent=c.output_scale+'×';$('share-v').textContent=Math.round(c.share*100)+'%';$('deployment').textContent=`H ${c.hcards/4}副本 × 4卡  ·  L ${48-c.hcards}副本 × 1卡`;if(data){dirty=true;$('stale').hidden=false;$('status').textContent='配置待应用 · 当前结果仍对应上次运行'}}
-ids.forEach(id=>$(id).addEventListener('input',labels));labels();
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{view=b.dataset.tab;if(view==='lab'){playing=false;$('play').textContent='播放'}document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));$('lab').hidden=view!=='lab';$('live').hidden=view!=='live';renderLive();draw()});
-document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{let p={light:{rate:2,mix:'short',input_scale:1,output_scale:1},busy:{rate:12,mix:'production',input_scale:1,output_scale:1},docs:{rate:6,mix:'doc_heavy',input_scale:1.5,output_scale:1}}[b.dataset.preset];Object.entries(p).forEach(([k,v])=>$(k).value=v);labels()});
-async function run(){playing=false;$('play').textContent='播放';$('run').disabled=true;ids.forEach(id=>$(id).disabled=true);$('status').textContent='本地计算中，比较三种路由…';const start=performance.now();try{const response=await fetch('/api/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(config())});const value=await response.json();if(!response.ok)throw Error(value.error||response.status);data=value;selected=data.runs.find(r=>r.policy===data.config.policy);dirty=false;$('stale').hidden=true;t=0;cardPositions.clear();chosen=data.layout.H?'H-0':'L-0';$('seek').max=data.end;$('seek').value=0;$('endtime').textContent=fmt(data.end)+'s';renderStatic();buildReplicas();renderLive();draw();$('status').textContent=`已完成 · ${data.jobs.length}条请求 × 3策略 · ${fmt((performance.now()-start)/1000)}s`;}catch(e){$('status').textContent='计算失败：'+e.message;}finally{$('run').disabled=false;ids.forEach(id=>$(id).disabled=false)}}
-$('run').onclick=run;
-function renderStatic(){let m=selected.metrics;$('kpis').innerHTML=[['P95完整响应',fmt(m.p95_e2e_s),'秒 · 全部到达请求'],['窗口内吞吐',fmt(m.throughput_rps,2),'req/s · 不含排空'],['期末等待',fmt(m.waiting_at_horizon,0),'条 · 不含运行中'],['120s内完成',fmt(m.deadline_hit_rate*100)+'%','演示服务目标']].map(([a,b,c])=>`<div class="kpi"><span>${a}</span><b>${b}</b><small>${c}</small></div>`).join('');$('splitLabel').textContent=`${data.config.hcards} H / ${48-data.config.hcards} L`;$('gpu').innerHTML=Array.from({length:48},(_,i)=>`<div class="gpu-cell ${i<data.config.hcards?'h':''}" title="GPU ${i+1} · ${i<data.config.hcards?'H':'L'}"></div>`).join('');const max=Math.max(1,...data.runs.map(r=>r.metrics.p95_e2e_s||0));$('bars').innerHTML=data.runs.map(r=>`<div class="barrow ${r===selected?'selected':''}"><div><span>${r.label}${r.effective.startsWith('all_')?'（单模型）':''}</span><b>${fmt(r.metrics.p95_e2e_s)}s</b></div><div class="track"><i style="width:${100*(r.metrics.p95_e2e_s||0)/max}%"></i></div></div>`).join('');$('workload').innerHTML=`<span><b>${data.jobs.length}</b> 条合成金融请求</span><span>输入均值 <b>${fmt(data.means.input,0)}</b> token</span><span>输出均值 <b>${fmt(data.means.output,0)}</b> token</span><span>${data.config.window}s 到达窗口</span>`;let w=weights[data.config.mix];let cumulative=0;const stops=w.map((v,i)=>{let start=cumulative;cumulative+=v*100;return `${colors[i]} ${start}% ${cumulative}%`}).join(',');$('taskMix').innerHTML=`<div class="donut-area"><div class="donut" style="background:conic-gradient(${stops})"><div class="donut-center"><b>${data.jobs.length}</b><span>合成请求</span></div></div><div class="task-labels">${Object.values(tasks).map((name,i)=>w[i]?`<span><i style="background:${colors[i]}"></i>${name}<b>${Math.round(w[i]*100)}%</b></span>`:'').join('')}</div></div>`;$('pooltable').innerHTML=['H','L'].map(k=>`<tr><td>${k}池</td><td>${data.layout[k]} / ${data.layout[k]*(k==='H'?4:1)}</td><td>${fmt(m['mean_decode_batch_window_'+k],2)}</td><td>${fmt(m['kv_peak_'+k+'_bytes_per_rank']/2**30,2)} GiB</td><td>${m['preemptions_'+k]||0}</td></tr>`).join('')}
-let replicaFilter='all';
-document.querySelectorAll('[data-filter]').forEach(b=>b.onclick=()=>{replicaFilter=b.dataset.filter;document.querySelectorAll('[data-filter]').forEach(x=>x.classList.toggle('active',x===b));renderLive()});
-function buildReplicas(){$('replicas').innerHTML=['H','L'].flatMap(k=>Array.from({length:data.layout[k]},(_,i)=>`<button class="replica ${k==='H'?'h':''}" data-rep="${k}-${i}"><b>${k} · ${repName(i)}</b><div class="stats"><span class="active-n">0 运行</span><span class="wait-n">0 等待</span></div><div class="dots"></div><div class="track"><i></i></div><div class="hint kv-n">状态 0%</div></button>`)).join('');document.querySelectorAll('[data-rep]').forEach(b=>b.onclick=()=>{chosen=b.dataset.rep;renderLive()})}
-function state(){const states={};if(!data)return states;for(const e of selected.lifecycle){if(e.time>t)break;states[e.id]={...e,status:{route:'waiting',admit:'running',complete:'complete',preempt:'waiting'}[e.event]}}return states}
-function snapshot(){let found=null;for(const s of selected.snapshots){if(s.time>t)break;found=s}return found}
-function renderLive(){if(!data)return;$('routeName').textContent=selected.label;const states=state(),values=Object.values(states),snap=snapshot();let arrived=data.jobs.filter(j=>j.arrival<=t).length,done=values.filter(j=>j.status==='complete').length,waiting=values.filter(j=>j.status==='waiting').length,running=values.filter(j=>j.status==='running').length,rejected=selected.trace.filter(j=>j.status==='rejected'&&j.arrival<=t).length;$('livekpis').innerHTML=[['已到达',arrived],['运行中',running],['等待中',waiting],['已完成',done],['已拒绝',rejected]].map(([n,v])=>`<span>${n}<b>${v}</b></span>`).join('');$('clock').textContent=fmt(t)+'s';$('seek').value=t;document.querySelectorAll('[data-rep]').forEach(b=>{let key=b.dataset.rep,[model,index]=key.split('-');b.hidden=replicaFilter!=='all'&&replicaFilter!==model;let jobs=values.filter(j=>j.model===model&&j.replica===Number(index)),a=jobs.filter(j=>j.status==='running').length,w=jobs.filter(j=>j.status==='waiting').length,p=snap?.replicas.find(x=>x.model===model&&x.replica===Number(index)),kv=p&&a?p.kv/data.kv_budgets[model]*100:0;b.classList.toggle('chosen',key===chosen);b.querySelector('.active-n').textContent=a+' 运行';b.querySelector('.wait-n').textContent=w+' 等待';b.querySelector('.wait-n').classList.toggle('busy',w>0);b.querySelector('.dots').innerHTML='<i></i>'.repeat(a);b.querySelector('.track i').style.width=Math.min(100,kv)+'%';b.querySelector('.kv-n').textContent='状态 '+fmt(kv,0)+'%'});let [model,index]=chosen.split('-');$('detailtitle').textContent=`副本 ${model} · ${repName(Number(index))} 的请求`;let jobs=data.jobs.filter(j=>states[j.id]?.model===model&&states[j.id]?.replica===Number(index)&&states[j.id]?.status!=='complete');$('detail').innerHTML=jobs.length?jobs.slice(0,40).map(j=>{let progress=snap?.jobs.find(x=>x.id===j.id);return `<div class="job">${tasks[j.task]} <b>${states[j.id].status==='waiting'?'等待准入':'运行中'}</b><small>${j.id.split('-').pop()} · 输入 ${j.input_tokens} · 输出 ${progress?.generated||0}/${j.output_tokens}</small></div>`}).join(''):'当前没有等待或运行请求';const names={route:'路由至',admit:'加入batch',complete:'完成',preempt:'抢占 / 等待重算'};$('events').innerHTML=selected.lifecycle.filter(e=>e.time<=t).slice(-10).reverse().map(e=>`<div class="event"><time>${fmt(e.time)}s</time><span>${e.id.split('-').pop()} · ${names[e.event]} <b>${e.model}-${repName(e.replica)}</b></span></div>`).join('')}
-const cardPositions=new Map();
-function draw(){
- const canvas=$('canvas');if(view!=='live'||!data)return;
- const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
- if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);cardPositions.clear()}
- const c=canvas.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
- const small=w<500,origin={x:w*.07,y:h*.52},router={x:w*.22,y:h*.52},laneX=w*.32,laneW=w*.65;
- const models=['L','H'].filter(k=>data.layout[k]);const states=Object.values(state());
- c.strokeStyle='rgba(148,163,184,.045)';c.lineWidth=1;
- for(let x=0;x<w;x+=32){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke()}
- for(let y=0;y<h;y+=32){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke()}
- function box(x,y,bw,bh,r,fill,stroke){c.beginPath();c.roundRect(x,y,bw,bh,r);if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.stroke()}}
- function text(str,x,y,color='#7e90ad',size=11,align='left'){c.fillStyle=color;c.font=`${size>=13?'600':'500'} ${size}px system-ui`;c.textAlign=align;c.fillText(str,x,y)}
- text('入口',origin.x,27,'#7e90ad',11,'center');text('ROUTER',router.x,27,'#7e90ad',10,'center');text('模型池 / FIFO / 连续 Batch',laneX+12,27,'#7e90ad',small?9:11);
- const visible=new Set();
- models.forEach((model,li)=>{
-  const y=models.length===1?h*.53:h*(li===0?.32:.75),color=model==='H'?'#a78bfa':'#55e6c1',rgb=model==='H'?'167,139,250':'85,230,193';
-  const jobs=states.filter(j=>j.model===model),waiting=jobs.filter(j=>j.status==='waiting'),active=jobs.filter(j=>j.status==='running'),done=jobs.filter(j=>j.status==='complete');
-  const qx=laneX+laneW*.14,ax=laneX+laneW*.56,dx=laneX+laneW*.92,bh=Math.min(142,h*.36);
-  box(laneX,y-bh/2,laneW,bh,14,'rgba(6,12,22,.58)',`rgba(${rgb},.16)`);
-  c.setLineDash([3,6]);c.strokeStyle=`rgba(${rgb},.25)`;c.beginPath();c.moveTo(router.x+16,router.y);c.bezierCurveTo(w*.29,router.y,w*.29,y,qx-8,y);c.stroke();c.beginPath();c.moveTo(qx,y);c.lineTo(dx,y);c.stroke();c.setLineDash([]);
-  text(`${model==='H'?'DeepSeek · H':'Qwen · L'}`,laneX+12,y-bh/2+22,color,small?11:13);
-  text(`${data.layout[model]} 副本`,laneX+12,y-bh/2+39,'#71839e',10);
-  text(`等待 ${waiting.length} · 运行 ${active.length}`,laneX+laneW-12,y-bh/2+21,color,small?9:11,'right');
-  text('队列',qx,y+42,'#6d809d',10,'center');text('执行',ax+14,y+42,'#6d809d',10,'center');text('完成',dx,y+42,'#6d809d',10,'center');
-  const cw=small?13:18,gap=small?17:23;
-  for(let i=0;i<4;i++){box(ax+(i%4)*gap-8,y-10,cw+3,22,5,`rgba(${rgb},.035)`,`rgba(${rgb},.16)`)}
-  function card(job,target,alpha=1){
-   visible.add(job.id);let pos=cardPositions.get(job.id)||{x:origin.x,y:origin.y};
-   const recentRoute=selected.lifecycle.find(e=>e.id===job.id&&e.event==='route');
-   if(recentRoute&&t-recentRoute.time<.7){let u=Math.max(0,(t-recentRoute.time)/.7);target={x:origin.x+(router.x-origin.x)*u,y:origin.y}}
-   if(!playing){pos={...target}}else{pos.x+=(target.x-pos.x)*.17;pos.y+=(target.y-pos.y)*.17}cardPositions.set(job.id,pos);
-   c.save();c.globalAlpha=alpha;c.shadowColor=color;c.shadowBlur=job.status==='running'?12:5;box(pos.x-cw/2,pos.y-5,cw,10,3,color);c.shadowBlur=0;c.fillStyle='#e6fff4';c.globalAlpha*=.8;c.beginPath();c.arc(pos.x,pos.y,1.5,0,Math.PI*2);c.fill();c.restore();
-  }
-  waiting.slice(0,8).forEach((j,i)=>card(j,{x:qx+(i%3)*gap,y:y-12+Math.floor(i/3)*15}));
-  active.slice(0,8).forEach((j,i)=>card(j,{x:ax+(i%4)*gap,y:y-3+Math.floor(i/4)*15}));
-  done.filter(j=>t-j.time<1.5).slice(-5).forEach((j,i)=>card(j,{x:dx,y:y+(i-2)*10},Math.max(0,1-(t-j.time)/1.5)));
-  if(waiting.length>8)text('+'+(waiting.length-8),qx+gap*2.6,y+23,color,10);
-  if(active.length>8)text('+'+(active.length-8),ax+gap*3.9,y+23,color,10);
- });
- c.strokeStyle='#60a5fa55';c.setLineDash([3,6]);c.beginPath();c.moveTo(origin.x,origin.y);c.lineTo(router.x,router.y);c.stroke();c.setLineDash([]);
- box(router.x-18,router.y-19,36,38,11,'#17243b','#60a5fa70');text('R',router.x,router.y+5,'#99c4fb',16,'center');
- box(origin.x-7,origin.y-10,14,20,4,'#60a5fa24','#60a5fa66');
- for(const key of cardPositions.keys())if(!visible.has(key))cardPositions.delete(key);
+const $=id=>document.getElementById(id);
+const ids=['hcards','rate','window','input_tokens','output_tokens','seqs','tokens','kv','policy','seed'];
+let data=null,selected=null,time=0,playing=false,last=0,lastRender=0,preset='balanced';
+const positions=new Map();
+const fmt=(v,n=0)=>Number(v).toLocaleString('zh-CN',{minimumFractionDigits:n,maximumFractionDigits:n});
+const name=n=>{let s='';do{s=String.fromCharCode(65+n%26)+s;n=Math.floor(n/26)-1}while(n>=0);return s};
+function config(){return {preset,...Object.fromEntries(ids.map(id=>[id,['kv','policy'].includes(id)?$(id).value:Number($(id).value)]))}}
+function labels(mark=true){
+ const c=config();$('hcards-v').textContent=`${c.hcards} / 48 · ${Math.round(c.hcards/48*100)}%`;
+ $('rate-v').textContent=`每秒 ${c.rate} 条`;
+ for(const key of ['input_tokens','output_tokens'])$(key+'-v').textContent=fmt(c[key])+' token';
+ $('deployment').textContent=`H ${c.hcards/4}副本 × 4卡 · L ${48-c.hcards}副本 × 1卡`;
+ $('gpu').innerHTML=Array.from({length:48},(_,i)=>`<div class="gpu-cell ${i<c.hcards?'h':''}" title="${i<c.hcards?'H':'L'} GPU ${i+1}"></div>`).join('');
+ $('policy-help').textContent=c.policy==='difficulty'?'困难请求交给H；简单请求优先L，H无等待且空闲时接收一部分。':'在可用的H/L模型池间随机选择，不使用难度或固定H份额约束。';
+ if(data&&mark){const changed=Object.entries(c).some(([k,v])=>v!==data.config[k]);$('stale').hidden=!changed;$('status').textContent=changed?'参数待应用 · 当前回放仍是上一组配置':'当前配置已应用 · 可播放'}
 }
-$('play').onclick=()=>{if(!data)return;if(t>=data.end)t=0;playing=!playing;$('play').textContent=playing?'暂停':'播放'};$('reset').onclick=()=>{t=0;cardPositions.clear();playing=false;$('play').textContent='播放';renderLive();draw()};$('seek').oninput=()=>{t=Number($('seek').value);cardPositions.clear();playing=false;$('play').textContent='播放';renderLive();draw()};$('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('live').requestFullscreen()}catch(e){$('status').textContent='当前浏览器不支持全屏，可使用浏览器全屏快捷键'}};$('export').onclick=()=>{if(!data)return;let blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='finroute-scenario.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
-function frame(now){if(playing&&data){t=Math.min(data.end,t+(now-last)/1000*Number($('speed').value));if(t>=data.end){playing=false;$('play').textContent='播放'}}last=now;if(view==='live'){draw();if(now-renderAt>120){renderLive();renderAt=now}}requestAnimationFrame(frame)}requestAnimationFrame(frame);window.addEventListener('resize',draw);new ResizeObserver(draw).observe($('canvas').parentElement);run();
+ids.forEach(id=>$(id).addEventListener('input',()=>labels()));
+document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{
+ preset=b.dataset.preset;const presets={light:{rate:2,input_tokens:2000,output_tokens:500},busy:{rate:12,input_tokens:5000,output_tokens:1000},docs:{rate:6,input_tokens:20000,output_tokens:2000}};
+ Object.entries(presets[preset]).forEach(([k,v])=>$(k).value=v);
+ document.querySelectorAll('[data-preset]').forEach(x=>x.classList.toggle('active',x===b));labels();
+});
+async function run(){
+ playing=false;$('play').textContent='播放';$('run').disabled=true;ids.forEach(id=>$(id).disabled=true);document.querySelectorAll('[data-preset]').forEach(b=>b.disabled=true);
+ $('status').textContent='正在生成请求流并计算两种路由…';const start=performance.now();
+ try{const response=await fetch('/api/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(config())});const value=await response.json();if(!response.ok)throw Error(value.error||response.status);
+ data=value;selected=data.runs.find(r=>r.policy===data.config.policy);data.jobMap=new Map(data.jobs.map(j=>[j.id,j]));time=0;positions.clear();$('stale').hidden=true;$('seek').max=data.end;$('seek').value=0;$('endtime').textContent=fmt(data.end,1)+'s';
+ $('applied').textContent=`当前回放 H ${data.config.hcards}卡 / L ${48-data.config.hcards}卡`;
+ $('routeName').textContent=selected.label;$('repcount').textContent=`${data.layout.H+data.layout.L}个副本`;document.querySelector('.workspace').classList.toggle('dense',data.layout.H+data.layout.L>32);
+ $('replicas').innerHTML=['H','L'].flatMap(k=>Array.from({length:data.layout[k]},(_,i)=>`<div class="replica ${k==='H'?'h':''}" data-rep="${k}-${i}"><b>${k} · ${name(i)}</b><div class="stats"><span class="active-n">运 0</span><span class="wait-n">等 0</span></div><div class="track"><i></i></div></div>`)).join('');
+ render();draw();$('status').textContent=`已生成 ${data.jobs.length}条请求 · ${fmt((performance.now()-start)/1000,1)}s · 可播放`;
+ }catch(e){$('status').textContent='生成失败：'+e.message}finally{$('run').disabled=false;ids.forEach(id=>$(id).disabled=false);document.querySelectorAll('[data-preset]').forEach(b=>b.disabled=false)}
+}
+function state(){const result={};if(!selected)return result;for(const e of selected.lifecycle){if(e.time>time)break;result[e.id]={...e,status:{route:'waiting',admit:'running',preempt:'waiting',complete:'complete'}[e.event]}}return result}
+function snap(){let found=null;for(const s of selected.snapshots){if(s.time>time)break;found=s}return found}
+function render(){if(!data)return;const values=Object.values(state()),snapshot=snap();const arrived=data.jobs.filter(j=>j.arrival<=time).length;const rejected=selected.trace.filter(j=>j.status==='rejected'&&j.arrival<=time).length;
+ $('clock').textContent=fmt(time,1)+'s';$('seek').value=time;
+ $('livekpis').innerHTML=[['已进入',arrived],['运行中',values.filter(j=>j.status==='running').length],['等待中',values.filter(j=>j.status==='waiting').length],['已完成',values.filter(j=>j.status==='complete').length],['已拒绝',rejected]].map(([k,v])=>`<span>${k}<b>${v}</b></span>`).join('');
+ document.querySelectorAll('[data-rep]').forEach(el=>{let [model,index]=el.dataset.rep.split('-');index=Number(index);const jobs=values.filter(j=>j.model===model&&j.replica===index),active=jobs.filter(j=>j.status==='running').length,waiting=jobs.filter(j=>j.status==='waiting').length,s=snapshot?.replicas.find(r=>r.model===model&&r.replica===index),kv=active&&s?s.kv/data.kv_budgets[model]*100:0;
+ el.querySelector('.active-n').textContent='运 '+active;el.querySelector('.wait-n').textContent='等 '+waiting;el.querySelector('.wait-n').classList.toggle('busy',waiting>0);el.querySelector('.track i').style.width=Math.min(100,kv)+'%';el.title=`${model} · ${name(index)}：运行${active}，等待${waiting}，状态内存${fmt(kv)}%`;
+ });
+}
+// A single sampled path drives both line drawing and every moving card.
+function makePath(origin,router,qx,y,dx,w){
+ const pts=[origin,router];const p0=router,p1={x:w*.28,y:router.y},p2={x:w*.29,y},p3={x:qx,y};
+ for(let i=1;i<=48;i++){const u=i/48,v=1-u;pts.push({x:v*v*v*p0.x+3*v*v*u*p1.x+3*v*u*u*p2.x+u*u*u*p3.x,y:v*v*v*p0.y+3*v*v*u*p1.y+3*v*u*u*p2.y+u*u*u*p3.y})}
+ const qindex=pts.length-1;pts.push({x:dx,y});let distance=[0];for(let i=1;i<pts.length;i++)distance.push(distance[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y));const total=distance.at(-1);
+ return {pts,q:distance[qindex]/total,at(u){let d=Math.max(0,Math.min(1,u))*total;for(let i=1;i<pts.length;i++)if(distance[i]>=d){let f=(d-distance[i-1])/(distance[i]-distance[i-1]||1);return{x:pts[i-1].x+(pts[i].x-pts[i-1].x)*f,y:pts[i-1].y+(pts[i].y-pts[i-1].y)*f}}return pts.at(-1)}};
+}
+function draw(){if(!data)return;const canvas=$('canvas'),w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
+ if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);positions.clear()}
+ const c=canvas.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
+ const origin={x:w*.065,y:h*.52},router={x:w*.20,y:h*.52},laneX=w*.32,laneW=w*.65,models=['L','H'].filter(k=>data.layout[k]),values=Object.values(state()),visible=new Set();
+ const small=w<500;
+ function box(x,y,bw,bh,r,fill,stroke){c.beginPath();c.roundRect(x,y,bw,bh,r);if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.stroke()}}
+ function text(s,x,y,color='#9aacc8',size=11,align='left'){c.fillStyle=color;c.textAlign=align;c.font=`${size>12?600:500} ${size}px system-ui`;c.fillText(s,x,y)}
+ c.lineWidth=1;c.strokeStyle='#8ba3c00b';for(let x=0;x<w;x+=32){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke()}for(let y=0;y<h;y+=32){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke()}
+ text('请求入口',origin.x,22,'#8da1bf',small?9:11,'center');text('ROUTER',router.x,22,'#8da1bf',10,'center');
+ models.forEach((model,li)=>{
+  const y=models.length===1?h*.55:h*(li===0?.32:.76),color=model==='H'?'#a78bfa':'#55e6c1',rgb=model==='H'?'167,139,250':'85,230,193',height=Math.min(106,h*.39),qx=laneX+laneW*.14,dx=laneX+laneW*.94;
+  box(laneX,y-height/2,laneW,height,12,'#070f1ab8',`rgba(${rgb},.2)`);
+  const path=makePath(origin,router,qx,y,dx,w),group=values.filter(j=>j.model===model),waiting=group.filter(j=>j.status==='waiting'),active=group.filter(j=>j.status==='running'),done=group.filter(j=>j.status==='complete');
+  c.beginPath();path.pts.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));c.strokeStyle=`rgba(${rgb},.60)`;c.lineWidth=2;c.stroke();c.lineWidth=1;
+  for(const u of [.58,.91]){let p=path.at(u),prev=path.at(u-.003),angle=Math.atan2(p.y-prev.y,p.x-prev.x);c.save();c.translate(p.x,p.y);c.rotate(angle);c.fillStyle=color;c.beginPath();c.moveTo(4,0);c.lineTo(-3,-3);c.lineTo(-3,3);c.fill();c.restore()}
+  text(model==='H'?'DeepSeek · H':'Qwen · L',laneX+12,y-height/2+18,color,small?11:13);text(`等 ${waiting.length} · 运 ${active.length}`,laneX+laneW-12,y-height/2+18,color,small?10:12,'right');
+  text('队列',qx+12,y+31,'#9aacc8',10,'center');text('执行',qx+(dx-qx)*.57,y+31,'#9aacc8',10,'center');text('完成',dx,y+31,'#9aacc8',10,'center');
+  function card(job,goal,alpha=1){visible.add(job.id);let u=positions.get(job.id)??0;if(!playing)u=goal;else u+=Math.max(-.04,Math.min(.04,(goal-u)*.16));positions.set(job.id,u);const p=path.at(u);c.save();c.globalAlpha=alpha;c.shadowColor=color;c.shadowBlur=8;box(p.x-7,p.y-5,14,10,3,color);c.shadowBlur=0;c.fillStyle=data.jobMap.get(job.id)?.difficulty==='hard'?'#ffc76b':'#f2fffa';c.beginPath();c.arc(p.x,p.y,1.8,0,Math.PI*2);c.fill();c.restore()}
+  waiting.slice(0,6).forEach((j,i)=>card(j,path.q+(1-path.q)*(.02+i*.035)));
+  active.slice(0,6).forEach((j,i)=>card(j,path.q+(1-path.q)*(.48+i*.05)));
+  done.filter(j=>time-j.time<1.8).slice(-4).forEach(j=>card(j,1,Math.max(0,1-(time-j.time)/1.8)));
+  if(waiting.length>6)text('+'+(waiting.length-6),qx+(dx-qx)*.25,y-13,color,10);
+  if(active.length>6)text('+'+(active.length-6),qx+(dx-qx)*.83,y-13,color,10);
+ });
+ box(router.x-17,router.y-18,34,36,10,'#15243c','#8cb9f8');text('R',router.x,router.y+5,'#b5d4ff',15,'center');box(origin.x-7,origin.y-10,14,20,4,'#3b70b633','#8cb9f8');
+ for(const key of positions.keys())if(!visible.has(key))positions.delete(key);
+}
+$('run').onclick=run;$('play').onclick=()=>{if(!data)return;if(time>=data.end){time=0;positions.clear()}playing=!playing;$('play').textContent=playing?'暂停':'播放';render();draw()};
+$('reset').onclick=()=>{time=0;positions.clear();playing=false;$('play').textContent='播放';render();draw()};$('seek').oninput=()=>{time=Number($('seek').value);positions.clear();playing=false;$('play').textContent='播放';render();draw()};
+$('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('live').requestFullscreen()}catch(e){$('status').textContent='可使用浏览器全屏快捷键'}};
+function frame(now){if(playing&&data){time=Math.min(data.end,time+Math.min(.1,(now-last)/1000)*Number($('speed').value));if(time>=data.end){playing=false;$('play').textContent='播放'}}last=now;draw();if(now-lastRender>120){render();lastRender=now}requestAnimationFrame(frame)}
+labels(false);new ResizeObserver(draw).observe($('canvas').parentElement);requestAnimationFrame(frame);run();

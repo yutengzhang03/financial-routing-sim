@@ -16,7 +16,7 @@ from week1.engine import percentile
 from week1_batch.service import state_bytes, step_time
 
 MODELS = ('H', 'L')
-POLICIES = ('all_h', 'all_l', 'random', 'length', 'queue_balanced')
+POLICIES = ('all_h', 'all_l', 'random', 'length', 'queue_balanced', 'difficulty', 'random_free')
 
 
 @dataclass
@@ -295,6 +295,22 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
         candidates = {m: min(pools[m], key=lambda replica: (_predicted_work(replica), replica.number)) for m in eligible}
         if policy == 'all_h': model = 'H'
         elif policy == 'all_l': model = 'L'
+        elif policy == 'random_free':
+            model = rng.choice(eligible)
+            row['route_reason'] = '随机选择可用模型'
+        elif policy == 'difficulty':
+            row['difficulty'] = request.get('difficulty', 'easy')
+            if len(eligible) == 1:
+                model = eligible[0]
+                row['route_reason'] = '仅此模型池可用'
+            elif row['difficulty'] == 'hard':
+                model = 'H'
+                row['route_reason'] = '困难请求优先H'
+            else:
+                h = candidates['H']
+                idle = not h.waiting and len(h.active) < max(1, max_num_seqs // 4)
+                model = 'H' if idle and rng.random() < .3 else 'L'
+                row['route_reason'] = 'H无等待且有空闲，接收简单请求' if model == 'H' else '简单请求交给L'
         elif policy == 'random': model = 'H' if rng.random() < strong_share else 'L'
         elif policy == 'length': model = 'H' if request['input_tokens'] >= length_threshold else 'L'
         else: model = min(eligible, key=lambda m: (_predicted_work(candidates[m]), m))

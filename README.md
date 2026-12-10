@@ -19,4 +19,4 @@
 
 ## 交互展示 · Finroute Studio
 
-`python3 -m demo.server` 启动后打开终端打印的地址。包含参数实验室与请求现场两页；[运行与数值口径](demo/README.md)。
+`python3 -m demo.server` 启动后打开终端打印的地址。当前只显示动态路由页面，支持难度优先与随机路由；[运行与数值口径](demo/README.md)。

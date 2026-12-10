@@ -20,6 +20,27 @@ class Tests(unittest.TestCase):
    self.assertEqual(r['layout']['H']*4+r['layout']['L'],48)
    selected=r['runs'][0]
    self.assertTrue(all(j['model']==model for j in selected['trace']))
+ def test_difficulty_routes_hard_and_preserves_headroom(self):
+  jobs=[dict(id=str(i),task='FQC',arrival=i*.001,input_tokens=100,output_tokens=100,output_budget=200,deadline_s=120,difficulty='hard' if i==0 else 'easy') for i in range(8)]
+  r=simulate(jobs,default_profiles(),{'H':1,'L':4},'difficulty',max_num_seqs=1,trace=True,seed=5)
+  self.assertEqual(r['trace'][0]['model'],'H')
+  self.assertTrue(all(j['model']=='L' for j in r['trace'][1:]))
+  self.assertEqual(r['metrics']['quota_forced_decisions'],0)
+ def test_idle_h_can_accept_easy_requests(self):
+  jobs=[dict(id=str(i),task='FQC',arrival=float(i),input_tokens=100,output_tokens=1,output_budget=100,deadline_s=120,difficulty='easy') for i in range(30)]
+  r=simulate(jobs,default_profiles(),{'H':1,'L':4},'difficulty',trace=True,seed=5)
+  h=[j for j in r['trace'] if j['model']=='H'];self.assertGreater(len(h),0);self.assertLess(len(h),len(jobs))
+  self.assertTrue(all('空闲' in j['route_reason'] for j in h))
+ def test_demo_has_two_policies_and_rounded_lengths(self):
+  r=run(dict(rate=1,window=10,input_tokens=5000,output_tokens=1000))
+  self.assertEqual({v['policy'] for v in r['runs']},{'difficulty','random'})
+  self.assertTrue(all(j['input_tokens']%100==0 and j['output_tokens']%100==0 for j in r['jobs']))
+  self.assertEqual(r['runs'][0]['metrics']['quota_forced_decisions'],0)
+ def test_difficulty_labels_do_not_follow_token_length(self):
+  a=run(dict(rate=1,window=10,input_tokens=1000,output_tokens=500))
+  b=run(dict(rate=1,window=10,input_tokens=10000,output_tokens=3000))
+  self.assertEqual([j['difficulty'] for j in a['jobs']],[j['difficulty'] for j in b['jobs']])
+  self.assertNotEqual([j['input_tokens'] for j in a['jobs']],[j['input_tokens'] for j in b['jobs']])
  def test_invalid_config(self):
   for c in [dict(hcards=3),dict(rate=999),dict(kv='ssd'),dict(seed=1.5),dict(output_scale=float('nan'))]:
    with self.assertRaises(ValueError):validate(c)
