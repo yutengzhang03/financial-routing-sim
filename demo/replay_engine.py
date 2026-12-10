@@ -59,7 +59,7 @@ def _predicted_work(replica):
 def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
              max_num_batched_tokens=2048, kv_policy='reserved', block_size=16,
              overlap=0.0, drain_s=1800, seed=0, trace=False, strong_share=.5,
-             length_threshold=4096, observation_s=None):
+             length_threshold=4096, observation_s=None, censor_at_horizon=False):
     if policy not in POLICIES: raise ValueError('Unknown policy')
     if set(profiles) != set(MODELS) or set(layout) != set(MODELS):
         raise ValueError('Exactly H/L profiles and layout required')
@@ -82,7 +82,8 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
             if type(request[key]) is not int or request[key] <= 0: raise ValueError('Token counts must be positive integers')
         if request['output_tokens'] > request['output_budget']: raise ValueError('Actual output exceeds visible budget')
         if not math.isfinite(request['deadline_s']) or request['deadline_s'] <= 0: raise ValueError('Invalid deadline')
-    if drain_s < max(r['deadline_s'] for r in requests): raise ValueError('Drain must include all deadlines')
+    if censor_at_horizon and drain_s != 0: raise ValueError('Continuous observation cannot include a drain')
+    if not censor_at_horizon and drain_s < max(r['deadline_s'] for r in requests): raise ValueError('Drain must include all deadlines')
     arrivals = sorted(requests, key=lambda r: (r['arrival'], str(r['id'])))
     last_arrival = arrivals[-1]['arrival']
     horizon = last_arrival if observation_s is None else observation_s
@@ -98,9 +99,12 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
     def sample(now):
         nonlocal next_snapshot, sample_interval
         if trace and now >= next_snapshot:
-            snapshots.append(dict(time=now, jobs=[dict(id=r["id"], generated=r["generated"], prefilled=r["prefilled"], resident=r["resident"], status=r["status"]) for r in rows if r["status"]=="pending"], replicas=[dict(model=m, replica=p.number, kv=p.kv_used, active=len(p.active), waiting=len(p.waiting)) for m in MODELS for p in pools[m]]))
+            snapshots.append(dict(time=now, replicas=[dict(model=m, replica=p.number, kv=p.kv_used, active=len(p.active), waiting=len(p.waiting)) for m in MODELS for p in pools[m]]))
             if len(snapshots) >= 600:
-                snapshots[:] = snapshots[::2]; sample_interval *= 2
+                latest = snapshots[-1]
+                snapshots[:] = snapshots[::2]
+                if snapshots[-1] is not latest: snapshots.append(latest)
+                sample_interval *= 2
             next_snapshot = now + sample_interval
     h_count = 0; decision_count = 0; quota_forced = 0; quota_infeasible = 0
 
@@ -334,6 +338,8 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
     running = sum(r['status'] == 'pending' and r['resident'] for r in rows)
     waiting = sum(r['status'] == 'pending' and not r['resident'] for r in rows)
     advance(cutoff)
+    next_snapshot = cutoff
+    sample(cutoff)
     completed = [r for r in rows if r['status'] == 'complete']
     rejected = [r for r in rows if r['status'] == 'rejected']
     unfinished = [r for r in rows if r['status'] == 'pending']
@@ -371,6 +377,12 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
                'preemptions': sum(r['preemptions'] for r in rows),
                'recompute_tokens': sum(r['recompute_tokens'] for r in rows),
                'post_preemption_prefill_tokens': sum(r['post_preemption_prefill_tokens'] for r in rows)}
+    if censor_at_horizon:
+        pending_deadline = sum(r['arrival'] + r['deadline_s'] > cutoff for r in unfinished)
+        missed = len(rejected) + sum(r['completion'] > r['arrival'] + r['deadline_s'] for r in completed) + len(unfinished) - pending_deadline
+        metrics.update(deadline_pending=pending_deadline, deadline_met=len(within), deadline_missed=missed,
+                       deadline_hit_rate=None if pending_deadline else len(within)/n,
+                       deadline_miss_rate=None if pending_deadline else missed/n)
     for m in MODELS:
         replicas = pools[m]; total_busy = sum(r.counters['busy'] for r in replicas)
         metrics[f'kv_peak_{m}_bytes_per_rank'] = max((r.kv_peak for r in replicas), default=0)

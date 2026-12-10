@@ -51,6 +51,29 @@ class Tests(unittest.TestCase):
  def test_hard_share_validation(self):
   for v in [-.1,1.1,float('nan'),True,'35']:
    with self.assertRaises(ValueError):validate({'hard_share':v})
+ def test_continuous_observation_does_not_drain_or_mark_young_jobs_failed(self):
+  jobs=[dict(id=str(i),task='FQC',arrival=float(i),input_tokens=1000,output_tokens=2000,output_budget=4000,deadline_s=120) for i in range(10)]
+  r=simulate(jobs,default_profiles(),{'H':1,'L':0},'all_h',observation_s=10,drain_s=0,censor_at_horizon=True,trace=True)
+  m=r['metrics']
+  self.assertEqual(m['cutoff_s'],10);self.assertGreater(m['unfinished'],0)
+  self.assertIsNone(m['p95_e2e_s']);self.assertIsNone(m['deadline_miss_rate'])
+  self.assertEqual(m['deadline_pending']+m['deadline_met']+m['deadline_missed'],len(jobs))
+  self.assertTrue(all(e['time']<=10 for e in r['lifecycle']))
+  self.assertEqual(r['snapshots'][-1]['time'],10)
+ def test_api_observation_and_workload_prefix(self):
+  a=run(dict(rate=2,window=20));b=run(dict(rate=2,window=60))
+  self.assertEqual(a['end'],20);self.assertEqual(b['end'],60)
+  self.assertEqual(a['jobs'],[j for j in b['jobs'] if j['arrival']<=20])
+  self.assertTrue(any(j['arrival']>50 for j in b['jobs']))
+  for r in b['runs']:
+   m=r['metrics'];self.assertEqual(m['cutoff_s'],60)
+   self.assertEqual(m['completed']+m['rejected']+m['unfinished'],m['n'])
+   self.assertEqual(m['unfinished'],m['backlog_at_horizon'])
+ def test_overdue_requests_are_distinct_from_pending_deadlines(self):
+  jobs=[dict(id=str(i),task='FQC',arrival=float(i),input_tokens=1000,output_tokens=1000,output_budget=4000,deadline_s=1) for i in range(3)]
+  r=simulate(jobs,default_profiles(),{'H':1,'L':0},'all_h',observation_s=3,drain_s=0,censor_at_horizon=True)
+  self.assertEqual(r['metrics']['deadline_pending'],0)
+  self.assertEqual(r['metrics']['deadline_missed'],3)
  def test_invalid_config(self):
   for c in [dict(hcards=3),dict(rate=999),dict(kv='ssd'),dict(seed=1.5),dict(output_scale=float('nan'))]:
    with self.assertRaises(ValueError):validate(c)

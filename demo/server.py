@@ -9,7 +9,7 @@ import random
 from pathlib import Path
 import threading
 from urllib.parse import urlparse
-from week1.workload import generate, TASKS, median_input
+from week1.workload import generate, TASKS, MIXES, OUTPUT_MEANS
 from week1_batch.service import default_profiles
 from .replay_engine import simulate
 
@@ -17,10 +17,10 @@ ROOT=Path(__file__).parent/'static'
 CACHE=OrderedDict();LOCK=threading.Lock()
 LABELS={'difficulty':'难度优先 · 空闲补位','random':'随机路由'}
 def validate(c):
-    defaults=dict(hcards=32,rate=6,window=20,hard_share=.35,preset='balanced',input_tokens=5000,output_tokens=1000,seqs=16,tokens=2048,kv='incremental',policy='difficulty',seed=42)
+    defaults=dict(hcards=32,rate=6,window=120,hard_share=.35,preset='balanced',input_tokens=5000,output_tokens=1000,seqs=16,tokens=2048,kv='incremental',policy='difficulty',seed=42)
     if not isinstance(c,dict) or set(c)-set(defaults):raise ValueError('Unknown configuration')
     defaults.update(c);c=defaults
-    for key,lo,hi in [('hcards',0,48),('rate',1,12),('window',10,40),('input_tokens',500,30000),('output_tokens',100,6000),('seed',0,99999),('hard_share',0,1)]:
+    for key,lo,hi in [('hcards',0,48),('rate',1,12),('window',10,600),('input_tokens',500,30000),('output_tokens',100,6000),('seed',0,99999),('hard_share',0,1)]:
         v=c[key]
         if type(v) not in (int,float) or not math.isfinite(v) or not lo<=v<=hi:raise ValueError('Invalid '+key)
     if c['hcards']%4 or type(c['hcards']) is not int:raise ValueError('H cards must be multiples of4')
@@ -42,8 +42,8 @@ def run(config):
             n*=2
         jobs=[j for j in jobs if j['arrival']<=c['window']]
         if not jobs:raise ValueError('该窗口没有到达请求，请换种子或延长窗口')
-        raw_in=sum(j['input_tokens'] for j in jobs)/len(jobs)
-        raw_out=sum(j['output_tokens'] for j in jobs)/len(jobs)
+        raw_in=sum(TASKS[k]*w for k,w in MIXES[mix].items())
+        raw_out=sum(OUTPUT_MEANS[k]*w for k,w in MIXES[mix].items())
         difficulty_rng=random.Random(c['seed']+7919)
         for j in jobs:
             j['input_tokens']=max(100,min(262100,round(j['input_tokens']/raw_in*c['input_tokens']/100)*100))
@@ -53,10 +53,10 @@ def run(config):
         results=[]
         for policy in LABELS:
             effective='all_l' if not layout['H'] else 'all_h' if not layout['L'] else ('random_free' if policy=='random' else 'difficulty')
-            result=simulate(jobs,profiles,layout,effective,max_num_seqs=c['seqs'],max_num_batched_tokens=c['tokens'],kv_policy=c['kv'],observation_s=c['window'],drain_s=1800,seed=c['seed']+10000,trace=policy==c['policy'])
+            result=simulate(jobs,profiles,layout,effective,max_num_seqs=c['seqs'],max_num_batched_tokens=c['tokens'],kv_policy=c['kv'],observation_s=c['window'],drain_s=0,censor_at_horizon=True,seed=c['seed']+10000,trace=policy==c['policy'])
             results.append(dict(policy=policy,effective=effective,label=LABELS[policy],**result))
         selected=next(r for r in results if r['policy']==c['policy'])
-        response=dict(config=c,layout=layout,runs=results,jobs=jobs,means=dict(input=sum(j['input_tokens'] for j in jobs)/len(jobs),output=sum(j['output_tokens'] for j in jobs)/len(jobs)),end=selected['metrics']['cutoff_s'] if selected['metrics']['unfinished'] else max(c['window'],selected['metrics']['last_completion_s'] or c['window']),difficulty_counts={k:sum(j['difficulty']==k for j in jobs) for k in ('hard','easy')},source='CPU离线仿真 · 沿用w1-batch服务代理',kv_budgets={m:p['kv_budget_bytes'] for m,p in profiles.items()})
+        response=dict(config=c,layout=layout,runs=results,jobs=jobs,means=dict(input=sum(j['input_tokens'] for j in jobs)/len(jobs),output=sum(j['output_tokens'] for j in jobs)/len(jobs)),end=c['window'],flow_mode='continuous_observation',difficulty_counts={k:sum(j['difficulty']==k for j in jobs) for k in ('hard','easy')},source='CPU离线仿真 · 沿用w1-batch服务代理',kv_budgets={m:p['kv_budget_bytes'] for m,p in profiles.items()})
         CACHE[key]=response
         if len(CACHE)>3:CACHE.popitem(last=False)
         return response

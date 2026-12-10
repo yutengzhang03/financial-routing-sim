@@ -26,19 +26,19 @@ async function run(){
  $('status').textContent='正在生成请求流并计算两种路由…';const start=performance.now();
  try{const response=await fetch('/api/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(config())});const value=await response.json();if(!response.ok)throw Error(value.error||response.status);
  data=value;selected=data.runs.find(r=>r.policy===data.config.policy);data.jobMap=new Map(data.jobs.map(j=>[j.id,j]));time=0;positions.clear();$('stale').hidden=true;$('seek').max=data.end;$('seek').value=0;$('endtime').textContent=fmt(data.end,1)+'s';
- $('applied').textContent=`当前回放 H ${data.config.hcards}卡 / L ${48-data.config.hcards}卡`;
+ $('applied').textContent=`持续输入 ${data.config.window}s · H ${data.config.hcards}卡 / L ${48-data.config.hcards}卡`;
  $('routeName').textContent=selected.label;const counts=data.difficulty_counts;$('difficulty-applied').textContent=`设定困难 ${Math.round(data.config.hard_share*100)}% · 本批困难 ${counts.hard}条 (${fmt(counts.hard/data.jobs.length*100)}%) / 简单 ${counts.easy}条`; $('repcount').textContent=`${data.layout.H+data.layout.L}个副本`;document.querySelector('.workspace').classList.toggle('dense',data.layout.H+data.layout.L>32);
- $('replicas').innerHTML=['H','L'].flatMap(k=>Array.from({length:data.layout[k]},(_,i)=>`<div class="replica ${k==='H'?'h':''}" data-rep="${k}-${i}"><b>${k} · ${name(i)}</b><div class="stats"><span class="active-n">运 0</span><span class="wait-n">等 0</span></div><div class="track"><i></i></div></div>`)).join('');
+ $('replicas').style.setProperty('--rep-columns',Math.min(24,data.layout.H+data.layout.L));$('replicas').innerHTML=['H','L'].flatMap(k=>Array.from({length:data.layout[k]},(_,i)=>`<div class="replica ${k==='H'?'h':''}" data-rep="${k}-${i}"><b>${k} · ${name(i)}</b><div class="load-column"><div class="active-fill"></div><div class="kv-rail"><i></i></div></div><div class="load-counts"><span class="active-n">0</span><span class="wait-n">0</span></div></div>`)).join('');
  render();draw();$('status').textContent=`已生成 ${data.jobs.length}条请求 · ${fmt((performance.now()-start)/1000,1)}s · 可播放`;
  }catch(e){$('status').textContent='生成失败：'+e.message}finally{$('run').disabled=false;ids.forEach(id=>$(id).disabled=false);document.querySelectorAll('[data-preset]').forEach(b=>b.disabled=false)}
 }
 function state(){const result={};if(!selected)return result;for(const e of selected.lifecycle){if(e.time>time)break;result[e.id]={...e,status:{route:'waiting',admit:'running',preempt:'waiting',complete:'complete'}[e.event]}}return result}
 function snap(){let found=null;for(const s of selected.snapshots){if(s.time>time)break;found=s}return found}
 function render(){if(!data)return;const values=Object.values(state()),snapshot=snap();const arrived=data.jobs.filter(j=>j.arrival<=time).length;const rejected=selected.trace.filter(j=>j.status==='rejected'&&j.arrival<=time).length;
- $('clock').textContent=fmt(time,1)+'s';$('seek').value=time;
+ $('clock').textContent=fmt(time,1)+'s';$('seek').value=time;const ended=time>=data.end;$('observation-note').textContent=ended?`观察结束：仍有 ${selected.metrics.unfinished}条未完成（含运行与排队），${selected.metrics.rejected}条被拒绝。未追加排空，未完成不等于已超时。`:`全程持续输入 · 目标每秒 ${data.config.rate}条 · 观察 ${data.config.window}秒，结束后保留积压状态。`;
  $('livekpis').innerHTML=[['已进入',arrived],['运行中',values.filter(j=>j.status==='running').length],['等待中',values.filter(j=>j.status==='waiting').length],['已完成',values.filter(j=>j.status==='complete').length],['已拒绝',rejected]].map(([k,v])=>`<span>${k}<b>${v}</b></span>`).join('');
  document.querySelectorAll('[data-rep]').forEach(el=>{let [model,index]=el.dataset.rep.split('-');index=Number(index);const jobs=values.filter(j=>j.model===model&&j.replica===index),active=jobs.filter(j=>j.status==='running').length,waiting=jobs.filter(j=>j.status==='waiting').length,s=snapshot?.replicas.find(r=>r.model===model&&r.replica===index),kv=active&&s?s.kv/data.kv_budgets[model]*100:0;
- el.querySelector('.active-n').textContent='运 '+active;el.querySelector('.wait-n').textContent='等 '+waiting;el.querySelector('.wait-n').classList.toggle('busy',waiting>0);el.querySelector('.track i').style.width=Math.min(100,kv)+'%';el.title=`${model} · ${name(index)}：运行${active}，等待${waiting}，状态内存${fmt(kv)}%`;
+ el.querySelector('.active-n').textContent=active;el.querySelector('.wait-n').textContent=waiting;el.querySelector('.active-fill').style.height=Math.min(100,100*active/data.config.seqs)+'%';el.querySelector('.wait-n').classList.toggle('busy',waiting>0);el.querySelector('.kv-rail i').style.height=Math.min(100,kv)+'%';el.title=`${model} · ${name(index)}：运行${active}，等待${waiting}，状态内存${fmt(kv)}%`;
  });
 }
 // A single sampled path drives both line drawing and every moving card.
