@@ -30,3 +30,7 @@ python3 -m demo.server
 - 单seed短窗口用于答辩交互；正式多seed结果保留在week1_batch/results。
 
 验证：`python3 -m unittest demo.test_demo -v`。浏览器测试覆盖两页、播放/暂停、跳转时间、副本查看、全L端点、配置更新和手机布局。
+
+## 界面参考
+
+本次视觉沿用`origin/step5`的`39b4136`版本：入口`scripts/serve_demo.py`，界面实际来自`web/index.html`、`web/styles.css`与`web/app.js`。采用深色玻璃面板、青绿/紫色模型分区、环形任务分布及队列/执行槽图。保留本分支连续batch后端、Router、可选A/B/C副本、完整事件回放；未合入参考分支的质量分数或缓存命中假设。
