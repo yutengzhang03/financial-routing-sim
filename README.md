@@ -16,3 +16,7 @@
 本地打开 `week1_batch/results/report.html` 查看连续batch、吞吐、排队与新旧对照；[简要结果](week1_batch/results/REPORT.md)。模型质量约束仍留后续。
 
 `gf2`独立管理仿真；旧`gf`及真实API实验保持独立。原详细笔记保留在Git历史中。密钥、模型权重、环境和真实API运行数据不提交；本轮纯合成仿真配置与结果随实验分支保存。
+
+## 交互展示 · Finroute Studio
+
+`python3 -m demo.server` 启动后打开终端打印的地址。包含参数实验室与请求现场两页；[运行与数值口径](demo/README.md)。
