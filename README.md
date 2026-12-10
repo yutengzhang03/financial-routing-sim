@@ -20,3 +20,5 @@
 ## 交互展示 · Finroute Studio
 
 `python3 -m demo.server` 启动后打开终端打印的地址。当前只显示动态路由页面，支持难度优先与随机路由；[运行与数值口径](demo/README.md)。
+
+第一周调研汇报：[精简主稿](docs/WEEK1_RESEARCH_BRIEF.md) · [来源与口径附录](docs/WEEK1_RESEARCH_EVIDENCE.md)。按业务问题、调研证据、选型取舍和验证结果讲述，Demo放最后。
