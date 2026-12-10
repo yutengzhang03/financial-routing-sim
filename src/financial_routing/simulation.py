@@ -36,6 +36,7 @@ class Request:
     output_tokens: int
     quality_uniform: float
     route_uniform: float
+    deadline_seconds: float = 10.0
 
 
 @dataclass
@@ -107,6 +108,10 @@ def mean_workload(config: dict[str, Any]) -> tuple[float, float, float]:
     )
     routine = sum(t["weight"] for t in tasks.values() if t["routine"])
     return input_mean, output_mean, routine
+
+
+def mean_model_calls_per_task(config: dict[str, Any]) -> float:
+    return sum(t["weight"] * t.get("model_calls_per_user_task", 1) for t in config["workload"]["tasks"].values())
 
 
 def make_deployments(config: dict[str, Any], qwen_memory_efficiency: float, pool: str) -> dict[str, Deployment]:
@@ -206,7 +211,10 @@ def sample_requests(config: dict[str, Any], lam: float, seed: int) -> list[Reque
         sigma = config["workload"]["input_lognormal_sigma"]
         input_tokens = max(16, round(spec["input_tokens_mean"] * math.exp(rng.gauss(-sigma * sigma / 2, sigma))))
         output_tokens = max(8, round(spec["output_tokens_median"] * math.exp(rng.gauss(-spec["output_tokens_sigma"] ** 2 / 2, spec["output_tokens_sigma"]))))
-        requests.append(Request(len(requests), arrival, task, spec["routine"], input_tokens, output_tokens, rng.random(), rng.random()))
+        requests.append(Request(
+            len(requests), arrival, task, spec["routine"], input_tokens, output_tokens,
+            rng.random(), rng.random(), spec.get("deadline_seconds", config["deadline_seconds"]),
+        ))
         arrival += rng.expovariate(lam)
     return requests
 
@@ -271,7 +279,7 @@ def simulate(
             continue
         routed[model] += 1
         latency = finish - request.arrival
-        timely = latency <= config["deadline_seconds"]
+        timely = latency <= request.deadline_seconds
         probability = quality[model]["routine" if request.routine else "hard"]
         is_correct = request.quality_uniform >= (1.0 - probability)
         # Pre-sampled output length represents work generated before timeout. A

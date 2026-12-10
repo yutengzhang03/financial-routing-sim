@@ -4,9 +4,9 @@
 
 ## 1. 这轮回答什么问题
 
-在固定 12 张 H100 的预算下，比较全 Qwen、全 DeepSeek、静态任务规则、按容量平衡的随机分流、队列感知分流，观察“正确且按时完成率”及其失效条件。
+在固定 **48 张 H100** 的预算下，比较全 Qwen、全 DeepSeek、静态任务规则、按容量平衡的随机分流、队列感知分流，观察“正确且按时完成率”及其失效条件。
 
-12 卡是 40 余卡业务背景下的**代表性切片**，不是公司实际拓扑。所有策略使用相同请求流、相同 SLA、相同随机种子。
+48 卡是用户纠正的公司总卡数，不代表实际拓扑、可用率或全部可调度。所有策略使用相同请求流、相同 SLA、相同随机种子。生产代码 Agent 的 token 假设与 Qoder 证据另见 [`PRODUCTION_TOKEN_RESEARCH.md`](PRODUCTION_TOKEN_RESEARCH.md)。
 
 ## 2. 证据冻结
 
@@ -94,4 +94,4 @@ python3 scripts/run_experiments.py
 python3 scripts/check_results.py
 ```
 
-输出：`outputs/week1/results.json`（配置哈希、全部 2700 次运行、135 行汇总）与 `outputs/week1/report.md`。随机种子、Python 版本、生成时间均记录在 JSON 中。
+输出：`outputs/week1/results.json`（配置哈希、全部 1350 次运行、135 行汇总）与 `outputs/week1/report.md`。生产场景输出到 `outputs/week1_production_code/`。随机种子、Python 版本、生成时间均记录在 JSON 中。

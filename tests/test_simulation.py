@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from financial_routing.simulation import (
-    Request, Replica, make_deployments, mean_workload, reference_capacity,
+    Request, Replica, make_deployments, mean_model_calls_per_task, mean_workload, reference_capacity,
     sample_requests, service_seconds, simulate, strategy_capacities, summarize,
 )
 
@@ -19,11 +19,11 @@ def config():
 def test_pools_respect_fixed_gpu_budget(config):
     for pool in config["pools"]:
         deployments = make_deployments(config, 0.5, pool)
-        assert sum(d.replicas * d.gpus_per_replica for d in deployments.values()) == 12
+        assert sum(d.replicas * d.gpus_per_replica for d in deployments.values()) == 48
 
 
 def test_pool_rejects_bad_budget(config):
-    config["pools"]["all_qwen"]["qwen"] = 11
+    config["pools"]["all_qwen"]["qwen"] = 47
     with pytest.raises(ValueError, match="GPU budget"):
         make_deployments(config, 0.5, "all_qwen")
 
@@ -66,11 +66,11 @@ def test_capacity_and_service_units(config):
     deepseek = make_deployments(config, 0.5, "all_deepseek")["deepseek"]
     assert qwen.tpot_seconds == pytest.approx(39.7 / (3350 * 0.5))
     mean_request = Request(0, 0, "", False, round(input_mean), round(output_mean), 0, 0)
-    expected_mixed = 8 * 30 / service_seconds(mean_request, qwen) + 30 / service_seconds(mean_request, deepseek)
+    expected_mixed = 32 * 30 / service_seconds(mean_request, qwen) + 4 * 30 / service_seconds(mean_request, deepseek)
     assert reference_capacity(config, 0.5) == pytest.approx(expected_mixed)
     capacities = strategy_capacities(config, 0.5)
     assert capacities["mixed_rule"] < capacities["random_mixed"]
-    assert 8.0 < capacities["mixed_rule"] < 10.0  # hard-conditional DeepSeek leg
+    assert 32.0 < capacities["mixed_rule"] < 40.0  # hard-conditional DeepSeek leg
     assert deepseek.reference_concurrency == 30
     reference_request = Request(0, 0, "", False, 1000, 150.6555, 0, 0)
     assert 30 / service_seconds(reference_request, deepseek) == pytest.approx(8.5876, abs=0.02)
@@ -94,9 +94,9 @@ def test_warmup_requests_enter_the_queue(config):
     config["measure_seconds"] = 10.0
     requests = [
         Request(i, i * 0.01, "CI", False, 100, 10000, 0.99, 0.5)
-        for i in range(91)
+        for i in range(361)
     ]
-    requests.append(Request(91, 10.1, "CI", False, 100, 10, 0.99, 0.5))
+    requests.append(Request(361, 10.1, "CI", False, 100, 10, 0.99, 0.5))
     result = summarize(simulate(config, requests, "all_deepseek", 0.5, "equal"))
     assert result["arrivals"] == 1
     assert result["mean_wait_seconds"] > 200.0
@@ -111,8 +111,22 @@ def test_routing_never_reads_future_quality(config):
     assert low.routed == high.routed
 
 
+def test_production_code_profile_budget_and_token_model():
+    config = json.loads((ROOT / "configs/week1_production_code.json").read_text())
+    assert config["total_h100_gpus"] == 48
+    assert mean_model_calls_per_task(config) == pytest.approx(2.4)
+    input_mean, output_mean, _ = mean_workload(config)
+    assert input_mean == pytest.approx(39200)
+    assert 1500 < output_mean < 1600
+    for pool in config["pools"]:
+        deployments = make_deployments(config, 0.5, pool)
+        assert sum(d.replicas * d.gpus_per_replica for d in deployments.values()) == 48
+    # Worst fixed context plus mean output fits the published DS KV pool at B=4.
+    assert 4 * (128000 + 5000) < 574611
+
+
 def test_timeout_is_not_dropped(config):
-    requests = [Request(0, 0.0, "CI", False, 100, 100, 0.5, 0.5)]
+    requests = [Request(0, 0.0, "CI", False, 100, 100, 0.5, 0.5, deadline_seconds=0.0)]
     config["warmup_seconds"] = 0.0
     config["measure_seconds"] = 1.0
     config["deadline_seconds"] = 0.0

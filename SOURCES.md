@@ -40,3 +40,14 @@
 DeepSeek 性能快照固定为 `kaitakuai/experiments@64255bf6384ee3880f51a15a191fb819cbdc195c`。
 
 **第一轮明确未冻结**：两模型逐题金融正确率、真实输出长度、公司 QPS/SLA、Qwen KV 容量。它们在实验中均为显式情景或待验证条件，不能从公开总体 benchmark 分数反推。
+
+## Qoder 与生产 Token（2026-12-10）
+
+官方快照见 [`docs/evidence/qoder/`](docs/evidence/qoder/)，解读见 [`docs/PRODUCTION_TOKEN_RESEARCH.md`](docs/PRODUCTION_TOKEN_RESEARCH.md)。
+
+- [Credits](https://docs.qoder.com/Credits)：Agent 会触发多次模型调用；50K/200K 窗口下 Ask 约3/4 Credits、Editor Agent 约7/12、200K Agent 约50。**这些不是 token 数，也不能线性换算。**
+- [上下文管理](https://docs.qoder.com/qoder/context-compaction)：上下文包含系统提示、工具、Skills、消息等；压缩有成本且可能损失细节。
+- [SDK Cost and usage](https://docs.qoder.com/cli/sdk/cost-usage)：可读取逐请求 input/output token 和会话统计，适合公司内聚合测量。
+- [自定义模型](https://docs.qoder.com/qoder/custom-models)：支持 OpenAI/Anthropic Compatible Endpoint；Repo Wiki 使用固定模型并单独扣 Credits，不能默认所有生产数据都留在本地。
+
+当前没有 Qoder 或公司的实际 token 分布。生产场景的 8K/32K/128K 输入、1/1/8 调用次数和15/60/300s SLA 全是显式假设。

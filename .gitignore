@@ -16,9 +16,14 @@ data/
 runs/
 outputs/*
 !outputs/week1/
+!outputs/week1_production_code/
 outputs/week1/*
+outputs/week1_production_code/*
 !outputs/week1/report.md
 !outputs/week1/summary.csv
 !outputs/week1/manifest.json
+!outputs/week1_production_code/report.md
+!outputs/week1_production_code/summary.csv
+!outputs/week1_production_code/manifest.json
 *.sqlite*
 *.db

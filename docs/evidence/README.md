@@ -14,3 +14,16 @@
 硬件规格来源：https://www.nvidia.com/en-eu/data-center/h100/ 。H100 SXM 80GB 的 FP8 dense 峰值为 1979 TFLOPS，3958 TFLOPS 标注为 with sparsity。
 
 BizFinBench.v2 来源：https://arxiv.org/html/2601.06401v2#S3.SS4 ，作者仓库取证时 HEAD 为 `b4d65ff68a5ac1a37fbfee6e71aaa41b3a84f6e3`。本轮只使用论文表内的题量和输入均值，没有复制 benchmark 数据。
+
+## Qoder 官方文档快照（2026-12-10）
+
+| 文件 | 官方页面 | SHA-256 |
+|---|---|---|
+| `qoder/credits.md` | https://docs.qoder.com/Credits.md | `247985bc…97b5` |
+| `qoder/context-compaction.md` | https://docs.qoder.com/qoder/context-compaction.md | `61143e2a…9b0` |
+| `qoder/cost-usage.md` | https://docs.qoder.com/cli/sdk/cost-usage.md | `c38f85fc…f7f` |
+| `qoder/custom-models.md` | https://docs.qoder.com/qoder/custom-models.md | `121daa11…7774` |
+| `qoder/how-it-works.md` | https://docs.qoder.com/cli/how-it-works.md | `a367e7d8…4249` |
+| `qoder/usage.md` | https://docs.qoder.com/cli/usage.md | `1bab1c77…4d96` |
+
+解读见 [`PRODUCTION_TOKEN_RESEARCH.md`](../PRODUCTION_TOKEN_RESEARCH.md)。快照是取证日内容，不代表公司实际部署或用量。

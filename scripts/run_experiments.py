@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from financial_routing.simulation import make_deployments, mean_workload, reference_capacity, sample_requests, simulate, strategy_capacities, summarize
+from financial_routing.simulation import make_deployments, mean_model_calls_per_task, mean_workload, reference_capacity, sample_requests, simulate, strategy_capacities, summarize
 
 
 def aggregate(rows: list[dict]) -> dict:
@@ -71,24 +71,32 @@ def main() -> None:
             "strategy": strategy, "quality_scenario": scenario, **aggregate(group),
         })
     deployments = {str(e): {k: vars(v) for k, v in make_deployments(config, e, "mixed_rule").items()} for e in config["qwen_decode_memory_efficiency_sensitivity"]}
+    limitations = [
+        "Effective M/G/(cB) queues, not token-level continuous batching or KV simulation.",
+        "Qwen service speed is a compute-and-memory roofline estimate; decode memory efficiency is swept at fixed compute efficiency.",
+        "DeepSeek calibration is one third-party 4xH100 point with 2000-character prompts and max_output=300.",
+        "Quality probabilities and error complementarity are hypothetical, not measured target-task accuracy.",
+        "Load is relative to ideal aggregate mixed-pool capacity, not the static rule's achievable capacity or observed company traffic.",
+    ]
+    if config["name"] == "week1-production-code-agent":
+        limitations += [
+            "Production token counts, task weights, calls per task and deadlines are assumptions; Qoder publishes context windows and Credits, not these token measurements.",
+            "DeepSeek B=30 service measurements are reused at B=4; Qwen KV feasibility at 128K context is unverified.",
+            "Quality scenarios are not coding-task evaluations.",
+        ]
     report = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "config_sha256": hashlib.sha256(args.config.read_bytes()).hexdigest(),
         "python": platform.python_version(),
         "config": config,
         "workload_means": dict(zip(("input_tokens", "output_tokens", "routine_fraction"), mean_workload(config))),
+        "mean_model_calls_per_user_task": mean_model_calls_per_task(config),
         "ideal_aggregate_mixed_capacities_req_s": {str(e): reference_capacity(config, e) for e in config["qwen_decode_memory_efficiency_sensitivity"]},
         "strategy_capacities_req_s": {str(e): strategy_capacities(config, e) for e in config["qwen_decode_memory_efficiency_sensitivity"]},
         "deployment_parameters": deployments,
         "summary": summary,
         "raw_runs": rows,
-        "limitations": [
-            "Effective M/G/(cB) queues with B=30, not token-level continuous batching or KV simulation.",
-            "Qwen service speed is a compute-and-memory roofline estimate; decode memory efficiency is swept 0.25/0.5/0.75 at fixed compute efficiency.",
-            "DeepSeek calibration is one third-party 4xH100 point with 2000-character prompts and max_output=300.",
-            "Quality probabilities and error complementarity are hypothetical, not measured financial accuracy.",
-            "Load is relative to ideal aggregate mixed-pool capacity, not the static rule's achievable capacity or observed company traffic.",
-        ],
+        "limitations": limitations,
     }
     (args.output / "results.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     with (args.output / "summary.csv").open("w", newline="") as handle:
@@ -113,13 +121,21 @@ def pct(value: float) -> str:
 
 def write_markdown(report: dict, path: Path) -> None:
     base = [r for r in report["summary"] if r["qwen_memory_efficiency"] == 0.5]
+    sla_text = ", ".join(
+        f"{k}={v.get('deadline_seconds', report['config']['deadline_seconds']):g}s"
+        for k, v in report["config"]["workload"]["tasks"].items()
+    )
+    is_production = report["config"]["name"] == "week1-production-code-agent"
+    title = "生产代码 Agent 单轮调用仿真：初步结果" if is_production else "第一周单轮仿真：初步结果"
+    warning = "所有数字都是指定假设下的仿真结果，不是公司实测，也不是代码能力测评。" if is_production else "所有数字都是指定假设下的仿真结果，不是公司实测，也不是两模型金融准确率测评。"
     lines = [
-        "# 第一周单轮仿真：初步结果", "",
-        "> 自动生成文件。所有数字都是指定假设下的仿真结果，不是公司实测，也不是两模型金融准确率测评。", "",
+        f"# {title}", "",
+        f"> 自动生成文件。{warning}", "",
         "## 实验口径", "",
         f"- 请求长度：均值 {report['workload_means']['input_tokens']:.0f} input / {report['workload_means']['output_tokens']:.0f} output token；输出为假设的对数正态分布。",
-        f"- 固定预算：12 张 H100 SXM 80GB；全 Qwen=12 副本，全 DeepSeek=3 副本，混合=8 Qwen+1 DeepSeek。",
-        f"- 理想混合池总容量 {report['ideal_aggregate_mixed_capacities_req_s']['0.5']:.2f} req/s；到达率取其 0.3/0.8/1.2 倍。SLA=10s，FCFS，{report['config']['repetitions']} 个随机种子；预热 300s 真实进入队列。",
+        f"- 固定预算：{report['config']['total_h100_gpus']} 张 H100 SXM 80GB；全 Qwen={report['config']['pools']['all_qwen']['qwen']} 副本，全 DeepSeek={report['config']['pools']['all_deepseek']['deepseek']} 副本，混合={report['config']['pools']['mixed_rule']['qwen']} Qwen+{report['config']['pools']['mixed_rule']['deepseek']} DeepSeek。",
+        f"- 理想混合池总容量 {report['ideal_aggregate_mixed_capacities_req_s']['0.5']:.2f} 模型调用/s；到达率取其 0.3/0.8/1.2 倍。FCFS，{report['config']['repetitions']} 个随机种子；预热 300s 真实进入队列。",
+        f"- 平均每个用户任务触发 {report['mean_model_calls_per_user_task']:.2f} 次模型调用；各任务 SLA：{sla_text}。",
         "- DeepSeek 使用公开 4×H100 测点；Qwen 使用 FP8 理论估算，计算效率固定 0.2，decode 内存效率扫描 0.25/0.5/0.75。",
         "- 质量情景：equal（两模型同正确率）、complementary（Qwen 擅长常规、DeepSeek 擅长难题）、deepseek_advantage（DeepSeek 难题优势更大）。", "",
         "## 核心结果：正确且按时完成率", "",
@@ -133,10 +149,11 @@ def write_markdown(report: dict, path: Path) -> None:
                 row = next(r for r in base if r["load_vs_ideal_mixed"] == load and r["strategy"] == strategy and r["quality_scenario"] == scenario)
                 cells.append(pct(row["correct_on_time_rate"]))
             lines.append(f"| {load:.1f}× | {strategy} | " + " | ".join(cells) + " |")
-    lines += ["", "## 各策略的理论可达容量（req/s，η_mem=0.5）", "",
+    lines += ["", "## 各策略的理论可达容量（模型调用/s，η_mem=0.5）", "",
               "| 策略 | 容量 | 说明 |", "|---|---:|---|"]
     capacity_notes = {
-        "all_qwen": "12 个 Qwen 副本", "all_deepseek": "3 个 DeepSeek 副本",
+        "all_qwen": f"{report['config']['pools']['all_qwen']['qwen']} 个 Qwen 副本",
+        "all_deepseek": f"{report['config']['pools']['all_deepseek']['deepseek']} 个 DeepSeek 副本",
         "mixed_rule": "受 DeepSeek 难题腿限制，不是两池容量直接相加",
         "random_mixed": "按理想容量比例分流", "queue_aware": "理想总容量；实际受在线估计误差影响",
     }

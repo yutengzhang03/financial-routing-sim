@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "name": "week1-production-code-agent",
+  "seed": 20261210,
+  "repetitions": 10,
+  "warmup_seconds": 300.0,
+  "measure_seconds": 1200.0,
+  "deadline_seconds": 60.0,
+  "total_h100_gpus": 48,
+  "qwen_decode_memory_efficiency_sensitivity": [0.25, 0.5, 0.75],
+  "arrival_profile": {"kind": "poisson", "reference": "ideal_aggregate_mixed_capacity", "loads": [0.3, 0.8, 1.2]},
+  "workload": {
+    "kind": "production_code_task_conditional",
+    "input_lognormal_sigma": 0.0,
+    "source": "Qoder official docs confirm 50K/200K context windows and multi-call Agent loops; all token counts, task weights, call counts and deadlines below are assumptions, not measured company usage",
+    "tasks": {
+      "completion": {"weight": 0.5, "input_tokens_mean": 8000, "output_tokens_median": 512, "output_tokens_sigma": 0.2, "model_calls_per_user_task": 1, "deadline_seconds": 15.0, "routine": true},
+      "code_ask": {"weight": 0.3, "input_tokens_mean": 32000, "output_tokens_median": 1536, "output_tokens_sigma": 0.2, "model_calls_per_user_task": 1, "deadline_seconds": 60.0, "routine": false},
+      "agent_step": {"weight": 0.2, "input_tokens_mean": 128000, "output_tokens_median": 4096, "output_tokens_sigma": 0.2, "model_calls_per_user_task": 8, "deadline_seconds": 300.0, "routine": false}
+    }
+  },
+  "deployments": {
+    "qwen": {
+      "model": "Qwen/Qwen4-35B-A3B-FP8",
+      "gpus_per_replica": 1,
+      "active_params_billion": 3.0,
+      "reference_concurrency": 4,
+      "weight_memory_gb": 39.7,
+      "prefill_efficiency": 0.2,
+      "h100_memory_bandwidth_gb_s": 3350.0,
+      "overhead_seconds": 0.1,
+      "prefill_source": "derived: 2 * active_params / (H100 FP8 peak * efficiency)",
+      "decode_source": "derived: max(compute roofline, weight-memory roofline)"
+    },
+    "deepseek": {
+      "model": "deepseek-ai/DeepSeek-V4-Flash",
+      "gpus_per_replica": 4,
+      "prefill_tokens_per_second": 8940.023,
+      "reference_concurrency": 4,
+      "ttft_seconds": 0.2648,
+      "tpot_seconds": 0.0214,
+      "aggregate_output_tokens_per_second": 1293.7693,
+      "output_tokens_per_request_derived": 150.6555,
+      "source": "kaitakuai 2026-07-24 short-prompt B=30 point; reuse at B=4 is a conservative, unvalidated extrapolation"
+    }
+  },
+  "pools": {
+    "all_qwen": {"qwen": 48, "deepseek": 0},
+    "all_deepseek": {"qwen": 0, "deepseek": 12},
+    "mixed_rule": {"qwen": 32, "deepseek": 4},
+    "random_mixed": {"qwen": 32, "deepseek": 4},
+    "queue_aware": {"qwen": 32, "deepseek": 4}
+  },
+  "routing": {
+    "all_qwen": "all_qwen",
+    "all_deepseek": "all_deepseek",
+    "mixed_rule": "routine_to_qwen_otherwise_deepseek",
+    "random_mixed": "random_with_capacity_share",
+    "queue_aware": "choose_lower_online_wait_estimate_with_deepseek_preference_margin",
+    "queue_switch_margin_seconds": 0.0
+  },
+  "quality_scenarios": {
+    "equal": {"qwen": {"routine": 0.85, "hard": 0.85}, "deepseek": {"routine": 0.85, "hard": 0.85}, "status": "assumption_not_coding_evaluation"},
+    "complementary": {"qwen": {"routine": 0.95, "hard": 0.65}, "deepseek": {"routine": 0.93, "hard": 0.90}, "status": "assumption_not_coding_evaluation"},
+    "deepseek_advantage": {"qwen": {"routine": 0.97, "hard": 0.70}, "deepseek": {"routine": 0.95, "hard": 0.93}, "status": "assumption_not_coding_evaluation"}
+  },
+  "provenance": {
+    "hardware": "48 NVIDIA H100 SXM 80GB; company total corrected by user",
+    "hardware_url": "https://www.nvidia.com/en-eu/data-center/h100/",
+    "qoder_credits_url": "https://docs.qoder.com/Credits",
+    "qoder_context_url": "https://docs.qoder.com/qoder/context-compaction",
+    "qoder_cost_usage_url": "https://docs.qoder.com/cli/sdk/cost-usage",
+    "qoder_custom_models_url": "https://docs.qoder.com/qoder/custom-models",
+    "warning": "Production token counts, task mix, calls per task, deadlines, KV feasibility and quality are assumptions. Credits are not converted to tokens. No sensitive production data is included."
+  }
+}
