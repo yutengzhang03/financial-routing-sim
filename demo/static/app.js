@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const ids=['hcards','rate','window','input_tokens','output_tokens','seqs','tokens','kv','policy','seed'];
+const ids=['hcards','rate','hard_share','window','input_tokens','output_tokens','seqs','tokens','kv','policy','seed'];
 let data=null,selected=null,time=0,playing=false,last=0,lastRender=0,preset='balanced';
 const positions=new Map();
 const fmt=(v,n=0)=>Number(v).toLocaleString('zh-CN',{minimumFractionDigits:n,maximumFractionDigits:n});
@@ -8,6 +8,7 @@ function config(){return {preset,...Object.fromEntries(ids.map(id=>[id,['kv','po
 function labels(mark=true){
  const c=config();$('hcards-v').textContent=`${c.hcards} / 48 · ${Math.round(c.hcards/48*100)}%`;
  $('rate-v').textContent=`每秒 ${c.rate} 条`;
+ const hard=Math.round(c.hard_share*100);$('hard_share-v').textContent=hard+'%';$('hard-share').textContent='困难 '+hard+'%';$('easy-share').textContent='简单 '+(100-hard)+'%';$('hard-fill').style.width=hard+'%';
  for(const key of ['input_tokens','output_tokens'])$(key+'-v').textContent=fmt(c[key])+' token';
  $('deployment').textContent=`H ${c.hcards/4}副本 × 4卡 · L ${48-c.hcards}副本 × 1卡`;
  $('gpu').innerHTML=Array.from({length:48},(_,i)=>`<div class="gpu-cell ${i<c.hcards?'h':''}" title="${i<c.hcards?'H':'L'} GPU ${i+1}"></div>`).join('');
@@ -26,7 +27,7 @@ async function run(){
  try{const response=await fetch('/api/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(config())});const value=await response.json();if(!response.ok)throw Error(value.error||response.status);
  data=value;selected=data.runs.find(r=>r.policy===data.config.policy);data.jobMap=new Map(data.jobs.map(j=>[j.id,j]));time=0;positions.clear();$('stale').hidden=true;$('seek').max=data.end;$('seek').value=0;$('endtime').textContent=fmt(data.end,1)+'s';
  $('applied').textContent=`当前回放 H ${data.config.hcards}卡 / L ${48-data.config.hcards}卡`;
- $('routeName').textContent=selected.label;$('repcount').textContent=`${data.layout.H+data.layout.L}个副本`;document.querySelector('.workspace').classList.toggle('dense',data.layout.H+data.layout.L>32);
+ $('routeName').textContent=selected.label;const counts=data.difficulty_counts;$('difficulty-applied').textContent=`设定困难 ${Math.round(data.config.hard_share*100)}% · 本批困难 ${counts.hard}条 (${fmt(counts.hard/data.jobs.length*100)}%) / 简单 ${counts.easy}条`; $('repcount').textContent=`${data.layout.H+data.layout.L}个副本`;document.querySelector('.workspace').classList.toggle('dense',data.layout.H+data.layout.L>32);
  $('replicas').innerHTML=['H','L'].flatMap(k=>Array.from({length:data.layout[k]},(_,i)=>`<div class="replica ${k==='H'?'h':''}" data-rep="${k}-${i}"><b>${k} · ${name(i)}</b><div class="stats"><span class="active-n">运 0</span><span class="wait-n">等 0</span></div><div class="track"><i></i></div></div>`)).join('');
  render();draw();$('status').textContent=`已生成 ${data.jobs.length}条请求 · ${fmt((performance.now()-start)/1000,1)}s · 可播放`;
  }catch(e){$('status').textContent='生成失败：'+e.message}finally{$('run').disabled=false;ids.forEach(id=>$(id).disabled=false);document.querySelectorAll('[data-preset]').forEach(b=>b.disabled=false)}

@@ -41,6 +41,16 @@ class Tests(unittest.TestCase):
   b=run(dict(rate=1,window=10,input_tokens=10000,output_tokens=3000))
   self.assertEqual([j['difficulty'] for j in a['jobs']],[j['difficulty'] for j in b['jobs']])
   self.assertNotEqual([j['input_tokens'] for j in a['jobs']],[j['input_tokens'] for j in b['jobs']])
+ def test_hard_share_endpoints_and_paired_requests(self):
+  a=run(dict(rate=1,window=10,hard_share=0))
+  b=run(dict(rate=1,window=10,hard_share=1))
+  self.assertEqual(a['difficulty_counts'],{'hard':0,'easy':len(a['jobs'])})
+  self.assertEqual(b['difficulty_counts'],{'hard':len(b['jobs']),'easy':0})
+  self.assertEqual([{k:v for k,v in j.items() if k!='difficulty'} for j in a['jobs']],[{k:v for k,v in j.items() if k!='difficulty'} for j in b['jobs']])
+  self.assertTrue(all(j['model']=='H' for j in b['runs'][0]['trace']))
+ def test_hard_share_validation(self):
+  for v in [-.1,1.1,float('nan'),True,'35']:
+   with self.assertRaises(ValueError):validate({'hard_share':v})
  def test_invalid_config(self):
   for c in [dict(hcards=3),dict(rate=999),dict(kv='ssd'),dict(seed=1.5),dict(output_scale=float('nan'))]:
    with self.assertRaises(ValueError):validate(c)
