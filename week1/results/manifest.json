@@ -1,0 +1,46 @@
+{
+  "api_calls": 0,
+  "code_sha256": {
+    "__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "engine.py": "6cc19e8f93aa851a4f93c535cee76cc53e655ded2115d52a725b92a40d265676",
+    "experiments.py": "fee956a256b67e4433587a127de408245c0a945c43784700ba0aad05465995e0",
+    "profiles.py": "a4bd9cfddea256abc44913288bce89b712881b813dad77885308841e9e3ba8ae",
+    "report.py": "1889d24a05ccc5a53008a271d5d1643b719eb83084ac48d1035a22820e2607ec",
+    "workload.py": "2f15c53250cfb85c798ed6c1d0ab040af24b9c2a7eccb29717dae4a1f8edc2b4"
+  },
+  "config_snapshot_sha256": "ed8ff5096cf5e3c61f2c518664d401fe41678bc169d6cd1be7643b4bcbf53590",
+  "data_sha256": {
+    "memory_fit.json": "7ef18760b9fa9240e512e03afe07c57903c5dafc44fd48c106a27fea10320e9b",
+    "runs.json": "d9566f7fc61610c6250a18620cd521f906130dfcd1d34a4c948b3c7837db7b13",
+    "summary.csv": "65a45ab9acb119ee6d451aa8828982d21893ffef07f641aa2a30d3ef5f8525a0",
+    "summary.json": "806ae2e0a5a6660e21989d636857617deb35d1550a6d494436c4b7bb497c7cf9"
+  },
+  "elapsed_seconds": 68.4,
+  "main_policy_runs": 375,
+  "quick": false,
+  "report_generation": {
+    "artifact_sha256": {
+      "REPORT.md": "e7068498e371cfd1ead9bf7a99430281fd775b04f9e03433d151f4ae942c3584",
+      "figures/backlog.png": "f99e59544765eca9de8c3b0884479136f13d82f659281926071618194b5b112c",
+      "figures/backlog.svg": "e57b6eedfa7a185a0ae02124fb6b5101ffdf196b43eb9a7c0da57f208be68203",
+      "figures/cohort.png": "f11bbf36fd5279586837bd1c81d753c1d780a3e64eb8ae6b062184d73c66ed04",
+      "figures/cohort.svg": "dcbec6b21eb30cb58459d7b4c25a65d52387f2a744b9311b4090dfb221b726b9",
+      "figures/deadline.png": "b04d0af4276df02810a3cc859091bf6b7816e80bfce321c843daac33a65940fb",
+      "figures/deadline.svg": "8ec2ce0f050cad9f8d048f694f21eace56ed0051ca101583ab70a8ed7aab0de0",
+      "figures/latency.png": "830aef2b81b31d85c89ab7e187a3509924d17abe588ed11e33e0d73ee9c8a49c",
+      "figures/latency.svg": "493473bba899b2b18676176bdb1cc7cb0b0af00c3b7cab5dbab77964d65d7647",
+      "figures/sensitivity.png": "1c796c9b90afeaae26a29e17cbd30b8c0c3f75a188661a8dcc296301e3e8dee6",
+      "figures/sensitivity.svg": "5155abd67afff2737c1f0818b233fc3f02aef2dca412992dfc27b87dd1187e7f",
+      "figures/throughput.png": "7623cd1583d061f1aaa8a7634684759d0a995dbb1d3472e54531f95ccabecb0a",
+      "figures/throughput.svg": "b27d5d82b083f08c634297792178e7aaa360ba274a2c3c9a0dc5998b82cb893f",
+      "figures/ttft.png": "edcd054e1ed56fffe681b8b616d00641793fa7556a313fa37097d44c7fbe05cb",
+      "figures/ttft.svg": "ef57fcd4dcd96dc79f0d61f8a0ed9a9ccfbafb17471929aee27d66efaf47a449",
+      "report.html": "a0319b3343abebf72746284d3a94e13108c63df4ec30bf60cf11ee9b36ec25d4"
+    },
+    "code_sha256": "1889d24a05ccc5a53008a271d5d1643b719eb83084ac48d1035a22820e2607ec",
+    "numeric_results_modified": false
+  },
+  "schema_version": 1,
+  "sensitivity_policy_runs": 951,
+  "source": "evidence_bounded_simulation"
+}

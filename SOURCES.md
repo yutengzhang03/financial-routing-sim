@@ -1,6 +1,6 @@
 # 证据与缺口
 
-核查日期：2026-12-09。当前没有冻结模型服务速度或容量。
+基础调研记录：2026-12-09。**第一周新增的精确revision、权重/状态预算、服务曲线和长度代理见 [模型证据](week1/evidence/models.md) 与 [工作负载证据](week1/evidence/workloads.md)**；下表保留起点问题，当前冻结估计见`week1/results/config_snapshot.json`。
 
 ## 金融请求
 

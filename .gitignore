@@ -16,3 +16,6 @@ runs/
 outputs/
 *.sqlite*
 *.db
+
+# Disposable smoke outputs; full synthetic week1/results are versioned.
+week1/results-quick/

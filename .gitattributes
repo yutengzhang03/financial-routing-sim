@@ -1,0 +1,5 @@
+# Preserve plotting/CSV generator bytes so manifest hashes remain portable.
+week1/results/** -text linguist-generated=true
+week1/results/figures/*.svg -whitespace
+week1/results/report.html -whitespace
+week1/results/*.csv whitespace=cr-at-eol
