@@ -9,6 +9,7 @@
 - [生产代码 Token 调研](docs/PRODUCTION_TOKEN_RESEARCH.md)：Qoder 官方证据、敏感数据边界与测量方案
 - [第一周实验结果](outputs/week1/report.md)：benchmark 场景
 - [生产代码 Agent 结果](outputs/week1_production_code/report.md)：长上下文、多调用压力情景
+- [双模式展示 Demo](docs/DEMO.md)：静态实验室与动态请求动画
 - [项目计划](PLAN.md) / [证据与缺口](SOURCES.md) / [假设登记](ASSUMPTION_REGISTER.md)
 
 ## 运行
@@ -22,6 +23,8 @@ python3 scripts/run_experiments.py
 python3 scripts/check_results.py
 python3 scripts/run_experiments.py --config configs/week1_production_code.json --output outputs/week1_production_code
 python3 scripts/check_results.py outputs/week1_production_code
+python3 scripts/serve_demo.py
+# 打开 http://127.0.0.1:8877
 ```
 
 快速检查可运行 `python3 scripts/run_experiments.py --repetitions 3 --output outputs/smoke`。

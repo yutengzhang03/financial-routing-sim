@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <title>RouteScope · 金融推理调度实验室</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="RouteScope 首页">
+        <span class="brand-mark"><i></i><i></i><i></i></span>
+        <span><strong>RouteScope</strong><small>金融推理调度实验室</small></span>
+      </a>
+      <nav class="tabs" aria-label="展示模式">
+        <button class="tab active" data-view="static"><span>◫</span> 静态实验室</button>
+        <button class="tab" data-view="dynamic"><span>▷</span> 动态流量</button>
+      </nav>
+      <div class="engine-status"><span class="status-dot"></span><span>仿真引擎在线</span></div>
+    </header>
+
+    <main>
+      <section id="static-view" class="view active">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">STATIC LAB / 01</p>
+            <h1>把算力分配，变成可调实验。</h1>
+            <p class="subtitle">调整部署、负载与请求结构，实时观察质量、时延与容量的权衡。</p>
+          </div>
+          <div class="heading-chip"><span>48</span> H100 · SXM 80GB</div>
+        </div>
+
+        <div class="static-layout">
+          <aside class="panel controls-panel">
+            <div class="panel-title"><span>实验设定</span><button id="reset-static" class="text-button">重置</button></div>
+            <div class="segmented" id="scenario-switch">
+              <button class="active" data-scenario="benchmark">金融 Benchmark</button>
+              <button data-scenario="production">生产代码 Agent</button>
+            </div>
+
+            <div class="control-block">
+              <div class="control-head"><label for="static-gpu">强模型 GPU 占比</label><output id="static-gpu-value">33%</output></div>
+              <input id="static-gpu" type="range" min="0" max="12" step="1" value="4" />
+              <div class="range-labels"><span>全弱模型</span><span>全强模型</span></div>
+              <div class="gpu-strip" id="static-gpu-strip"></div>
+              <div class="micro-stats"><span id="static-weak-count">32 × Qwen</span><span id="static-strong-count">4 × DeepSeek</span></div>
+            </div>
+
+            <div class="control-block">
+              <div class="control-head"><label for="static-load">负载压力</label><output id="static-load-value">0.30×</output></div>
+              <input id="static-load" type="range" min="0.02" max="1.2" step="0.01" value="0.3" />
+              <div class="range-labels"><span>空闲</span><span>过载</span></div>
+            </div>
+
+            <div class="control-block">
+              <div class="control-head"><span>任务分布</span><output id="static-task-summary">31 / 60 / 9</output></div>
+              <div id="static-task-sliders" class="task-sliders"></div>
+            </div>
+
+            <div class="control-block two-column">
+              <div>
+                <div class="control-head"><label for="static-input">输入 token</label><output id="static-input-value">1.0×</output></div>
+                <input id="static-input" type="range" min="0.25" max="4" step="0.25" value="1" />
+              </div>
+              <div>
+                <div class="control-head"><label for="static-output">输出 token</label><output id="static-output-value">1.0×</output></div>
+                <input id="static-output" type="range" min="0.25" max="4" step="0.25" value="1" />
+              </div>
+            </div>
+
+            <div class="control-block">
+              <div class="control-head"><label for="static-cache">KV / Prefix 策略</label><output id="static-cache-value">0% 命中</output></div>
+              <select id="static-cache">
+                <option value="release">请求结束释放 · 0% 等效命中</option>
+                <option value="30s">保留 30 秒 · 15% 等效命中</option>
+                <option value="5m">保留 5 分钟 · 35% 等效命中</option>
+              </select>
+              <p class="help-text">以等效 prefill 命中率近似，不是逐 token KV 模拟。</p>
+            </div>
+
+            <div class="control-block">
+              <div class="control-head"><label for="static-quality">质量情景</label></div>
+              <select id="static-quality">
+                <option value="complementary">能力互补 · Qwen 常规 / DeepSeek 难题</option>
+                <option value="deepseek_advantage">强模型优势更大</option>
+                <option value="equal">两模型质量相同</option>
+              </select>
+            </div>
+            <div class="control-note"><span>i</span> 所有滑块均为情景假设；结果不代表公司生产实测。</div>
+          </aside>
+
+          <div class="results-area">
+            <div class="metrics-grid">
+              <article class="metric-card featured"><span>正确且按时完成率</span><strong id="metric-cot">—</strong><small>联合核心指标</small></article>
+              <article class="metric-card"><span>端到端 P95</span><strong id="metric-p95">—</strong><small>含排队与执行</small></article>
+              <article class="metric-card"><span>按时完成率</span><strong id="metric-ontime">—</strong><small>10s / 任务级 SLA</small></article>
+              <article class="metric-card"><span>超时率</span><strong id="metric-timeout">—</strong><small>请求不丢失</small></article>
+            </div>
+
+            <div class="result-grid">
+              <section class="panel chart-panel">
+                <div class="panel-title"><span>策略对比</span><small id="arrival-label">— req/s</small></div>
+                <div id="strategy-chart" class="strategy-chart"></div>
+                <div class="chart-foot"><span><i class="dot cyan"></i>当前配置</span><span>相同请求流 · 相同 48 卡预算</span></div>
+              </section>
+
+              <section class="panel composition-panel">
+                <div class="panel-title"><span>请求构成</span><small id="token-label">— token / 调用</small></div>
+                <div class="donut-wrap">
+                  <svg viewBox="0 0 120 120" class="donut" aria-label="任务分布">
+                    <circle cx="60" cy="60" r="48" class="donut-base" />
+                    <g id="donut-segments"></g>
+                  </svg>
+                  <div class="donut-center"><strong id="donut-total">100%</strong><span>任务混合</span></div>
+                </div>
+                <div id="task-legend" class="task-legend"></div>
+                <div class="capacity-line"><span>理想池容量</span><strong id="capacity-value">—</strong></div>
+              </section>
+            </div>
+
+            <section class="panel insight-panel">
+              <div class="insight-icon">✦</div>
+              <div><span class="eyebrow">AUTO INSIGHT</span><p id="insight-text">正在计算不同策略的联合指标…</p></div>
+              <div class="assumption-tag">假设驱动</div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section id="dynamic-view" class="view">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">LIVE FLOW / 02</p>
+            <h1>看见每一条请求的去向。</h1>
+            <p class="subtitle">请求进入、策略路由、池内排队、并发执行与完成 exit。</p>
+          </div>
+          <div class="heading-chip live"><span class="status-dot"></span> 实时动画</div>
+        </div>
+
+        <div class="dynamic-layout">
+          <aside class="panel dynamic-controls">
+            <div class="panel-title"><span>动画设定</span><button id="reset-dynamic" class="text-button">重置</button></div>
+            <div class="segmented" id="dynamic-scenario-switch">
+              <button class="active" data-scenario="benchmark">Benchmark</button>
+              <button data-scenario="production">生产 Agent</button>
+            </div>
+            <div class="control-block">
+              <div class="control-head"><label for="dynamic-gpu">强模型 GPU</label><output id="dynamic-gpu-value">16 / 48</output></div>
+              <input id="dynamic-gpu" type="range" min="0" max="12" step="1" value="4" />
+              <div class="range-labels"><span>全弱</span><span>全强</span></div>
+            </div>
+            <div class="control-block">
+              <div class="control-head"><label for="dynamic-load">负载压力</label><output id="dynamic-load-value">1.20×</output></div>
+              <input id="dynamic-load" type="range" min="0.05" max="1.2" step="0.01" value="1.2" />
+            </div>
+            <div class="control-block">
+              <div class="control-head"><span>任务分布</span><output id="dynamic-task-summary">31 / 60 / 9</output></div>
+              <div id="dynamic-task-sliders" class="task-sliders"></div>
+            </div>
+            <div class="control-block two-column">
+              <div>
+                <div class="control-head"><label for="dynamic-input">输入</label><output id="dynamic-input-value">1.0×</output></div>
+                <input id="dynamic-input" type="range" min="0.25" max="4" step="0.25" value="1" />
+              </div>
+              <div>
+                <div class="control-head"><label for="dynamic-output">输出</label><output id="dynamic-output-value">1.0×</output></div>
+                <input id="dynamic-output" type="range" min="0.25" max="4" step="0.25" value="1" />
+              </div>
+            </div>
+            <div class="control-block">
+              <div class="control-head"><label for="dynamic-cache">缓存策略</label></div>
+              <select id="dynamic-cache">
+                <option value="release">结束释放</option>
+                <option value="30s">保留 30 秒</option>
+                <option value="5m">保留 5 分钟</option>
+              </select>
+            </div>
+            <button id="generate-dynamic" class="primary-button">生成并播放动画 <span>→</span></button>
+            <p class="help-text">动画会限制显示请求速率以便观察；静态实验使用完整负载。</p>
+          </aside>
+
+          <section class="panel animation-panel">
+            <div class="animation-toolbar">
+              <div><span class="live-pill"><i></i> LIVE</span><strong id="dynamic-strategy">队列感知路由</strong></div>
+              <div class="animation-actions">
+                <button id="play-toggle" class="icon-button" aria-label="暂停">Ⅱ</button>
+                <button id="restart" class="icon-button" aria-label="重播">↺</button>
+                <select id="play-speed" aria-label="播放速度"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select>
+              </div>
+            </div>
+            <div class="canvas-wrap">
+              <canvas id="flow-canvas"></canvas>
+              <div id="canvas-tooltip" class="canvas-tooltip"></div>
+              <div id="animation-empty" class="animation-empty"><span class="loader"></span><p>正在生成请求流…</p></div>
+            </div>
+            <div class="timeline"><div id="timeline-fill"></div></div>
+            <div class="live-metrics">
+              <div><span>已到达</span><strong id="live-arrived">0</strong></div>
+              <div><span>排队中</span><strong id="live-queued">0</strong></div>
+              <div><span>执行中</span><strong id="live-active">0</strong></div>
+              <div><span>已完成</span><strong id="live-done">0</strong></div>
+              <div><span>Qwen 分流</span><strong id="live-qwen">0%</strong></div>
+              <div><span>DeepSeek 分流</span><strong id="live-ds">0%</strong></div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer><span>RouteScope · Evidence-constrained simulation</span><span>模型速度为公开测点 / 理论估算，质量与生产 token 为显式假设。</span></footer>
+  </div>
+  <div id="toast" class="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

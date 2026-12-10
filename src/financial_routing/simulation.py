@@ -24,6 +24,7 @@ class Deployment:
     tpot_seconds: float
     overhead_seconds: float
     reference_concurrency: int
+    prefill_cache_hit_rate: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,7 @@ class Result:
     output_tokens: int
     routed: dict[str, int]
     overflow_requests: int = 0
+    trace: list[dict[str, Any]] = field(default_factory=list)
 
 
 def mean_workload(config: dict[str, Any]) -> tuple[float, float, float]:
@@ -127,18 +129,19 @@ def make_deployments(config: dict[str, Any], qwen_memory_efficiency: float, pool
     memory_tpot = q["weight_memory_gb"] / (q["h100_memory_bandwidth_gb_s"] * qwen_memory_efficiency)
     tpot = max(compute_tpot, memory_tpot)
     d = raw["deepseek"]
+    cache_hit_rate = config.get("prefill_cache_hit_rate", 0.0)
     return {
-        "qwen": Deployment("qwen", counts["qwen"], q["gpus_per_replica"], prefill, tpot, q["overhead_seconds"], q["reference_concurrency"]),
+        "qwen": Deployment("qwen", counts["qwen"], q["gpus_per_replica"], prefill, tpot, q["overhead_seconds"], q["reference_concurrency"], cache_hit_rate),
         "deepseek": Deployment(
             "deepseek", counts["deepseek"], d["gpus_per_replica"], d["prefill_tokens_per_second"],
-            d["tpot_seconds"], max(0.0, d["ttft_seconds"] - 1000 / d["prefill_tokens_per_second"]), d["reference_concurrency"],
+            d["tpot_seconds"], max(0.0, d["ttft_seconds"] - 1000 / d["prefill_tokens_per_second"]), d["reference_concurrency"], cache_hit_rate,
         ),
     }
 
 
 def service_seconds(request: Request, deployment: Deployment) -> float:
     return (
-        request.input_tokens / deployment.prefill_tokens_per_second
+        request.input_tokens * (1.0 - deployment.prefill_cache_hit_rate) / deployment.prefill_tokens_per_second
         + request.output_tokens * deployment.tpot_seconds
         + deployment.overhead_seconds
     )
@@ -174,6 +177,9 @@ def strategy_capacities(config: dict[str, Any], qwen_memory_efficiency: float) -
             legs = []
             for group, model in (("routine", "qwen"), ("hard", "deepseek")):
                 weight = sum(t["weight"] for t in groups[group])
+                if weight <= 0:
+                    legs.append(math.inf)
+                    continue
                 input_mean = sum(t["weight"] * t["input_tokens_mean"] for t in groups[group]) / weight
                 output_mean = sum(
                     t["weight"] * t["output_tokens_median"] * math.exp(t["output_tokens_sigma"] ** 2 / 2)
@@ -220,7 +226,8 @@ def sample_requests(config: dict[str, Any], lam: float, seed: int) -> list[Reque
 
 
 def simulate(
-    config: dict[str, Any], requests: list[Request], strategy: str, qwen_memory_efficiency: float, quality_scenario: str
+    config: dict[str, Any], requests: list[Request], strategy: str, qwen_memory_efficiency: float,
+    quality_scenario: str, capture_trace: bool = False,
 ) -> Result:
     deployments = make_deployments(config, qwen_memory_efficiency, strategy)
     input_mean, output_mean, _ = mean_workload(config)
@@ -247,6 +254,7 @@ def simulate(
     start = config["warmup_seconds"]
     end = start + config["measure_seconds"]
     switch_margin = config["routing"]["queue_switch_margin_seconds"]
+    trace: list[dict[str, Any]] = []
 
     measured_arrivals = 0
     for request in requests:
@@ -255,6 +263,7 @@ def simulate(
         measured = request.arrival >= start
         measured_arrivals += int(measured)
         service = {name: service_seconds(request, dep) for name, dep in deployments.items() if dep.replicas}
+        qwen_wait = deepseek_wait = None
         if strategy == "all_qwen":
             model = "qwen"
         elif strategy == "all_deepseek":
@@ -280,6 +289,16 @@ def simulate(
         routed[model] += 1
         latency = finish - request.arrival
         timely = latency <= request.deadline_seconds
+        if capture_trace:
+            trace.extend([
+                {"t": request.arrival, "type": "arrive", "id": request.request_id, "task": request.task,
+                 "input": request.input_tokens, "output": request.output_tokens},
+                {"t": request.arrival, "type": "route", "id": request.request_id, "model": model,
+                 "qwen_wait": qwen_wait, "deepseek_wait": deepseek_wait},
+                {"t": begin, "type": "start", "id": request.request_id, "model": model, "service": service[model]},
+                {"t": finish, "type": "finish", "id": request.request_id, "model": model,
+                 "on_time": timely, "latency": latency},
+            ])
         probability = quality[model]["routine" if request.routine else "hard"]
         is_correct = request.quality_uniform >= (1.0 - probability)
         # Pre-sampled output length represents work generated before timeout. A
@@ -292,8 +311,11 @@ def simulate(
         waits.append(max(0.0, begin - request.arrival))
         latencies.append(latency)
         output_tokens += request.output_tokens
+    if capture_trace:
+        priority = {"arrive": 0, "route": 1, "start": 2, "finish": 3}
+        trace.sort(key=lambda event: (event["t"], priority[event["type"]], event["id"]))
     return Result(measured_arrivals, completed, on_time, timed_out,
-                  correct, correct_on_time, waits, latencies, output_tokens, routed)
+                  correct, correct_on_time, waits, latencies, output_tokens, routed, trace=trace)
 
 
 def percentile(values: list[float], p: float) -> float:
