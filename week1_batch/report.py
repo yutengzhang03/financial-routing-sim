@@ -103,6 +103,60 @@ def matched_comparisons(rows):
     return result
 
 
+
+def batch_diagnostics(rows):
+    """Read the batching/queue tradeoff from results without assuming a threshold."""
+    load_rows = sorted((r for r in rows if r.get('section') == 'main'
+                        and r.get('mix') == 'production' and r.get('policy') == 'all_h'),
+                       key=lambda r: r['rate_rps'])
+    load_headers = ['到达率/req·s⁻¹', 'H窗口内decode batch', '期末等待请求', '窗口内完成吞吐/req·s⁻¹']
+    load_values = [[number(r['rate_rps']), number(metric(r, 'mean_decode_batch_window_H'), 2),
+                    number(metric(r, 'waiting_at_horizon'), 2), number(metric(r, 'throughput_rps'), 2)] for r in load_rows]
+    findings = []
+    if load_rows:
+        rates = ' / '.join(number(r['rate_rps'], 0) for r in load_rows)
+        batches = ' / '.join(number(metric(r, 'mean_decode_batch_window_H'), 2) for r in load_rows)
+        queues = ' / '.join(number(metric(r, 'waiting_at_horizon'), 2) for r in load_rows)
+        outputs = ' / '.join(number(metric(r, 'throughput_rps'), 2) for r in load_rows)
+        findings.append(f'直接观察batch与排队：生产混合全H在{rates} req/s时，H窗口内decode batch均值依次为{batches}，期末等待数为{queues}，窗口内完成吞吐为{outputs} req/s。')
+        b = [metric(r, 'mean_decode_batch_window_H') for r in load_rows]
+        q = [metric(r, 'waiting_at_horizon') for r in load_rows]
+        if len(load_rows) > 1 and all(v is not None for v in b + q):
+            if all(y >= x for x, y in zip(b, b[1:])) and b[-1] > b[0] and q[-1] > q[0]:
+                findings.append('这组结果中，实际batch随设定到达率提高而扩大，同时期末等待也上升。序列/token预算与状态容量会约束继续接纳；batch扩大并不自动消除排队，三个有限窗口测点也不足以认定稳态饱和阈值。')
+            else:
+                findings.append('这组batch和等待结果并非“负载增加就按比例扩batch”的固定关系；应结合token预算、状态准入和有限窗口解释，不从三个点预设饱和阈值。')
+    caps = [r for r in rows if r.get('section') == 'sensitivity'
+            and r.get('axis') == 'max_num_seqs' and r.get('mix') == 'production']
+    cap_title = '序列上限敏感性'
+    if caps:
+        rate = max(r['rate_rps'] for r in caps)
+        caps = [r for r in caps if r['rate_rps'] == rate]
+        policy = next((p for p in ('queue_balanced', 'random') if any(r['policy'] == p for r in caps)), caps[0]['policy'])
+        caps = sorted((r for r in caps if r['policy'] == policy), key=lambda r: r['max_num_seqs'])
+        cap_title = f'序列上限：生产混合，{number(rate)} req/s，{CN.get(policy, policy)}'
+        details = []
+        for r in caps:
+            details.append(f'{r["max_num_seqs"]}→P95 {number(metric(r, "p95_e2e_s"))}s / H batch {number(metric(r, "mean_decode_batch_window_H"), 2)} / H、L抢占 {number(metric(r, "preemptions_H"))}、{number(metric(r, "preemptions_L"))}次')
+        findings.append(cap_title + '，' + '；'.join(details) + '。抢占次数为每次运行的跨seed均值。')
+        if len(caps) > 1:
+            low = metric(caps[0], 'p95_e2e_s'); high = metric(caps[-1], 'p95_e2e_s')
+            if low is not None and high is not None:
+                change = '下降' if high < low else '上升' if high > low else '不变'
+                valid_caps = [r for r in caps if metric(r, 'p95_e2e_s') is not None]
+                best = min(valid_caps, key=lambda r: metric(r, 'p95_e2e_s'))
+                findings.append(f'这几档中，最低P95均值出现在序列上限{best["max_num_seqs"]}，为{number(metric(best, "p95_e2e_s"))}s；最大上限{caps[-1]["max_num_seqs"]}时为{number(high)}s。更大上限没有必然收益；3个seed的均值不能当作已确定的生产最优参数。')
+            else:
+                findings.append('该序列上限对照至少一端的完整P95缺失；不能用已完成子集宣称提高上限改善了尾延迟。')
+    cap_headers = ['序列上限', 'P95响应/s', 'H窗口内decode batch', 'H抢占/次', 'L抢占/次']
+    cap_values = [[str(r['max_num_seqs']), number(metric(r, 'p95_e2e_s')),
+                   number(metric(r, 'mean_decode_batch_window_H'), 2),
+                   number(metric(r, 'preemptions_H')), number(metric(r, 'preemptions_L'))] for r in caps]
+    return {'load_headers': load_headers, 'load_values': load_values,
+            'cap_title': cap_title, 'cap_headers': cap_headers, 'cap_values': cap_values,
+            'findings': findings}
+
+
 def conclusions(rows, raw):
     selected = selected_production(rows)
     by_policy = {r['policy']: r for r in selected}
@@ -123,8 +177,17 @@ def conclusions(rows, raw):
         findings.append(f'长度规则P95为{number(left)}s，{relation}随机的{number(right)}s；输入长短仍只是可见特征，不代表任务难度或质量。')
     if queue_row:
         findings.append(f'队列策略的H/L到达窗口内忙时加权decode batch为{number(metric(queue_row, "mean_decode_batch_window_H"))}/{number(metric(queue_row, "mean_decode_batch_window_L"))}；每步序列上限为{queue_row.get("max_num_seqs", "—")}，实际batch无需始终填满。纯prefill步按decode batch=0计入。')
+    findings.extend(batch_diagnostics(rows)['findings'])
+    matched = [r for r in rows if r.get('section') == 'comparison' and r.get('mix') == 'production' and r.get('rate_rps') == 10 and r.get('policy') == 'random']
+    old = next((r for r in matched if r.get('engine') == 'legacy'), None)
+    new = next((r for r in matched if r.get('engine') == 'continuous'), None)
+    if old and new:
+        findings.append(f'匹配版本对照（生产混合、10req/s、随机分流、两版均reserved）：旧/新P95响应为{number(metric(old, "p95_e2e_s"))}/{number(metric(new, "p95_e2e_s"))}s，P95首token为{number(metric(old, "p95_ttft_s"))}/{number(metric(new, "p95_ttft_s"))}s。请求与窗口相同；该差值仍包含调度和首token语义变化。')
+    preempted = [r for r in raw if (metric(r, 'preemptions') or 0) > 0]
+    if preempted:
+        findings.append(f'{len(preempted)}次运行出现状态抢占，共{sum(metric(r, "preemptions") for r in preempted):.0f}次；重建阶段prefill量与真正重复计算token分别记录，服务代价没有省略。')
     censored = sum(bool(metric(r, 'rejected') or metric(r, 'unfinished')) for r in raw)
-    findings.append(f'全部{len(raw)}次策略运行中，{censored}次有拒绝或观察截止仍未完成。完整请求集合的P95保留空值，报告不以成功子集替代。')
+    findings.append(f'全部{len(raw)}次策略运行中，{censored}次有拒绝或排空截止仍未完成。完整请求集合的P95保留空值，报告不以成功子集替代。')
     findings.append('新旧版本同时涉及调度、首token时刻及状态准入语义；reserved对照缩小了KV差异，但不是只改变一个参数的性能因果实验。')
     return findings
 
@@ -282,6 +345,7 @@ def build_report(root):
     images = figures(rows, root)
     selected = selected_production(rows)
     notes = conclusions(rows, raw)
+    diagnostics = batch_diagnostics(rows)
     n = sum(metric(r, 'n') or 0 for r in raw)
     counts = {section: sum(r.get('section') == section for r in raw) for section in ('main', 'sensitivity', 'comparison')}
     representative = selected[0] if selected else {}
@@ -312,17 +376,20 @@ def build_report(root):
     page = '''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>连续Batch · 48 H100金融路由仿真</title><style>
 :root{color-scheme:light;--ink:#183039;--muted:#60717a;--line:#dbe5e6;--accent:#147c70}*{box-sizing:border-box}body{margin:0;background:#f3f6f6;color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}main{max-width:1200px;margin:auto;padding:42px 26px 64px}h1{font-size:35px;line-height:1.3;margin:10px 0 17px}h2{font-size:23px;margin:0 0 14px}p{margin:10px 0}a{color:#176e8c}.eyebrow{font-size:12px;letter-spacing:2px;color:var(--accent);font-weight:750}.intro{max-width:950px;color:var(--muted)}nav{display:flex;gap:20px;flex-wrap:wrap;margin:22px 0}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.card{background:white;border:1px solid var(--line);border-radius:12px;padding:19px}.card b{display:block;font-size:27px}.card span{font-size:13px;color:var(--muted)}section{background:white;border:1px solid var(--line);border-radius:13px;margin:22px 0;padding:26px}.note{background:#eef6f3;border-left:4px solid var(--accent);padding:13px 17px}.warning{background:#fff6e8;border-left-color:#c19039}table{width:100%;border-collapse:collapse;font-size:13px;margin:14px 0}th,td{border-bottom:1px solid var(--line);text-align:left;vertical-align:top;padding:10px 8px}th{background:#f2f6f6;white-space:nowrap}.scroll{overflow-x:auto}figure{margin:18px 0}figure svg{width:100%;height:auto}figcaption,.muted,footer{font-size:13px;color:var(--muted)}li{margin:8px 0}.controls{display:flex;gap:15px;flex-wrap:wrap}select,button{font:inherit;padding:7px 10px;border-radius:6px;border:1px solid #bcced0;background:white;color:var(--ink)}button{background:var(--accent);color:white;border:0;cursor:pointer}code{background:#edf3f4;padding:2px 4px;border-radius:3px}@media(max-width:760px){.cards{grid-template-columns:repeat(2,1fr)}main{padding:24px 13px}section{padding:17px}h1{font-size:28px}}@media print{body{background:white}main{padding:0}section{border:0;break-inside:avoid}nav,.controls{display:none}}
 </style><main>'''
-    page += '<div class="eyebrow">FINANCIAL ROUTING SIMULATION · CONTINUOUS BATCH</div><h1>请求一起生成，什么时候仍然需要排队？</h1><p class="intro">48张H100分成多个模型副本；每个副本逐步组成batch，联合检查序列数、token预算与状态内存。延续单轮、固定负载研究，重点观察真实参与计算的batch如何变化。</p>'
+    page += '<div class="eyebrow">FINANCIAL ROUTING SIMULATION · CONTINUOUS BATCH</div><h1>请求一起生成，什么时候仍然需要排队？</h1><p class="intro">48张H100分成多个模型副本；每个副本逐步组成batch，联合检查序列数、token预算与状态内存。延续单轮、固定负载研究，重点观察仿真中参与计算的batch如何变化。</p>'
     page += '<nav><a href="#results">代表结果</a><a href="#mechanism">调度机制</a><a href="#curves">并发与排队</a><a href="#sensitivity">设定敏感性</a><a href="#explorer">全部实验</a></nav>'
     page += f'<div class="cards"><div class="card"><b>48 H100</b><span>SXM80GB · H8×4＋L16×1</span></div><div class="card"><b>{len(raw):,}</b><span>{counts["main"]}主矩阵＋{counts["sensitivity"]}敏感性＋{counts["comparison"]}对照</span></div><div class="card"><b>{n:,.0f}</b><span>模拟请求执行 · 跨策略配对</span></div><div class="card"><b>$0</b><span>模型API与GPU租用费用</span></div></div>'
     page += '<p class="note warning">调度规则可解释，服务速度仍是估算。本报告不代表生产性能，不包含目标模型正确率。batch数增加并不意味着吞吐按相同比例增加。</p>'
     page += f'<section id="results"><h2>代表结果：生产材料混合</h2><p>到达率{number(representative.get("rate_rps"))} req/s；到达窗口{number(representative.get("window_s"),0)}s；状态模式 <code>{html.escape(str(representative.get("kv_policy", "—")))}</code>；序列上限{representative.get("max_num_seqs", "—")}，每步token预算{representative.get("max_num_batched_tokens", "—")}。</p>{result_table}<p class="muted">实际decode batch只在到达窗口内按副本忙时加权，不包含后续排空；纯prefill步骤记0；H/L未部署或legacy未记录的指标显示“—”。配额干预率按跨seed累计干预数/累计到达数计算。</p><ul>' + ''.join('<li>' + html.escape(x) + '</li>' for x in notes[1:]) + '</ul></section>'
     page += '<section id="mechanism"><h2>本次改动位于副本内部</h2>' + timing + '<p>默认混合布局仍为H8/L16，所有正式对照都保持48张卡；不同模型不混进同一个batch。实际batch随请求进入与结束变化，配置中的上限只限定最大规模。</p><p class="muted"><a href="../evidence/service.md">调度与服务代理说明</a> · <a href="../../week1/evidence/models.md">原部署与显存证据</a> · <a href="../../week1/evidence/workloads.md">任务长度来源</a></p></section>'
-    page += '<section id="curves"><h2>负载、实际batch与等待</h2>'
+    page += '<section id="curves"><h2>负载、实际batch与等待</h2><p>直接观察生产混合的全H部署：batch变化与期末等待需要一起读取。</p>'
+    page += table(diagnostics['load_headers'], diagnostics['load_values'])
     page += chart('latency', 'P95先逐seed计算再汇总；阴影为均值的95% t区间，含删失的组不以成功子集填补。')
     page += chart('throughput', '虚线是外生到达率；实线仅计算固定到达窗口内完成的请求。初始空系统和有限窗口会影响数值。')
     page += chart('batch_wait', 'batch均值仅在到达窗口内按副本忙时加权，不含排空；prefill-only步骤记decode batch=0。开始prefill前的等待可反映准入和调度压力，不等于单请求生成时间。') + '</section>'
     page += '<section id="sensitivity"><h2>哪些限制真正约束了batch？</h2>'
+    if diagnostics['cap_values']:
+        page += '<p>' + html.escape(diagnostics['cap_title']) + '</p>' + table(diagnostics['cap_headers'], diagnostics['cap_values'])
     page += chart('scheduler_limits', '分别改变序列上限与token预算；提高上限不保证batch填满，也不保证尾延迟下降。')
     page += chart('state_service', '增量状态、完整预算预留以及阶段重叠是不同机制。重叠系数是服务情景假设，非真实kernel效率或严格上下界。')
     page += chart('comparison', '新旧对照使用匹配请求设置。reserved组控制状态准入差异；首token时刻和调度机制仍同时变化，不能将差值全部归因于一个参数。') + '</section>'
@@ -353,7 +420,13 @@ document.getElementById('download').addEventListener('click',()=>{const lines=[[
                 '|策略|P95响应/s|P95首token/s|吞吐/req·s⁻¹|等待/s|窗口H/L decode batch|H比例|配额干预|',
                 '|---|---:|---:|---:|---:|---:|---:|---:|']
     markdown += ['|' + '|'.join(row) + '|' for row in values]
-    markdown += ['', '## 本轮观察', ''] + ['- ' + x for x in notes[1:]]
+    markdown += ['', '## Batch与排队的直接证据', '', '第一表为生产混合、全H布局（12副本×4卡）、120秒到达窗口。', '']
+    for headers, data in ((diagnostics['load_headers'], diagnostics['load_values']), (diagnostics['cap_headers'], diagnostics['cap_values'])):
+        if data:
+            markdown += ['|' + '|'.join(headers) + '|', '|' + '|'.join(['---'] * len(headers)) + '|']
+            markdown += ['|' + '|'.join(row) + '|' for row in data]
+            markdown += ['']
+    markdown += [diagnostics['cap_title'], '', '## 本轮观察', ''] + ['- ' + x for x in notes[1:]]
     markdown += ['', '## 解释边界', ''] + ['- ' + x for x in boundaries]
     markdown += ['', '## 文件', '', '- [配置](config_snapshot.json)、[全部运行](runs.json)、[聚合](summary.json)、[报告校验清单](report_manifest.json)。',
                  '- `figures/`提供PNG/SVG；服务来源见[service.md](../evidence/service.md)。']

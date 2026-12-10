@@ -1,0 +1,29 @@
+{
+  "api_calls": 0,
+  "code_sha256": {
+    "week1/engine.py": "6cc19e8f93aa851a4f93c535cee76cc53e655ded2115d52a725b92a40d265676",
+    "week1/experiments.py": "fee956a256b67e4433587a127de408245c0a945c43784700ba0aad05465995e0",
+    "week1/profiles.py": "a4bd9cfddea256abc44913288bce89b712881b813dad77885308841e9e3ba8ae",
+    "week1/workload.py": "2f15c53250cfb85c798ed6c1d0ab040af24b9c2a7eccb29717dae4a1f8edc2b4",
+    "week1_batch/engine.py": "117b19a6628ab3c6c26526a5f2a07601263f23bc6c2064da52e09c06a2083b9a",
+    "week1_batch/experiments.py": "811001226f3bc02b5885587ccbec67220fecc10de47d27a5a4c870d286d5d8f3",
+    "week1_batch/service.py": "8e7f6f71468c8abb96dfae355c08e6acbdd329f6ec44be70b70748a6438aed5a"
+  },
+  "config_fingerprint": "64ac6ee750a9d0164902bcb398c418925b6ff1dfed5965c655f6a908d516679b",
+  "data_sha256": {
+    "config_snapshot.json": "014130ff1a60df4605aeb8afd54404cca25c6aed1b6122d6517a3b537fcbfeb1",
+    "runs.json": "e31eec2e0a9d21bbca962645245815e3958dbbe95b124b97d1cd8f74f42bdfe7",
+    "summary.csv": "3fd186e341fb1eb55c0d7712cb429ac380ea413bfae979bd13da3998ade20f7c",
+    "summary.json": "10399ba8e28f4e1ed2a8ed80a04205bf9158bfbb9e797fd1785d4df447364ae2",
+    "traces/production_rps10_seed1101_all_h.json": "37b37484072f9f89de6bf2cea455e1158d4685071e8171df006bcb7fc2417b15",
+    "traces/production_rps10_seed1101_all_l.json": "75532198c38cbf396698eb5058b8ce1e35ecc67c94297c704153deda8a2dd6a9",
+    "traces/production_rps10_seed1101_length.json": "ad5e1119f0760311e5275e611eb34cf74a8fc9fdb2eb48f2ca9baaf9dbacd71b",
+    "traces/production_rps10_seed1101_queue_balanced.json": "4dd7be92066a79f39c9b3f070f792f02f130c3b0e0605fb287429e1847bea168",
+    "traces/production_rps10_seed1101_random.json": "658ca793a3a79d81cac2d6e6d5ea1c525c4c527a1673e412e605ab032919a33d"
+  },
+  "elapsed_seconds_this_invocation": 384.36,
+  "policy_runs": 501,
+  "quick": false,
+  "schema_version": 1,
+  "source": "vllm_style_simulation_not_hardware_measurement"
+}
