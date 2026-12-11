@@ -20,7 +20,7 @@ function labels(mark=true){
  $('hcards').setAttribute('aria-valuetext',`大模型 ${c.hcards} 卡，中模型 ${c.mcards} 卡`);
  $('hmBoundary').setAttribute('aria-valuetext',`中模型 ${c.mcards} 卡，小模型 ${48-middleEnd} 卡`);
  $('rate-v').textContent=`每秒 ${c.rate} 条`;
- const hard=Math.round(c.hard_share*100);$('hard_share-v').textContent=hard+'%';$('hard-share').textContent='困难 '+hard+'%';$('easy-share').textContent='简单 '+(100-hard)+'%';$('hard-fill').style.width=hard+'%';
+ const hard=Math.round(c.hard_share*100);$('hard_share-v').textContent=hard+'%';$('hard-fill').style.width=hard+'%';
  for(const key of ['input_tokens','output_tokens'])$(key+'-v').textContent=fmt(c[key])+' token';
  $('deployment').textContent=`H ${c.hcards/4}副本 × 4卡 · M ${c.mcards}副本 × 1卡 · L ${48-c.hcards-c.mcards}副本 × 1卡`;
  $('gpu').innerHTML=Array.from({length:48},(_,i)=>`<div class="gpu-cell ${i<c.hcards?'h':i<c.hcards+c.mcards?'m':''}" title="${i<c.hcards?'H':i<c.hcards+c.mcards?'M':'L'} GPU ${i+1}"></div>`).join('');
