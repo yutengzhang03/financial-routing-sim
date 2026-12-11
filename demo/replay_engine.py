@@ -29,6 +29,7 @@ class Replica:
     phase: dict | None = None
     kv_used: int = 0
     kv_peak: int = 0
+    prefix_entry: tuple | None = None
     counters: dict = field(default_factory=lambda: {
         'busy': 0.0, 'busy_window': 0.0, 'decode_batch_time': 0.0,
         'scheduled_batch_time': 0.0, 'decode_batch_window_time': 0.0,
@@ -59,7 +60,8 @@ def _predicted_work(replica):
 def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
              max_num_batched_tokens=2048, kv_policy='reserved', block_size=16,
              overlap=0.0, drain_s=1800, seed=0, trace=False, strong_share=.5,
-             length_threshold=4096, observation_s=None, censor_at_horizon=False, on_complete=None):
+             length_threshold=4096, observation_s=None, censor_at_horizon=False, on_complete=None,
+             session_affinity=False, prefix_slot_bytes=0, prefix_ttl_s=30.):
     if policy not in POLICIES: raise ValueError('Unknown policy')
     models = tuple(profiles)
     if set(models) not in ({'H','L'}, {'H','M','L'}) or set(layout) != set(models):
@@ -79,6 +81,16 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
     if len({r['id'] for r in requests}) != len(requests): raise ValueError('Duplicate request IDs')
     if on_complete is not None and (policy != 'locked' or not censor_at_horizon):
         raise ValueError('Follow-up calls require locked routing and a fixed observation cutoff')
+
+    if session_affinity and (policy != 'locked' or on_complete is None):
+        raise ValueError('Session affinity requires locked dependent calls')
+    if prefix_slot_bytes:
+        if (not session_affinity or kv_policy != 'incremental' or prefix_slot_bytes <= 0
+                or not math.isfinite(prefix_ttl_s) or prefix_ttl_s <= 0
+                or any(p['kv_budget_bytes'] <= prefix_slot_bytes for p in profiles.values())):
+            raise ValueError('Invalid replica-local prefix cache configuration')
+        profiles = {m: dict(p, kv_budget_bytes=p['kv_budget_bytes'] - prefix_slot_bytes)
+                    for m, p in profiles.items()}
 
     def validate_request(request):
         if policy == 'locked' and request.get('model') not in profiles:
@@ -196,6 +208,10 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
                and remaining > 0 and len(selected) < max_num_seqs
                and len(replica.active) < max_num_seqs):
             row = replica.waiting[0]
+            entry = replica.prefix_entry
+            hit = entry is not None and entry[0] == row['id'] and now - entry[2] <= prefix_ttl_s
+            if hit:
+                row['prefilled'] = entry[1]
             maximum = min(remaining, row['prefill_target'] - row['prefilled'])
             if kv_policy == 'reserved':
                 if replica.kv_used + row['full_state_bytes'] > replica.profile['kv_budget_bytes']:
@@ -204,7 +220,12 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
             else:
                 amount = fit_prefill(replica, row, maximum)
                 if amount == 0:
+                    if hit: row['prefilled'] = 0
                     replica.counters['idle_admission_blocks'] += 1; break
+            if hit:
+                row['cached_input'] = row['prefilled']
+                row['computed_context_high_water'] = row['prefilled']
+                replica.prefix_entry = None
             replica.waiting.popleft(); replica.active.append(row); row['resident'] = True
             record(now, 'admit', row)
             row['queue_wait'] += now - row['queued_since']
@@ -292,6 +313,13 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
                             if child['model'] != row['model'] or child['id'] in submitted_ids:
                                 raise ValueError('Follow-up calls require a unique ID and the same model')
                             submitted_ids.add(child['id'])
+                            if session_affinity:
+                                child['_replica'] = replica.number
+                            if prefix_slot_bytes and child.get('shared_prefix', 0) > 0:
+                                length = min(child['shared_prefix'], row['input_tokens'], child['input_tokens'] - 1)
+                                length -= length % block_size
+                                if length and state_bytes(replica.profile, length, block_size) <= prefix_slot_bytes:
+                                    replica.prefix_entry = (child['id'], length, end)
                             successors.append(child)
             # Complete the entire iteration before dispatching dependent calls.
             for child in successors:
@@ -320,7 +348,10 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
         rows.append(row)
         if not eligible:
             row['status'] = 'rejected'; row['rejection_reason'] = 'visible_context_budget_cannot_fit'; return
-        candidates = {m: min(pools[m], key=lambda replica: (_predicted_work(replica), replica.number)) for m in eligible}
+        if '_replica' in request and session_affinity:
+            candidates = {request['model']: pools[request['model']][request['_replica']]}
+        else:
+            candidates = {m: min(pools[m], key=lambda replica: (_predicted_work(replica), replica.number)) for m in eligible}
         if policy == 'locked': model = request['model']
         elif policy == 'all_h': model = 'H'
         elif policy == 'all_l': model = 'L'

@@ -1,0 +1,334 @@
+{
+  "seeds": [
+    101,
+    102,
+    103,
+    104,
+    105
+  ],
+  "horizon": 180,
+  "deadline": 60,
+  "replicas": {
+    "H": 8,
+    "M": 12,
+    "L": 4
+  },
+  "reference_rates": {
+    "H": 5.674579970969009,
+    "M": 5.403684665759196,
+    "L": 3.8267229255800963
+  },
+  "load_factors": {
+    "light": 0.35,
+    "near": 1.0,
+    "heavy": 1.5
+  },
+  "base_error": 0.4,
+  "detection": 0.8,
+  "repair_output": 3000,
+  "slot_bytes_per_rank": 268435456,
+  "ttl_s": 30.0,
+  "scenarios": {
+    "light": [
+      {
+        "policy": "light",
+        "errors": false,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": false,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "review",
+        "errors": false,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "light",
+        "errors": true,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.2,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.4,
+        "extra": 1.0,
+        "cache": "free_cold"
+      }
+    ],
+    "near": [
+      {
+        "policy": "light",
+        "errors": false,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": false,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "review",
+        "errors": false,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "light",
+        "errors": true,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.2,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.4,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.2,
+        "extra": 0.5,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.2,
+        "extra": 1.5,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "light",
+        "errors": true,
+        "reduction": 0,
+        "extra": 1.0,
+        "cache": "sticky_cold"
+      },
+      {
+        "policy": "light",
+        "errors": true,
+        "reduction": 0,
+        "extra": 1.0,
+        "cache": "sticky_warm"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.2,
+        "extra": 1.0,
+        "cache": "sticky_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.2,
+        "extra": 1.0,
+        "cache": "sticky_warm"
+      }
+    ],
+    "heavy": [
+      {
+        "policy": "light",
+        "errors": false,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": false,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "review",
+        "errors": false,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "light",
+        "errors": true,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.0,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.2,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.4,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "light",
+        "errors": true,
+        "reduction": 0,
+        "extra": 1.0,
+        "cache": "sticky_cold"
+      },
+      {
+        "policy": "light",
+        "errors": true,
+        "reduction": 0,
+        "extra": 1.0,
+        "cache": "sticky_warm"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.2,
+        "extra": 1.0,
+        "cache": "sticky_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.2,
+        "extra": 1.0,
+        "cache": "sticky_warm"
+      }
+    ]
+  },
+  "boundary": {
+    "light": [],
+    "near": [
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.25,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.3,
+        "extra": 1.0,
+        "cache": "free_cold"
+      }
+    ],
+    "heavy": [
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.25,
+        "extra": 1.0,
+        "cache": "free_cold"
+      },
+      {
+        "policy": "step",
+        "errors": true,
+        "reduction": 0.3,
+        "extra": 1.0,
+        "cache": "free_cold"
+      }
+    ]
+  },
+  "peer_controls": [
+    {
+      "policy": "light",
+      "errors": false,
+      "reduction": 0.0,
+      "extra": 1.0,
+      "cache": "free_cold"
+    },
+    {
+      "policy": "light",
+      "errors": true,
+      "reduction": 0.0,
+      "extra": 1.0,
+      "cache": "free_cold"
+    },
+    {
+      "policy": "step",
+      "errors": true,
+      "reduction": 0.2,
+      "extra": 1.0,
+      "cache": "free_cold"
+    },
+    {
+      "policy": "step",
+      "errors": true,
+      "reduction": 0.4,
+      "extra": 1.0,
+      "cache": "free_cold"
+    }
+  ],
+  "thinking_scales": [
+    0.5,
+    1.0,
+    1.5
+  ],
+  "repair_diagnostic_input_tokens": 16,
+  "block_tokens": 16,
+  "hashes": {
+    "turn_lengths.csv": "74739c1ddb2107a060e92b30b2c0a8600be5f2d69265add88d12d8c4e5eaa23b",
+    "prefixes.csv": "39b0a0ed3177894584869c08f118f936afe0e94d7e28dc5496893578e5092d6c",
+    "workflows.json": "bb3297dfd0a45bd57f5f3686c6053e1518406bc9f8ea1d28ba92d2f94c530296",
+    "config.json": "ab94da06733d76c8628c91318dd8345a9a406fd358d59229f2a6564ef548a4c6"
+  }
+}

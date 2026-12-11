@@ -27,7 +27,7 @@ def sha(blob):
     return hashlib.sha256(blob).hexdigest()
 
 
-def encoder(tier, path):
+def token_encoder(tier, path):
     if tier == "M":
         # Same ordinary-text BPE as the official Qwen4Tokenizer, without loading custom Python.
         config = json.loads((path / "tokenizer_config.json").read_bytes())
@@ -37,9 +37,14 @@ def encoder(tier, path):
             ranks[base64.b64decode(word)] = int(rank)
         enc = tiktoken.Encoding(name="qwen4-ordinary", pat_str=config["pretokenize_regex"],
                                 mergeable_ranks=ranks, special_tokens={})
-        return lambda text: len(enc.encode_ordinary(text))
+        return enc.encode_ordinary
     tok = AutoTokenizer.from_pretrained(path, local_files_only=True, trust_remote_code=False)
-    return lambda text: len(tok.encode(text, add_special_tokens=False))
+    return lambda text: tok.encode(text, add_special_tokens=False)
+
+
+def encoder(tier, path):
+    encode = token_encoder(tier, path)
+    return lambda text: len(encode(text))
 
 
 def turns(case):

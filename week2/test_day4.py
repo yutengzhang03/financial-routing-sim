@@ -1,0 +1,112 @@
+import unittest
+from unittest.mock import patch
+
+from demo.replay_engine import simulate
+from demo.three_tier import profiles
+from week2.day4 import PREFIX_SLOT, PREFIXES, REPAIR_OUTPUT, Scenario, bills, cohort, execute
+from week2.day3 import CASES
+from week2.replay import EXAMPLE, Task, replay
+
+
+class MixedSensitivityTests(unittest.TestCase):
+    def test_frozen_lengths_and_binding(self):
+        self.assertEqual(len(PREFIXES), sum(map(len, CASES.values())))
+        for (case, model), turns in CASES.items():
+            for i, t in enumerate(turns):
+                bound = min(int(t["input"]), int(turns[i - 1]["input"])) if i else 0
+                self.assertTrue(0 <= PREFIXES[model, case, i + 1] <= bound)
+        self.assertEqual(cohort("near", 101), cohort("near", 101))
+        self.assertEqual({t.model for t in cohort("near", 101)}, set("HML"))
+
+    def test_free_cold_reproduces_d2_mixed_clock(self):
+        tasks = [Task(m, EXAMPLE, m, 0) for m in "HML"]
+        d2 = replay(tasks, CASES, "step", 90)
+        d4 = execute(tasks, 5, Scenario("step"), 90, keep_trace=True)
+        self.assertEqual(d2["summary"]["generated"], d4["generated"])
+        self.assertEqual(d2["summary"]["input_processed"], d4["prefill"])
+        for task in d2["tasks"]:
+            ends = [t["done"] for t in d4["trace"] if t["model"] == task["model"]]
+            self.assertEqual(ends, [t["completed_s"] for t in task["turns"]])
+
+    def test_repair_trigger_precedes_successor_and_may_be_censored(self):
+        task = [Task("a", EXAMPLE, "M", 0)]
+        with patch("week2.day4.draws", return_value=(0.10, 0.1)):
+            full = execute(task, 1, Scenario("light", True), 120, keep_trace=True)
+            step = execute(task, 1, Scenario("step", True, 0.40), 120)
+            rows = full["trace"]
+            self.assertEqual(rows[1]["parent"], rows[0]["id"])
+            self.assertEqual(rows[2]["parent"], rows[1]["id"])
+            self.assertEqual((full["repair_submitted"], step["repair_submitted"]), (1, 0))
+            self.assertEqual(rows[1]["output"], REPAIR_OUTPUT)
+            partial = execute(
+                task, 1, Scenario("light", True), rows[0]["done"], deadline=0.1, keep_trace=True
+            )
+            self.assertEqual([r["id"] for r in partial["trace"]], ["a/1", "a/1r"])
+            self.assertEqual((partial["complete"], partial["repair_generated"], partial["ontime"]), (0, 0, 0))
+        with patch("week2.day4.draws", return_value=(0.10, 0.99)):
+            missed = execute(task, 1, Scenario("light", True), 120)
+            self.assertEqual((missed["undetected"], missed["repair_submitted"]), (1, 0))
+
+    def test_warm_cache_same_model_level_keeps_decode_and_logical_context(self):
+        t = [Task("a", EXAMPLE, "M", 0)]
+        cold = execute(t, 1, Scenario("step", cache="sticky_cold"), 90)
+        warm = execute(t, 1, Scenario("step", cache="sticky_warm"), 90, keep_trace=True)
+        self.assertEqual(cold["generated"], warm["generated"])
+        self.assertEqual(cold["prefill"], warm["prefill"] + warm["cache_saved"])
+        self.assertGreater(warm["cache_hits"], 0)
+        for prev, child in zip(warm["trace"], warm["trace"][1:]):
+            expected = PREFIXES["M", EXAMPLE, int(child["id"].split("/")[1])] // 16 * 16
+            self.assertEqual(child["cached"], expected if prev["level"] == child["level"] else 0)
+            self.assertEqual(child["replica"], prev["replica"])
+
+    def test_expired_evicted_or_oversized_prefix_stays_cold(self):
+        def request(key):
+            return dict(
+                id=key,
+                task=key,
+                model="M",
+                input_tokens=512,
+                output_tokens=100,
+                output_budget=100,
+                deadline_s=60,
+                arrival=0,
+            )
+
+        def run(slot, ttl, max_seqs):
+            def follow(key):
+                if len(key) == 1:
+                    return dict(request(key + "2"), shared_prefix=400)
+
+            return simulate(
+                [request(k) for k in "abc"],
+                profiles(),
+                dict(H=0, M=1, L=0),
+                "locked",
+                max_num_seqs=max_seqs,
+                on_complete=follow,
+                session_affinity=True,
+                prefix_slot_bytes=slot,
+                prefix_ttl_s=ttl,
+                kv_policy="incremental",
+                drain_s=0,
+                censor_at_horizon=True,
+                observation_s=60,
+                trace=True,
+            )["trace"]
+
+        self.assertFalse(any(r.get("cached_input") for r in run(1024, 30, 1)))
+        serial = run(PREFIX_SLOT, 1e-9, 1)
+        self.assertFalse(any(r.get("cached_input") for r in serial))
+        replace = run(PREFIX_SLOT, 30, 1)
+        self.assertGreater(sum(bool(r.get("cached_input")) for r in replace), 0)
+        self.assertLess(sum(bool(r.get("cached_input")) for r in replace), 3)
+
+    def test_increment_changes_only_upgraded_thinking(self):
+        for model in "HML":
+            light = bills(EXAMPLE, model, "light", 1)
+            for scale in (0.5, 1.5):
+                steps = bills(EXAMPLE, model, "step", scale)
+                nominal = bills(EXAMPLE, model, "step", 1)
+                for low, step, nom in zip(light, steps, nominal):
+                    self.assertEqual(step[2:], low[2:])
+                    self.assertEqual(step[1] - low[1], (nom[1] - low[1]) * scale)
