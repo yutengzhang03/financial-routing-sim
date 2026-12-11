@@ -16,7 +16,7 @@ from week1.engine import percentile
 from week1_batch.service import state_bytes
 from .three_tier import select_tier, step_time
 
-POLICIES = ('all_h', 'all_l', 'random', 'length', 'queue_balanced', 'difficulty', 'random_free')
+POLICIES = ('all_h', 'all_l', 'random', 'length', 'queue_balanced', 'difficulty', 'random_free', 'locked')
 
 
 @dataclass
@@ -59,7 +59,7 @@ def _predicted_work(replica):
 def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
              max_num_batched_tokens=2048, kv_policy='reserved', block_size=16,
              overlap=0.0, drain_s=1800, seed=0, trace=False, strong_share=.5,
-             length_threshold=4096, observation_s=None, censor_at_horizon=False):
+             length_threshold=4096, observation_s=None, censor_at_horizon=False, on_complete=None):
     if policy not in POLICIES: raise ValueError('Unknown policy')
     models = tuple(profiles)
     if set(models) not in ({'H','L'}, {'H','M','L'}) or set(layout) != set(models):
@@ -77,15 +77,23 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
     if not math.isfinite(drain_s) or drain_s < 0: raise ValueError('Invalid drain')
     if not requests: raise ValueError('Empty request stream')
     if len({r['id'] for r in requests}) != len(requests): raise ValueError('Duplicate request IDs')
-    for request in requests:
+    if on_complete is not None and (policy != 'locked' or not censor_at_horizon):
+        raise ValueError('Follow-up calls require locked routing and a fixed observation cutoff')
+
+    def validate_request(request):
+        if policy == 'locked' and request.get('model') not in profiles:
+            raise ValueError('A locked call requires a known model')
         if not math.isfinite(request['arrival']) or request['arrival'] < 0: raise ValueError('Invalid arrival')
         for key in ('input_tokens', 'output_tokens', 'output_budget'):
             if type(request[key]) is not int or request[key] <= 0: raise ValueError('Token counts must be positive integers')
         if request['output_tokens'] > request['output_budget']: raise ValueError('Actual output exceeds visible budget')
         if not math.isfinite(request['deadline_s']) or request['deadline_s'] <= 0: raise ValueError('Invalid deadline')
+    for request in requests:
+        validate_request(request)
     if censor_at_horizon and drain_s != 0: raise ValueError('Continuous observation cannot include a drain')
     if not censor_at_horizon and drain_s < max(r['deadline_s'] for r in requests): raise ValueError('Drain must include all deadlines')
     arrivals = sorted(requests, key=lambda r: (r['arrival'], str(r['id'])))
+    submitted_ids = {r['id'] for r in arrivals}
     last_arrival = arrivals[-1]['arrival']
     horizon = last_arrival if observation_s is None else observation_s
     if not math.isfinite(horizon) or horizon < last_arrival: raise ValueError('Observation ends before an arrival')
@@ -245,6 +253,7 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
         while events and events[0][0] <= now:
             end, _, replica = heapq.heappop(events); phase = replica.phase
             assert phase is not None and phase['end'] == end
+            successors = []
             for row, kind, amount in phase['items']:
                 if kind == 'prefill':
                     before = row['prefilled']
@@ -275,14 +284,28 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
                     row['completion'] = end; row['status'] = 'complete'; row['resident'] = False
                     record(end, 'complete', row)
                     replica.active.remove(row); resize(replica, row, 0)
+                    if on_complete is not None:
+                        successor = on_complete(row['id'])
+                        if successor is not None:
+                            child = dict(successor, arrival=end)
+                            validate_request(child)
+                            if child['model'] != row['model'] or child['id'] in submitted_ids:
+                                raise ValueError('Follow-up calls require a unique ID and the same model')
+                            submitted_ids.add(child['id'])
+                            successors.append(child)
+            # Complete the entire iteration before dispatching dependent calls.
+            for child in successors:
+                submit(child)
             replica.phase = None; schedule(replica, end)
             sample(end)
 
-    for request in arrivals:
-        now = request['arrival']; advance(now)
+    def submit(request):
+        nonlocal decision_count, h_count, quota_forced, quota_infeasible
+        now = request['arrival']
         reservations = {m: state_bytes(profiles[m], request['input_tokens'] + request['output_budget'], block_size) for m in models}
         eligible = [m for m in models if pools[m] and reservations[m] <= profiles[m]['kv_budget_bytes'] and
                     request['input_tokens'] + request['output_budget'] <= profiles[m].get('max_context_tokens', float('inf'))]
+        if policy == 'locked': eligible = [m for m in eligible if m == request['model']]
         if policy == 'all_h': eligible = [m for m in eligible if m == 'H']
         if policy == 'all_l': eligible = [m for m in eligible if m == 'L']
         row = {'id': request['id'], 'task': request['task'], 'arrival': now,
@@ -296,9 +319,10 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
                'post_preemption_prefill_tokens': 0, 'computed_context_high_water': 0, 'recomputing': False}
         rows.append(row)
         if not eligible:
-            row['status'] = 'rejected'; row['rejection_reason'] = 'visible_context_budget_cannot_fit'; continue
+            row['status'] = 'rejected'; row['rejection_reason'] = 'visible_context_budget_cannot_fit'; return
         candidates = {m: min(pools[m], key=lambda replica: (_predicted_work(replica), replica.number)) for m in eligible}
-        if policy == 'all_h': model = 'H'
+        if policy == 'locked': model = request['model']
+        elif policy == 'all_h': model = 'H'
         elif policy == 'all_l': model = 'L'
         elif policy == 'random_free':
             model = rng.choice(eligible)
@@ -336,6 +360,9 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
         replica.counters['max_waiting'] = max(replica.counters['max_waiting'], len(replica.waiting))
         schedule(replica, now)
         sample(now)
+    for request in arrivals:
+        advance(request['arrival'])
+        submit(request)
     advance(horizon)
     complete_at_horizon = sum(r['status'] == 'complete' for r in rows)
     running = sum(r['status'] == 'pending' and r['resident'] for r in rows)

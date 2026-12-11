@@ -39,6 +39,17 @@ def account(config, task, model, policy):
     return dict(task_id=task["id"], model=profile["name"], policy=policy, steps=rows, totals=totals)
 
 
+def benchmark_turn(profile, turn, policy):
+    level = profile["roles"][turn["role"]] if policy == "step" else policy
+    effort = profile["levels"][level]
+    thinking = min(effort["demand"], effort["cap"])
+    visible = int(turn["reference"])
+    return dict(turn=int(turn["turn"]), level=level, input=int(turn["input"]),
+                     thinking_demand=effort["demand"], thinking_cap=effort["cap"],
+                     budget_exhausted=bool(thinking and thinking == effort["cap"]),
+                     thinking=thinking, visible=visible, generated=thinking + visible)
+
+
 def benchmark_account(config, case_id, model, policy):
     profile = config["models"][model]
     rows = []
@@ -46,14 +57,7 @@ def benchmark_account(config, case_id, model, policy):
         for turn in csv.DictReader(file):
             if turn["task_id"] != case_id or turn["model"] != model:
                 continue
-            level = profile["roles"][turn["role"]] if policy == "step" else policy
-            effort = profile["levels"][level]
-            thinking = min(effort["demand"], effort["cap"])
-            visible = int(turn["reference"])
-            rows.append(dict(turn=int(turn["turn"]), level=level, input=int(turn["input"]),
-                             thinking_demand=effort["demand"], thinking_cap=effort["cap"],
-                             budget_exhausted=bool(thinking and thinking == effort["cap"]),
-                             thinking=thinking, visible=visible, generated=thinking + visible))
+            rows.append(benchmark_turn(profile, turn, policy))
     if not rows:
         raise ValueError(f"Unknown ConvFinQA dev case: {case_id}")
     totals = {key: sum(row[key] for row in rows) for key in ("input","visible","thinking","generated")}
