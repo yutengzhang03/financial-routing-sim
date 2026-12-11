@@ -1,0 +1,67 @@
+{
+  "version": "D1-v1",
+  "assumptions": {
+    "instruction_tokens_per_call": 100,
+    "visible_budget_per_call": 512,
+    "cached_input_fraction": 0,
+    "retry_limit": 0,
+    "gpu_allocation_H_M_L": [32, 12, 4]
+  },
+  "models": {
+    "H": {
+      "name": "DeepSeek-V4-Flash",
+      "levels": {
+        "off": {"demand": 0, "cap": 0},
+        "high": {"demand": 400, "cap": 1200},
+        "max": {"demand": 800, "cap": 2400}
+      },
+      "roles": {"direct": "off", "light": "off", "review": "high", "conflict": "max"}
+    },
+    "M": {
+      "name": "Qwen4-35B-A3B-FP8",
+      "levels": {
+        "off": {"demand": 0, "cap": 0},
+        "low": {"demand": 100, "cap": 300},
+        "high": {"demand": 400, "cap": 1200},
+        "xhigh": {"demand": 800, "cap": 2400}
+      },
+      "roles": {"direct": "off", "light": "low", "review": "high", "conflict": "xhigh"}
+    },
+    "L": {
+      "name": "Qwen3.5-4B",
+      "levels": {
+        "off": {"demand": 0, "cap": 0},
+        "on_short": {"demand": 400, "cap": 200},
+        "on_long": {"demand": 400, "cap": 1200}
+      },
+      "roles": {"direct": "off", "light": "on_short", "review": "on_long", "conflict": "on_long"}
+    }
+  },
+  "tasks": [
+    {
+      "id": "margin",
+      "question": "甲公司2025年合并口径毛利率同比变动多少个百分点？管理层将变动归因于什么？",
+      "materials": {
+        "report": {"tokens": 19681, "excerpt": "R1 本年合并报表（百万元）：营收1200，营业成本876。R2 上年原披露（百万元）：营收1000，营业成本730。R3 本年报告列示的上年重述可比数（百万元）：营收1000，营业成本750。"},
+        "note": {"tokens": 400, "excerpt": "R4 管理层称高毛利产品销售占比上升，未量化各因素对毛利率的贡献。"}
+      },
+      "steps": [
+        {"id": "extract", "instruction": "提取本期及两组上期数据，保留行号、单位和口径标签。", "materials": ["report"], "parents": [], "role": "light", "weight": 1, "visible_tokens": 220, "artifact": {"unit": "百万元", "current": ["R1",1200,876], "prior_original": ["R2",1000,730], "prior_restated": ["R3",1000,750]}},
+        {"id": "check", "instruction": "核对期间、范围和重述，选取可比字段并标记是否存在重述差异。", "materials": [], "parents": ["extract"], "role": "review", "weight": 2, "visible_tokens": 160, "artifact": {"current": ["R1",1200,876], "prior": ["R3",1000,750], "restatement_conflict": true, "reason": "R2和R3的成本不同，采用本年报告的可比数。"}},
+        {"id": "attribute", "instruction": "由可比字段计算毛利率与百分点差，提取管理层明确披露的原因。", "materials": ["note"], "parents": ["check"], "role": "review", "upgrade_if": {"parent": "check", "field": "restatement_conflict", "role": "conflict"}, "weight": 2, "visible_tokens": 180, "artifact": {"current_pct": 27, "prior_pct": 25, "delta_pp": 2, "reason": "高毛利产品销售占比上升", "citations": ["R1","R3","R4"]}},
+        {"id": "answer", "instruction": "用核定数字和来源编号回答，区分管理层解释与已量化贡献。", "materials": [], "parents": ["attribute"], "role": "direct", "weight": 1, "visible_tokens": 100, "artifact": {"answer": "合并毛利率从重述后的25%升至27%，同比增加2个百分点（R1、R3）。管理层归因于高毛利产品销售占比上升，未披露其具体贡献（R4）。"}}
+      ]
+    },
+    {
+      "id": "approval",
+      "question": "研究员申请临时只读访问研究库，需要谁审批？依据哪一条？",
+      "materials": {
+        "policy": {"tokens": 1600, "excerpt": "模拟制度P1（现行）第4条：临时只读访问须经研究组负责人审批；写权限须另经数据责任人复核。旧版P0已废止。"}
+      },
+      "steps": [
+        {"id": "extract_clause", "instruction": "从已获权的现行制度片段提取匹配的权限类型、审批人和条款。", "materials": ["policy"], "parents": [], "role": "light", "weight": 1, "visible_tokens": 80, "artifact": {"permission": "临时只读", "approver": "研究组负责人", "source": "P1第4条"}},
+        {"id": "cite", "instruction": "根据提取的字段给出审批人和依据。", "materials": [], "parents": ["extract_clause"], "role": "direct", "weight": 1, "visible_tokens": 60, "artifact": {"answer": "临时只读访问由研究组负责人审批，依据现行模拟制度P1第4条。"}}
+      ]
+    }
+  ]
+}
