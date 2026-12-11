@@ -54,7 +54,7 @@ select{appearance:none;padding-right:27px;background-image:url("data:image/svg+x
 .model-key .h{color:var(--h)}
 .model-key .l{color:var(--l)}
 summary{border-top:1px solid var(--line);margin-top:20px;padding-top:18px;color:var(--muted);cursor:pointer;font-size:14px}
-#run{width:100%;margin-top:22px;padding:12px}
+#run{width:100%;margin-top:22px;padding:7px 12px}
 #status{font-size:12px;line-height:1.7;color:var(--muted);margin-top:12px}
 .hero,.live-title{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:5px 0 23px}
 .hero p,.live-title p{font-size:14px;color:var(--muted);margin-bottom:0}
