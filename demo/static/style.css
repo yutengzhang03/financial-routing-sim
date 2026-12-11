@@ -30,7 +30,7 @@ p{margin:9px 0}
 .hint,.muted{color:var(--muted)}
 .hint{font-size:12px;line-height:1.7}
 .muted{font-size:14px}
-.presets{display:flex;gap:4px;padding:4px;border-radius:10px;background:#050b16;margin:20px 0 8px}
+.presets{display:flex;gap:4px;padding:4px;border-radius:10px;background:#050b16;margin:12px 0 4px}
 .presets button{flex:1;background:none;border:0;padding:7px 4px;font-size:13px;color:var(--muted)}
 .presets button:hover{background:#20324c;color:white}
 button,select,input{font:inherit}
@@ -257,21 +257,28 @@ aside{display:flex;flex-direction:column;overflow:hidden;padding:0}
 .canvas-wrap,.dense .canvas-wrap{min-height:275px}
 @media(max-width:700px){.canvas-wrap,.dense .canvas-wrap{min-height:325px}}
 
-.allocation{border-top:1px solid var(--line);margin-top:15px;padding-top:16px}
+.allocation{border-top:1px solid var(--line);margin-top:10px;padding-top:9px}
 .allocation-title,.allocation-counts{display:flex;justify-content:space-between;align-items:center}
 .allocation-title strong{font-size:14px;font-weight:500}
 .allocation-title span{font-size:12px;color:var(--muted)}
-.allocation-slider{--first:50%;--second:83.333%;position:relative;margin:4px 10px;height:44px;touch-action:none;cursor:pointer}
+.allocation-slider{--first:50%;--second:83.333%;position:relative;margin:1px 10px;height:36px;touch-action:none;cursor:pointer}
 .allocation-rail{position:absolute;inset:calc(50% - 3px) 0 auto;height:6px;border-radius:5px;background:linear-gradient(to right,var(--h) 0 var(--first),#77b9ff var(--first) var(--second),var(--l) var(--second) 100%)}
 .allocation-slider input[type=range]{position:absolute;inset:0;opacity:0;height:100%;margin:0;pointer-events:none}
 .allocation-handle{position:absolute;top:50%;height:16px;width:16px;border-radius:50%;transform:translate(-50%,-50%);border:3px solid var(--handle);background:#10192a;box-shadow:0 0 0 3px #0c1422;cursor:ew-resize}
 .allocation-handle::after{content:'';position:absolute;inset:-6px}
 .allocation-handle.first{--handle:var(--h);left:var(--first)}
 .allocation-handle.second{--handle:#77b9ff;left:var(--second)}
-.close-handles .first{top:12px}.close-handles .second{top:32px}
+.close-handles .first{top:8px}.close-handles .second{top:28px}
 .allocation-slider input:focus-visible+.allocation-handle{outline:2px solid white;outline-offset:3px}
 .allocation-counts{font-size:13px;font-variant-numeric:tabular-nums}
 .allocation-counts span:nth-child(1){color:var(--h)}
 .allocation-counts span:nth-child(2){color:#77b9ff}
 .allocation-counts span:nth-child(3){color:var(--l)}
 .allocation .hint{margin:5px 0}
+
+.control-body > label{padding-top:8px;margin-top:7px}
+.control-body > label input[type=range]{display:block;margin:14px 0 9px}
+.control-body #policy{margin-top:5px;padding-block:7px}
+.control-body .presets + label{border-top:0;margin-top:0;padding-top:4px}
+.policy-copy p{margin:4px 0;line-height:1.5}
+.policy-copy span{display:inline-block;white-space:nowrap}

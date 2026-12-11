@@ -24,7 +24,8 @@ function labels(mark=true){
  for(const key of ['input_tokens','output_tokens'])$(key+'-v').textContent=fmt(c[key])+' token';
  $('deployment').textContent=`H ${c.hcards/4}副本 × 4卡 · M ${c.mcards}副本 × 1卡 · L ${48-c.hcards-c.mcards}副本 × 1卡`;
  $('gpu').innerHTML=Array.from({length:48},(_,i)=>`<div class="gpu-cell ${i<c.hcards?'h':i<c.hcards+c.mcards?'m':''}" title="${i<c.hcards?'H':i<c.hcards+c.mcards?'M':'L'} GPU ${i+1}"></div>`).join('');
- $('policy-help').textContent=c.policy==='difficulty'?'复杂研判进H，常规分析进M，简单内部问答进L。上一级空闲时分担部分请求。':'在可用的三档模型池间随机选择，不使用难度或固定H份额约束。';
+ $('difficulty-help').hidden=c.policy!=='difficulty';
+ $('random-help').hidden=c.policy!=='random';
  if(data&&mark){const changed=Object.entries(c).some(([k,v])=>v!==data.config[k]);$('stale').hidden=!changed;$('status').textContent=changed?'参数待应用 · 当前回放仍是上一组配置':'当前配置已应用 · 可播放'}
 }
 // Native range inputs provide keyboard control. Pointer coordinates use one shared rail.
