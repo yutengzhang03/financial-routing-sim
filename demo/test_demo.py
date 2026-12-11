@@ -80,7 +80,7 @@ class Tests(unittest.TestCase):
   self.assertAlmostEqual(step_time(profile,[],[2048])['decode_s'],.00412)
   self.assertAlmostEqual(step_time(profile,[(2048,0)],[])['prefill_s'],.03488)
   result=run(dict(rate=6,window=10))
-  self.assertEqual(result['layout'],dict(H=6,M=16,L=8))
+  self.assertEqual(result['layout'],dict(H=8,M=12,L=4))
   for row in result['runs']:
    m=row['metrics']
    self.assertTrue(all(m['routed_'+k]>0 for k in 'HML'))

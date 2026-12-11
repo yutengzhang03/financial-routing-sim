@@ -5,12 +5,12 @@
   <div class="allocation-title"><strong>GPU 分配</strong><span>共 48 卡</span></div>
   <div id="allocation-slider" class="allocation-slider">
     <div class="allocation-rail"></div>
-    <input id="hcards" type="range" min="0" max="48" step="4" value="24" aria-label="大模型与中模型分界" aria-describedby="allocation-help">
+    <input id="hcards" type="range" min="0" max="48" step="4" value="32" aria-label="大模型与中模型分界" aria-describedby="allocation-help">
     <i class="allocation-handle first" data-handle="hcards" aria-hidden="true"></i>
-    <input id="hmBoundary" type="range" min="0" max="48" step="1" value="40" aria-label="中模型与小模型分界" aria-describedby="allocation-help">
+    <input id="hmBoundary" type="range" min="0" max="48" step="1" value="44" aria-label="中模型与小模型分界" aria-describedby="allocation-help">
     <i class="allocation-handle second" data-handle="hmBoundary" aria-hidden="true"></i>
   </div>
-  <div class="allocation-counts"><span>大 <b id="alloc-h">24卡</b></span><span>中 <b id="alloc-m">16卡</b></span><span>小 <b id="alloc-l">8卡</b></span></div>
+  <div class="allocation-counts"><span>大 <b id="alloc-h">32卡</b></span><span>中 <b id="alloc-m">12卡</b></span><span>小 <b id="alloc-l">4卡</b></span></div>
   <p class="hint" id="allocation-help">左点每次调整4卡，右点每次调整1卡。</p>
 </section><div id="gpu" class="gpu-grid"></div><div id="deployment" class="hint"></div><div class="model-key"><span class="h">H · V4-Flash</span><span class="m">M · Qwen4-35B</span><span class="l">L · Qwen3.5-4B</span></div>
 <label>路由策略<select id="policy"><option value="difficulty">难度优先＋空闲补位</option><option value="random">随机路由</option></select></label><div class="hint policy-copy">

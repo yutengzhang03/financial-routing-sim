@@ -16,7 +16,7 @@ ROOT=Path(__file__).parent/'static'
 CACHE=OrderedDict();LOCK=threading.Lock()
 LABELS={'difficulty':'难度优先 · 空闲补位','random':'随机路由'}
 def validate(c):
-    defaults=dict(hcards=24,mcards=16,rate=6,window=120,hard_share=.35,preset='balanced',input_tokens=5000,output_tokens=1000,seqs=16,tokens=2048,kv='incremental',policy='difficulty',seed=42)
+    defaults=dict(hcards=32,mcards=12,rate=6,window=120,hard_share=.35,preset='balanced',input_tokens=5000,output_tokens=1000,seqs=16,tokens=2048,kv='incremental',policy='difficulty',seed=42)
     if not isinstance(c,dict) or set(c)-set(defaults):raise ValueError('Unknown configuration')
     supplied=set(c)
     defaults.update(c);c=defaults
@@ -24,7 +24,7 @@ def validate(c):
         v=c[key]
         if type(v) not in (int,float) or not math.isfinite(v) or not lo<=v<=hi:raise ValueError('Invalid '+key)
     if 'mcards' not in supplied:
-        c['mcards']=min(16,48-c['hcards'])
+        c['mcards']=min(c['mcards'],48-c['hcards'])
     if type(c['mcards']) is not int or not 0<=c['mcards']<=48-c['hcards']:raise ValueError('Invalid middle-pool allocation')
     if c['hcards']%4 or type(c['hcards']) is not int:raise ValueError('H cards must be multiples of4')
     if c['preset'] not in ('balanced','light','busy','docs') or c['kv'] not in ('reserved','incremental') or c['policy'] not in LABELS:raise ValueError('Invalid option')
