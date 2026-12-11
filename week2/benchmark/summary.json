@@ -1,0 +1,102 @@
+{
+  "revision": "cf3eed2d5984960bf06bb8145bcea5e80b0222a6",
+  "dev_sha256": "9665dd60f106e5cd41d37537edac97bbd26eb7629ad63ca2390b19d4619ba51b",
+  "dialogues": 421,
+  "versions": {
+    "transformers": "4.57.3",
+    "tokenizers": "0.22.2",
+    "tiktoken": "0.12.0"
+  },
+  "models": {
+    "H": {
+      "model": "deepseek-ai/DeepSeek-V4-Flash",
+      "revision": "60d8d70770c6776ff598c94bb586a859a38244f1",
+      "assets": {
+        "tokenizer.json": "8f9f37ca37fdc4f5fd36d5cf4d3b0e8392edb4e894fd10cc0d70b4957c8633cf",
+        "tokenizer_config.json": "6ac8c8dc065ed118161d02dd532749ae3f52c243deac27872134fae2f50d8547"
+      },
+      "turns": 1490,
+      "input": {
+        "mean": 899.29,
+        "p50": 866.5,
+        "p95": 1492,
+        "minimum": 246,
+        "maximum": 1966
+      },
+      "reference": {
+        "mean": 3.68,
+        "p50": 4.0,
+        "p95": 5,
+        "minimum": 1,
+        "maximum": 6
+      },
+      "question": {
+        "mean": 14.2,
+        "p50": 13.0,
+        "p95": 26,
+        "minimum": 5,
+        "maximum": 54
+      }
+    },
+    "M": {
+      "model": "Qwen/Qwen4-35B-A3B-FP8",
+      "revision": "96ea0a8503cae69ab63ba4710bce595e50d2998e",
+      "assets": {
+        "tiktoken.model": "8dde380a6405e935f5de16a99eb61c824f3f814dd1ed298784c72babb7a03cdd",
+        "tokenizer_config.json": "905ca410d792e6ac350c8b3047f49ea51ab5e9a2e83f054226a68cf458112d15"
+      },
+      "turns": 1490,
+      "input": {
+        "mean": 1033.93,
+        "p50": 980.0,
+        "p95": 1826,
+        "minimum": 327,
+        "maximum": 2267
+      },
+      "reference": {
+        "mean": 5.86,
+        "p50": 6.0,
+        "p95": 8,
+        "minimum": 1,
+        "maximum": 14
+      },
+      "question": {
+        "mean": 15.77,
+        "p50": 14.0,
+        "p95": 29,
+        "minimum": 5,
+        "maximum": 64
+      }
+    },
+    "L": {
+      "model": "Qwen/Qwen3.5-4B",
+      "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+      "assets": {
+        "tokenizer.json": "5f9e4d4901a92b997e463c1f46055088b6cca5ca61a6522d1b9f64c4bb81cb42",
+        "tokenizer_config.json": "316230d6a809701f4db5ea8f8fc862bc3a6f3229c937c174e674ff3ca0a64ac8"
+      },
+      "turns": 1490,
+      "input": {
+        "mean": 1033.93,
+        "p50": 980.0,
+        "p95": 1826,
+        "minimum": 327,
+        "maximum": 2267
+      },
+      "reference": {
+        "mean": 5.86,
+        "p50": 6.0,
+        "p95": 8,
+        "minimum": 1,
+        "maximum": 14
+      },
+      "question": {
+        "mean": 15.77,
+        "p50": 14.0,
+        "p95": 29,
+        "minimum": 5,
+        "maximum": 64
+      }
+    }
+  }
+}

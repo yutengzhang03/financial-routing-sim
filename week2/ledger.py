@@ -1,5 +1,6 @@
 """D1 deterministic workload accounting. Run with python3 -m week2.ledger."""
 import argparse
+import csv
 import json
 from pathlib import Path
 
@@ -38,17 +39,43 @@ def account(config, task, model, policy):
     return dict(task_id=task["id"], model=profile["name"], policy=policy, steps=rows, totals=totals)
 
 
+def benchmark_account(config, case_id, model, policy):
+    profile = config["models"][model]
+    rows = []
+    with CONFIG.with_name("benchmark").joinpath("turn_lengths.csv").open() as file:
+        for turn in csv.DictReader(file):
+            if turn["task_id"] != case_id or turn["model"] != model:
+                continue
+            level = profile["roles"][turn["role"]] if policy == "step" else policy
+            effort = profile["levels"][level]
+            thinking = min(effort["demand"], effort["cap"])
+            visible = int(turn["reference"])
+            rows.append(dict(turn=int(turn["turn"]), level=level, input=int(turn["input"]),
+                             thinking_demand=effort["demand"], thinking_cap=effort["cap"],
+                             budget_exhausted=bool(thinking and thinking == effort["cap"]),
+                             thinking=thinking, visible=visible, generated=thinking + visible))
+    if not rows:
+        raise ValueError(f"Unknown ConvFinQA dev case: {case_id}")
+    totals = {key: sum(row[key] for row in rows) for key in ("input","visible","thinking","generated")}
+    return dict(task_id=case_id, model=profile["name"], policy=policy, steps=rows, totals=totals)
+
+
 def main():
     config = json.loads(CONFIG.read_text())
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--task", choices=[task["id"] for task in config["tasks"]], default="margin")
+    parser.add_argument("--task", choices=["convfinqa", *(task["id"] for task in config["tasks"])], default="convfinqa")
+    parser.add_argument("--case-id", default="Single_MRO/2007/page_134.pdf-1")
     parser.add_argument("--model", choices=config["models"], default="M")
     parser.add_argument("--policy", default="step", help="step or a fixed level supported by this model")
     args = parser.parse_args()
     if args.policy != "step" and args.policy not in config["models"][args.model]["levels"]:
         parser.error("Unsupported fixed effort for this model")
-    task = next(task for task in config["tasks"] if task["id"] == args.task)
-    print(json.dumps(account(config, task, args.model, args.policy), ensure_ascii=False, indent=2))
+    if args.task == "convfinqa":
+        result = benchmark_account(config, args.case_id, args.model, args.policy)
+    else:
+        task = next(task for task in config["tasks"] if task["id"] == args.task)
+        result = account(config, task, args.model, args.policy)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
