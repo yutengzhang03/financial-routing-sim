@@ -42,10 +42,11 @@ def account(config, task, model, policy):
 def benchmark_turn(profile, turn, policy):
     level = profile["roles"][turn["role"]] if policy == "step" else policy
     effort = profile["levels"][level]
-    thinking = min(effort["demand"], effort["cap"])
+    demand = effort["demand"] * int(turn.get("weight", 1))
+    thinking = min(demand, effort["cap"])
     visible = int(turn["reference"])
     return dict(turn=int(turn["turn"]), level=level, input=int(turn["input"]),
-                     thinking_demand=effort["demand"], thinking_cap=effort["cap"],
+                     thinking_demand=demand, thinking_cap=effort["cap"],
                      budget_exhausted=bool(thinking and thinking == effort["cap"]),
                      thinking=thinking, visible=visible, generated=thinking + visible)
 

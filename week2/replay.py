@@ -37,7 +37,7 @@ def load_turns():
     return cases
 
 
-def replay(tasks, cases, policy, horizon, task_deadline=120.0):
+def replay(tasks, cases, policy, horizon, task_deadline=120.0, *, level_selector=None):
     """Bind models at entry. Only a completion event releases a successor."""
     config = json.loads(CONFIG.read_text())
     deployment = profiles()
@@ -49,7 +49,8 @@ def replay(tasks, cases, policy, horizon, task_deadline=120.0):
 
     def release(task, index):
         turn = cases[task.case, task.model][index]
-        bill = benchmark_turn(config["models"][task.model], turn, policy)
+        choice = level_selector(task, index) if level_selector else policy
+        bill = benchmark_turn(config["models"][task.model], turn, choice)
         call_id = f"{task.id}/{bill['turn']}"
         steps[call_id] = (task, index, bill)
         return dict(id=call_id, task=task.id, model=task.model, input_tokens=bill["input"],
