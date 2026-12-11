@@ -13,9 +13,9 @@ import math
 import random
 
 from week1.engine import percentile
-from week1_batch.service import state_bytes, step_time
+from week1_batch.service import state_bytes
+from .three_tier import select_tier, step_time
 
-MODELS = ('H', 'L')
 POLICIES = ('all_h', 'all_l', 'random', 'length', 'queue_balanced', 'difficulty', 'random_free')
 
 
@@ -61,11 +61,12 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
              overlap=0.0, drain_s=1800, seed=0, trace=False, strong_share=.5,
              length_threshold=4096, observation_s=None, censor_at_horizon=False):
     if policy not in POLICIES: raise ValueError('Unknown policy')
-    if set(profiles) != set(MODELS) or set(layout) != set(MODELS):
-        raise ValueError('Exactly H/L profiles and layout required')
-    if any(type(layout[m]) is not int or layout[m] < 0 for m in MODELS):
+    models = tuple(profiles)
+    if set(models) not in ({'H','L'}, {'H','M','L'}) or set(layout) != set(models):
+        raise ValueError('Profile and layout pools must agree')
+    if any(type(layout[m]) is not int or layout[m] < 0 for m in models):
         raise ValueError('Invalid replica count')
-    cards = sum(layout[m] * profiles[m]['gpus'] for m in MODELS)
+    cards = sum(layout[m] * profiles[m]['gpus'] for m in models)
     if not 0 < cards <= 48: raise ValueError('Allocation exceeds 48 H100s')
     if (policy == 'all_h' and not layout['H']) or (policy == 'all_l' and not layout['L']):
         raise ValueError('Fixed policy has no matching replica')
@@ -89,7 +90,7 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
     horizon = last_arrival if observation_s is None else observation_s
     if not math.isfinite(horizon) or horizon < last_arrival: raise ValueError('Observation ends before an arrival')
     cutoff = horizon + drain_s
-    pools = {m: [Replica(m, i, profiles[m]) for i in range(layout[m])] for m in MODELS}
+    pools = {m: [Replica(m, i, profiles[m]) for i in range(layout[m])] for m in models}
     rows = []; events = []; serial = 0; rng = random.Random(seed); batch_trace = []
     lifecycle = []; snapshots = []; next_snapshot = 0.0; sample_interval = .5
 
@@ -99,7 +100,7 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
     def sample(now):
         nonlocal next_snapshot, sample_interval
         if trace and now >= next_snapshot:
-            snapshots.append(dict(time=now, replicas=[dict(model=m, replica=p.number, kv=p.kv_used, active=len(p.active), waiting=len(p.waiting)) for m in MODELS for p in pools[m]]))
+            snapshots.append(dict(time=now, replicas=[dict(model=m, replica=p.number, kv=p.kv_used, active=len(p.active), waiting=len(p.waiting)) for m in models for p in pools[m]]))
             if len(snapshots) >= 600:
                 latest = snapshots[-1]
                 snapshots[:] = snapshots[::2]
@@ -279,8 +280,8 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
 
     for request in arrivals:
         now = request['arrival']; advance(now)
-        reservations = {m: state_bytes(profiles[m], request['input_tokens'] + request['output_budget'], block_size) for m in MODELS}
-        eligible = [m for m in MODELS if pools[m] and reservations[m] <= profiles[m]['kv_budget_bytes'] and
+        reservations = {m: state_bytes(profiles[m], request['input_tokens'] + request['output_budget'], block_size) for m in models}
+        eligible = [m for m in models if pools[m] and reservations[m] <= profiles[m]['kv_budget_bytes'] and
                     request['input_tokens'] + request['output_budget'] <= profiles[m].get('max_context_tokens', float('inf'))]
         if policy == 'all_h': eligible = [m for m in eligible if m == 'H']
         if policy == 'all_l': eligible = [m for m in eligible if m == 'L']
@@ -302,6 +303,8 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
         elif policy == 'random_free':
             model = rng.choice(eligible)
             row['route_reason'] = '随机选择可用模型'
+        elif policy == 'difficulty' and 'M' in profiles:
+            model, row['route_reason'] = select_tier(request, candidates, max_num_seqs, rng)
         elif policy == 'difficulty':
             row['difficulty'] = request.get('difficulty', 'easy')
             if len(eligible) == 1:
@@ -351,7 +354,7 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
     tpot = [(r['completion'] - r['first_token']) / (r['_actual_output'] - 1) for r in completed if r['_actual_output'] > 1]
     within = [r for r in completed if r['completion'] <= r['arrival'] + r['deadline_s']]
     last_finish = max((r['completion'] for r in completed), default=None)
-    busy = sum(sum(replica.counters['busy'] for replica in pools[m]) * profiles[m]['gpus'] for m in MODELS)
+    busy = sum(sum(replica.counters['busy'] for replica in pools[m]) * profiles[m]['gpus'] for m in models)
     metrics = {'n': n, 'completed': len(completed), 'rejected': len(rejected), 'unfinished': len(unfinished),
                'throughput_rps': complete_at_horizon / horizon if horizon > 0 else None,
                'completion_throughput_rps': n / (last_finish - arrivals[0]['arrival']) if all_resolved and last_finish is not None and last_finish > arrivals[0]['arrival'] else None,
@@ -383,7 +386,9 @@ def simulate(requests, profiles, layout, policy, *, max_num_seqs=16,
         metrics.update(deadline_pending=pending_deadline, deadline_met=len(within), deadline_missed=missed,
                        deadline_hit_rate=None if pending_deadline else len(within)/n,
                        deadline_miss_rate=None if pending_deadline else missed/n)
-    for m in MODELS:
+    for m in models:
+        if 'M' in profiles:
+            metrics[f'routed_{m}'] = sum(row['model'] == m for row in rows)
         replicas = pools[m]; total_busy = sum(r.counters['busy'] for r in replicas)
         metrics[f'kv_peak_{m}_bytes_per_rank'] = max((r.kv_peak for r in replicas), default=0)
         metrics[f'utilization_{m}'] = sum(r.counters['busy_window'] for r in replicas) / (len(replicas) * horizon) if replicas and horizon > 0 else None

@@ -15,9 +15,9 @@ class Tests(unittest.TestCase):
   self.assertEqual(len([e for e in a['lifecycle'] if e['event']=='complete']),24)
   self.assertEqual([e['time'] for e in a['lifecycle']],sorted(e['time'] for e in a['lifecycle']))
  def test_endpoints(self):
-  for cards,model in [(0,'L'),(48,'H')]:
-   r=run(dict(hcards=cards,rate=1,window=10))
-   self.assertEqual(r['layout']['H']*4+r['layout']['L'],48)
+  for cards,middle,model in [(0,0,'L'),(0,48,'M'),(48,0,'H')]:
+   r=run(dict(hcards=cards,mcards=middle,rate=1,window=10))
+   self.assertEqual(r['layout']['H']*4+r['layout']['M']+r['layout']['L'],48)
    selected=r['runs'][0]
    self.assertTrue(all(j['model']==model for j in selected['trace']))
  def test_difficulty_routes_hard_and_preserves_headroom(self):
@@ -74,6 +74,18 @@ class Tests(unittest.TestCase):
   r=simulate(jobs,default_profiles(),{'H':1,'L':0},'all_h',observation_s=3,drain_s=0,censor_at_horizon=True)
   self.assertEqual(r['metrics']['deadline_pending'],0)
   self.assertEqual(r['metrics']['deadline_missed'],3)
+ def test_three_pools_and_anchor(self):
+  from demo.three_tier import profiles,step_time
+  profile=profiles()['L']
+  self.assertAlmostEqual(step_time(profile,[],[2048])['decode_s'],.00412)
+  self.assertAlmostEqual(step_time(profile,[(2048,0)],[])['prefill_s'],.03488)
+  result=run(dict(rate=6,window=10))
+  self.assertEqual(result['layout'],dict(H=6,M=16,L=8))
+  for row in result['runs']:
+   m=row['metrics']
+   self.assertTrue(all(m['routed_'+k]>0 for k in 'HML'))
+   self.assertEqual(sum(m['routed_'+k] for k in 'HML')+m['rejected'],m['n'])
+  with self.assertRaises(ValueError):validate(dict(hcards=32,mcards=17))
  def test_invalid_config(self):
   for c in [dict(hcards=3),dict(rate=999),dict(kv='ssd'),dict(seed=1.5),dict(output_scale=float('nan'))]:
    with self.assertRaises(ValueError):validate(c)

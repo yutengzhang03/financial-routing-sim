@@ -1,18 +1,22 @@
 const $=id=>document.getElementById(id);
-const ids=['hcards','rate','hard_share','window','input_tokens','output_tokens','seqs','tokens','kv','policy','seed'];
+const ids=['hcards','mcards','rate','hard_share','window','input_tokens','output_tokens','seqs','tokens','kv','policy','seed'];
 let data=null,selected=null,time=0,playing=false,last=0,lastRender=0,preset='balanced';
 const positions=new Map();
 const fmt=(v,n=0)=>Number(v).toLocaleString('zh-CN',{minimumFractionDigits:n,maximumFractionDigits:n});
 const name=n=>{let s='';do{s=String.fromCharCode(65+n%26)+s;n=Math.floor(n/26)-1}while(n>=0);return s};
 function config(){return {preset,...Object.fromEntries(ids.map(id=>[id,['kv','policy'].includes(id)?$(id).value:Number($(id).value)]))}}
 function labels(mark=true){
- const c=config();$('hcards-v').textContent=`${c.hcards} / 48 · ${Math.round(c.hcards/48*100)}%`;
+ const remaining=48-Number($('hcards').value);
+ $('mcards').max=remaining;
+ if(Number($('mcards').value)>remaining)$('mcards').value=remaining;
+ const c=config();
+ $('mcards-v').textContent=c.mcards+'卡';$('hcards-v').textContent=`${c.hcards} / 48 · ${Math.round(c.hcards/48*100)}%`;
  $('rate-v').textContent=`每秒 ${c.rate} 条`;
  const hard=Math.round(c.hard_share*100);$('hard_share-v').textContent=hard+'%';$('hard-share').textContent='困难 '+hard+'%';$('easy-share').textContent='简单 '+(100-hard)+'%';$('hard-fill').style.width=hard+'%';
  for(const key of ['input_tokens','output_tokens'])$(key+'-v').textContent=fmt(c[key])+' token';
- $('deployment').textContent=`H ${c.hcards/4}副本 × 4卡 · L ${48-c.hcards}副本 × 1卡`;
- $('gpu').innerHTML=Array.from({length:48},(_,i)=>`<div class="gpu-cell ${i<c.hcards?'h':''}" title="${i<c.hcards?'H':'L'} GPU ${i+1}"></div>`).join('');
- $('policy-help').textContent=c.policy==='difficulty'?'困难请求交给H；简单请求优先L，H无等待且空闲时接收一部分。':'在可用的H/L模型池间随机选择，不使用难度或固定H份额约束。';
+ $('deployment').textContent=`H ${c.hcards/4}副本 × 4卡 · M ${c.mcards}副本 × 1卡 · L ${48-c.hcards-c.mcards}副本 × 1卡`;
+ $('gpu').innerHTML=Array.from({length:48},(_,i)=>`<div class="gpu-cell ${i<c.hcards?'h':i<c.hcards+c.mcards?'m':''}" title="${i<c.hcards?'H':i<c.hcards+c.mcards?'M':'L'} GPU ${i+1}"></div>`).join('');
+ $('policy-help').textContent=c.policy==='difficulty'?'复杂研判进H，常规分析进M，简单内部问答进L。上一级空闲时分担部分请求。':'在可用的三档模型池间随机选择，不使用难度或固定H份额约束。';
  if(data&&mark){const changed=Object.entries(c).some(([k,v])=>v!==data.config[k]);$('stale').hidden=!changed;$('status').textContent=changed?'参数待应用 · 当前回放仍是上一组配置':'当前配置已应用 · 可播放'}
 }
 ids.forEach(id=>$(id).addEventListener('input',()=>labels()));
@@ -26,9 +30,9 @@ async function run(){
  $('status').textContent='正在生成请求流并计算两种路由…';const start=performance.now();
  try{const response=await fetch('/api/simulate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(config())});const value=await response.json();if(!response.ok)throw Error(value.error||response.status);
  data=value;selected=data.runs.find(r=>r.policy===data.config.policy);data.jobMap=new Map(data.jobs.map(j=>[j.id,j]));time=0;positions.clear();$('stale').hidden=true;$('seek').max=data.end;$('seek').value=0;$('endtime').textContent=fmt(data.end,1)+'s';
- $('applied').textContent=`持续输入 ${data.config.window}s · H ${data.config.hcards}卡 / L ${48-data.config.hcards}卡`;
- $('routeName').textContent=selected.label;const counts=data.difficulty_counts;$('difficulty-applied').textContent=`设定困难 ${Math.round(data.config.hard_share*100)}% · 本批困难 ${counts.hard}条 (${fmt(counts.hard/data.jobs.length*100)}%) / 简单 ${counts.easy}条`; $('repcount').textContent=`${data.layout.H+data.layout.L}个副本`;document.querySelector('.workspace').classList.toggle('dense',data.layout.H+data.layout.L>32);
- $('replicas').style.setProperty('--rep-columns',Math.min(24,data.layout.H+data.layout.L));$('replicas').innerHTML=['H','L'].flatMap(k=>Array.from({length:data.layout[k]},(_,i)=>`<div class="replica ${k==='H'?'h':''}" data-rep="${k}-${i}"><b>${k} · ${name(i)}</b><div class="load-column"><div class="active-fill"></div><div class="kv-rail"><i></i></div></div><div class="load-counts"><span class="active-n">0</span><span class="wait-n">0</span></div></div>`)).join('');
+ $('applied').textContent=`持续输入 ${data.config.window}s · H ${data.config.hcards}卡 / M ${data.config.mcards}卡 / L ${data.layout.L}卡`;
+ $('routeName').textContent=selected.label;const counts=data.difficulty_counts;$('difficulty-applied').textContent=`设定困难 ${Math.round(data.config.hard_share*100)}% · 本批困难 ${counts.hard}条 (${fmt(counts.hard/data.jobs.length*100)}%) / 简单 ${counts.easy}条`; $('repcount').textContent=`${data.layout.H+data.layout.M+data.layout.L}个副本`;document.querySelector('.workspace').classList.toggle('dense',data.layout.H+data.layout.M+data.layout.L>32);
+ $('replicas').style.setProperty('--rep-columns',Math.min(24,data.layout.H+data.layout.M+data.layout.L));$('replicas').innerHTML=['H','M','L'].flatMap(k=>Array.from({length:data.layout[k]},(_,i)=>`<div class="replica ${k.toLowerCase()}" data-rep="${k}-${i}"><b>${k} · ${name(i)}</b><div class="load-column"><div class="active-fill"></div><div class="kv-rail"><i></i></div></div><div class="load-counts"><span class="active-n">0</span><span class="wait-n">0</span></div></div>`)).join('');
  render();draw();$('status').textContent=`已生成 ${data.jobs.length}条请求 · ${fmt((performance.now()-start)/1000,1)}s · 可播放`;
  }catch(e){$('status').textContent='生成失败：'+e.message}finally{$('run').disabled=false;ids.forEach(id=>$(id).disabled=false);document.querySelectorAll('[data-preset]').forEach(b=>b.disabled=false)}
 }
@@ -51,21 +55,21 @@ function makePath(origin,router,qx,y,dx,w){
 function draw(){if(!data)return;const canvas=$('canvas'),w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);positions.clear()}
  const c=canvas.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
- const origin={x:w*.065,y:h*.52},router={x:w*.20,y:h*.52},laneX=w*.32,laneW=w*.65,models=['L','H'].filter(k=>data.layout[k]),values=Object.values(state()),visible=new Set();
+ const origin={x:w*.065,y:h*.52},router={x:w*.20,y:h*.52},laneX=w*.32,laneW=w*.65,models=['L','M','H'].filter(k=>data.layout[k]),values=Object.values(state()),visible=new Set();
  const small=w<500;
  function box(x,y,bw,bh,r,fill,stroke){c.beginPath();c.roundRect(x,y,bw,bh,r);if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.stroke()}}
  function text(s,x,y,color='#9aacc8',size=11,align='left'){c.fillStyle=color;c.textAlign=align;c.font=`${size>12?600:500} ${size}px system-ui`;c.fillText(s,x,y)}
  c.lineWidth=1;c.strokeStyle='#8ba3c00b';for(let x=0;x<w;x+=32){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke()}for(let y=0;y<h;y+=32){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke()}
  text('请求入口',origin.x,22,'#8da1bf',small?9:11,'center');text('ROUTER',router.x,22,'#8da1bf',10,'center');
  models.forEach((model,li)=>{
-  const y=models.length===1?h*.55:h*(li===0?.32:.76),color=model==='H'?'#a78bfa':'#55e6c1',rgb=model==='H'?'167,139,250':'85,230,193',height=Math.min(106,h*.39),qx=laneX+laneW*.14,dx=laneX+laneW*.94;
+  const y=h*(.12+.86*(li+.5)/models.length),color=model==='H'?'#a78bfa':model==='M'?'#77b9ff':'#55e6c1',rgb=model==='H'?'167,139,250':model==='M'?'119,185,255':'85,230,193',height=Math.min(106,h*.80/models.length),qx=laneX+laneW*.14,dx=laneX+laneW*.94;
   box(laneX,y-height/2,laneW,height,12,'#070f1ab8',`rgba(${rgb},.2)`);
   const path=makePath(origin,router,qx,y,dx,w),group=values.filter(j=>j.model===model),waiting=group.filter(j=>j.status==='waiting'),active=group.filter(j=>j.status==='running'),done=group.filter(j=>j.status==='complete');
   c.beginPath();path.pts.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));c.strokeStyle=`rgba(${rgb},.60)`;c.lineWidth=2;c.stroke();c.lineWidth=1;
   for(const u of [.58,.91]){let p=path.at(u),prev=path.at(u-.003),angle=Math.atan2(p.y-prev.y,p.x-prev.x);c.save();c.translate(p.x,p.y);c.rotate(angle);c.fillStyle=color;c.beginPath();c.moveTo(4,0);c.lineTo(-3,-3);c.lineTo(-3,3);c.fill();c.restore()}
-  text(model==='H'?'DeepSeek · H':'Qwen · L',laneX+12,y-height/2+18,color,small?11:13);text(`等 ${waiting.length} · 运 ${active.length}`,laneX+laneW-12,y-height/2+18,color,small?10:12,'right');
-  text('队列',qx+12,y+31,'#9aacc8',10,'center');text('执行',qx+(dx-qx)*.57,y+31,'#9aacc8',10,'center');text('完成',dx,y+31,'#9aacc8',10,'center');
-  function card(job,goal,alpha=1){visible.add(job.id);let u=positions.get(job.id)??0;if(!playing)u=goal;else u+=Math.max(-.04,Math.min(.04,(goal-u)*.16));positions.set(job.id,u);const p=path.at(u);c.save();c.globalAlpha=alpha;c.shadowColor=color;c.shadowBlur=8;box(p.x-7,p.y-5,14,10,3,color);c.shadowBlur=0;c.fillStyle=data.jobMap.get(job.id)?.difficulty==='hard'?'#ffc76b':'#f2fffa';c.beginPath();c.arc(p.x,p.y,1.8,0,Math.PI*2);c.fill();c.restore()}
+  text(({H:'DeepSeek-V4-Flash',M:'Qwen4-35B-A3B',L:'Qwen3.5-4B'})[model],laneX+12,y-height/2+18,color,small?11:13);text(`等 ${waiting.length} · 运 ${active.length}`,laneX+laneW-12,y-height/2+18,color,small?10:12,'right');
+  text('队列',qx+12,y+Math.min(28,height*.37),'#9aacc8',10,'center');text('执行',qx+(dx-qx)*.57,y+Math.min(28,height*.37),'#9aacc8',10,'center');text('完成',dx,y+Math.min(28,height*.37),'#9aacc8',10,'center');
+  function card(job,goal,alpha=1){visible.add(job.id);let u=positions.get(job.id)??0;if(!playing)u=goal;else u+=Math.max(-.04,Math.min(.04,(goal-u)*.16));positions.set(job.id,u);const p=path.at(u);c.save();c.globalAlpha=alpha;c.shadowColor=color;c.shadowBlur=8;box(p.x-7,p.y-5,14,10,3,color);c.shadowBlur=0;c.fillStyle=data.jobMap.get(job.id)?.difficulty==='hard'?'#ffc76b':data.jobMap.get(job.id)?.work_type==='internal_qa'?'#5c8cfd':'#f2fffa';c.beginPath();c.arc(p.x,p.y,1.8,0,Math.PI*2);c.fill();c.restore()}
   waiting.slice(0,6).forEach((j,i)=>card(j,path.q+(1-path.q)*(.02+i*.035)));
   active.slice(0,6).forEach((j,i)=>card(j,path.q+(1-path.q)*(.48+i*.05)));
   done.filter(j=>time-j.time<1.8).slice(-4).forEach(j=>card(j,1,Math.max(0,1-(time-j.time)/1.8)));
