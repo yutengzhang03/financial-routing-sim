@@ -1,7 +1,18 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="color-scheme" content="dark"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Finroute Studio · 动态路由</title><link rel="stylesheet" href="style.css"><body>
 <div class="ambient one"></div><div class="ambient two"></div><header><div class="brand"><i><b></b><b></b><b></b></i><div>Finroute Studio<small>金融推理调度实验室</small></div></div><nav><span class="tab active">动态路由</span></nav><div class="env"><i></i> 本地仿真 · 48 × H100</div></header>
 <main><aside><div class="control-body"><div class="control-title"><h2>实验设定</h2><span>SCENARIO</span></div><div class="presets"><button data-preset="light">轻负载</button><button data-preset="busy">高并发</button><button data-preset="docs">长文档</button></div>
-<label>H模型占用GPU <output id="hcards-v"></output><input id="hcards" type="range" min="0" max="48" step="4" value="24"></label><div class="ends"><span>0卡</span><span>48卡</span></div><label>中模型占用GPU <output id="mcards-v"></output><input id="mcards" type="range" min="0" max="24" step="1" value="16"></label><p class="hint">剩余显卡分配给4B模型。</p><div id="gpu" class="gpu-grid"></div><div id="deployment" class="hint"></div><div class="model-key"><span class="h">H · V4-Flash</span><span class="m">M · Qwen4-35B</span><span class="l">L · Qwen3.5-4B</span></div>
+<section aria-label="GPU 分配" class="allocation">
+  <div class="allocation-title"><strong>GPU 分配</strong><span>共 48 卡</span></div>
+  <div id="allocation-slider" class="allocation-slider">
+    <div class="allocation-rail"></div>
+    <input id="hcards" type="range" min="0" max="48" step="4" value="24" aria-label="大模型与中模型分界" aria-describedby="allocation-help">
+    <i class="allocation-handle first" data-handle="hcards" aria-hidden="true"></i>
+    <input id="hmBoundary" type="range" min="0" max="48" step="1" value="40" aria-label="中模型与小模型分界" aria-describedby="allocation-help">
+    <i class="allocation-handle second" data-handle="hmBoundary" aria-hidden="true"></i>
+  </div>
+  <div class="allocation-counts"><span>大 <b id="alloc-h">24卡</b></span><span>中 <b id="alloc-m">16卡</b></span><span>小 <b id="alloc-l">8卡</b></span></div>
+  <p class="hint" id="allocation-help">左点每次调整4卡，右点每次调整1卡。</p>
+</section><div id="gpu" class="gpu-grid"></div><div id="deployment" class="hint"></div><div class="model-key"><span class="h">H · V4-Flash</span><span class="m">M · Qwen4-35B</span><span class="l">L · Qwen3.5-4B</span></div>
 <label>请求流量 <output id="rate-v"></output><input id="rate" type="range" min="1" max="12" step="1" value="6"></label>
 <label>困难任务占比 <output id="hard_share-v"></output><input id="hard_share" type="range" min="0" max="1" step="0.05" value="0.35"></label><div class="difficulty-mix"><i id="hard-fill"></i></div><div class="ends"><span id="easy-share">简单 65%</span><span id="hard-share">困难 35%</span></div><p class="hint">按此概率分配演示难度，与token长度独立；实际比例会因随机抽样略有波动。</p>
 <label>平均输入长度 <output id="input_tokens-v"></output><input id="input_tokens" type="range" min="500" max="30000" step="500" value="5000"></label>

@@ -1,16 +1,24 @@
 const $=id=>document.getElementById(id);
-const ids=['hcards','mcards','rate','hard_share','window','input_tokens','output_tokens','seqs','tokens','kv','policy','seed'];
+const ids=['hcards','hmBoundary','rate','hard_share','window','input_tokens','output_tokens','seqs','tokens','kv','policy','seed'];
 let data=null,selected=null,time=0,playing=false,last=0,lastRender=0,preset='balanced';
 const positions=new Map();
 const fmt=(v,n=0)=>Number(v).toLocaleString('zh-CN',{minimumFractionDigits:n,maximumFractionDigits:n});
 const name=n=>{let s='';do{s=String.fromCharCode(65+n%26)+s;n=Math.floor(n/26)-1}while(n>=0);return s};
-function config(){return {preset,...Object.fromEntries(ids.map(id=>[id,['kv','policy'].includes(id)?$(id).value:Number($(id).value)]))}}
+function config(){
+ const settings=Object.fromEntries(ids.map(id=>[id,['kv','policy'].includes(id)?$(id).value:Number($(id).value)]));
+ const {hmBoundary,...parameters}=settings;
+ return {preset,...parameters,mcards:hmBoundary-settings.hcards};
+}
+const splitBar=$('allocation-slider');
 function labels(mark=true){
- const remaining=48-Number($('hcards').value);
- $('mcards').max=remaining;
- if(Number($('mcards').value)>remaining)$('mcards').value=remaining;
  const c=config();
- $('mcards-v').textContent=c.mcards+'卡';$('hcards-v').textContent=`${c.hcards} / 48 · ${Math.round(c.hcards/48*100)}%`;
+ const middleEnd=c.hcards+c.mcards;
+ splitBar.style.setProperty('--first',c.hcards/48*100+'%');
+ splitBar.style.setProperty('--second',middleEnd/48*100+'%');
+ splitBar.classList.toggle('close-handles',c.mcards<=4);
+ for(const [key,count] of [['h',c.hcards],['m',c.mcards],['l',48-middleEnd]])$('alloc-'+key).textContent=count+'卡';
+ $('hcards').setAttribute('aria-valuetext',`大模型 ${c.hcards} 卡，中模型 ${c.mcards} 卡`);
+ $('hmBoundary').setAttribute('aria-valuetext',`中模型 ${c.mcards} 卡，小模型 ${48-middleEnd} 卡`);
  $('rate-v').textContent=`每秒 ${c.rate} 条`;
  const hard=Math.round(c.hard_share*100);$('hard_share-v').textContent=hard+'%';$('hard-share').textContent='困难 '+hard+'%';$('easy-share').textContent='简单 '+(100-hard)+'%';$('hard-fill').style.width=hard+'%';
  for(const key of ['input_tokens','output_tokens'])$(key+'-v').textContent=fmt(c[key])+' token';
@@ -19,7 +27,38 @@ function labels(mark=true){
  $('policy-help').textContent=c.policy==='difficulty'?'复杂研判进H，常规分析进M，简单内部问答进L。上一级空闲时分担部分请求。':'在可用的三档模型池间随机选择，不使用难度或固定H份额约束。';
  if(data&&mark){const changed=Object.entries(c).some(([k,v])=>v!==data.config[k]);$('stale').hidden=!changed;$('status').textContent=changed?'参数待应用 · 当前回放仍是上一组配置':'当前配置已应用 · 可播放'}
 }
-ids.forEach(id=>$(id).addEventListener('input',()=>labels()));
+// Native range inputs provide keyboard control. Pointer coordinates use one shared rail.
+function constrainHandle(id){
+ const left=$('hcards'),right=$('hmBoundary');
+ if(id==='hcards')left.value=Math.min(Number(left.value),4*Math.floor(Number(right.value)/4));
+ if(id==='hmBoundary')right.value=Math.max(Number(right.value),Number(left.value));
+}
+ids.forEach(id=>$(id).addEventListener('input',()=>{constrainHandle(id);labels()}));
+let drag=null;
+function railValue(event){
+ const rect=splitBar.getBoundingClientRect();
+ return Math.max(0,Math.min(48,48*(event.clientX-rect.left)/rect.width));
+}
+function moveHandle(event){
+ if(!drag||event.pointerId!==drag.pointerId)return;
+ const input=$(drag.id);
+ const step=Number(input.step);
+ input.value=Math.round(railValue(event)/step)*step;
+ constrainHandle(input.id);
+ labels();
+}
+splitBar.addEventListener('pointerdown',event=>{
+ if(drag||$('hcards').disabled||event.button!==0)return;
+ const point=railValue(event);
+ const id=event.target.dataset.handle || (Math.abs(point-Number($('hcards').value))<Math.abs(point-Number($('hmBoundary').value))?'hcards':'hmBoundary');
+ drag={id,pointerId:event.pointerId};
+ splitBar.setPointerCapture(event.pointerId);
+ $(id).focus({preventScroll:true});
+ event.preventDefault();
+ moveHandle(event);
+});
+splitBar.addEventListener('pointermove',moveHandle);
+splitBar.addEventListener('lostpointercapture',()=>{drag=null});
 document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{
  preset=b.dataset.preset;const presets={light:{rate:2,input_tokens:2000,output_tokens:500},busy:{rate:12,input_tokens:5000,output_tokens:1000},docs:{rate:6,input_tokens:20000,output_tokens:2000}};
  Object.entries(presets[preset]).forEach(([k,v])=>$(k).value=v);
