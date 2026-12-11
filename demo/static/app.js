@@ -86,37 +86,79 @@ function render(){if(!data)return;const values=Object.values(state()),snapshot=s
  });
 }
 // A single sampled path drives both line drawing and every moving card.
-function makePath(origin,router,qx,y,dx,w){
- const pts=[origin,router];const p0=router,p1={x:w*.28,y:router.y},p2={x:w*.29,y},p3={x:qx,y};
+function makePath(router,qx,y,dx,w){
+ const pts=[router];const p0=router,p1={x:w*.28,y:router.y},p2={x:w*.29,y},p3={x:qx,y};
  for(let i=1;i<=48;i++){const u=i/48,v=1-u;pts.push({x:v*v*v*p0.x+3*v*v*u*p1.x+3*v*u*u*p2.x+u*u*u*p3.x,y:v*v*v*p0.y+3*v*v*u*p1.y+3*v*u*u*p2.y+u*u*u*p3.y})}
  const qindex=pts.length-1;pts.push({x:dx,y});let distance=[0];for(let i=1;i<pts.length;i++)distance.push(distance[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].y-pts[i-1].y));const total=distance.at(-1);
  return {pts,q:distance[qindex]/total,at(u){let d=Math.max(0,Math.min(1,u))*total;for(let i=1;i<pts.length;i++)if(distance[i]>=d){let f=(d-distance[i-1])/(distance[i]-distance[i-1]||1);return{x:pts[i-1].x+(pts[i].x-pts[i-1].x)*f,y:pts[i-1].y+(pts[i].y-pts[i-1].y)*f}}return pts.at(-1)}};
 }
+// These source lanes depict arrivals already present in the simulated trace.
+const sourceLocations = [[.055,.18],[.095,.31],[.038,.43],[.073,.58],[.032,.72],[.10,.83]];
+const ingressSeconds = 1.25;
+
+function sourceFor(id, seed){
+ let hash = seed >>> 0;
+ for(const char of String(id)) hash = Math.imul(hash ^ char.charCodeAt(0),16777619) >>> 0;
+ return hash % sourceLocations.length;
+}
+
+function drawIngress(ctx,w,h,router){
+ const paths = sourceLocations.map(([x,y])=>{
+  const start={x:x*w,y:y*h};
+  const point=u=>{
+   const v=1-u;
+   return {
+    x:v*v*v*start.x+3*v*v*u*(start.x+w*.035)+3*v*u*u*(router.x-w*.055)+u*u*u*router.x,
+    y:v*v*v*start.y+3*v*v*u*start.y+3*v*u*u*router.y+u*u*u*router.y
+   };
+  };
+  ctx.beginPath();ctx.moveTo(start.x,start.y);
+  ctx.bezierCurveTo(start.x+w*.035,start.y,router.x-w*.055,router.y,router.x,router.y);
+  ctx.strokeStyle='#7797b77a';ctx.lineWidth=1.4;ctx.stroke();
+  ctx.beginPath();ctx.arc(start.x,start.y,2.5,0,2*Math.PI);ctx.fillStyle='#91aac3';ctx.fill();
+  return point;
+ });
+ // Locate just the current arrival interval, including when seeking backwards.
+ let lo=0,hi=data.jobs.length;
+ while(lo<hi){
+  const mid=(lo+hi)>>>1;
+  if(data.jobs[mid].arrival<time-ingressSeconds)lo=mid+1;else hi=mid;
+ }
+ for(let i=lo;i<data.jobs.length && data.jobs[i].arrival<=time;i++){
+  const job=data.jobs[i],u=(time-job.arrival)/ingressSeconds;
+  const point=paths[sourceFor(job.id,data.config.seed)](u);
+  ctx.fillStyle='#b3c9e2';ctx.beginPath();ctx.roundRect(point.x-5,point.y-3.5,10,7,2);ctx.fill();
+  ctx.fillStyle=job.difficulty==='hard'?'#ffc76b':job.work_type==='internal_qa'?'#5c8cfd':'#f2fffa';
+  ctx.beginPath();ctx.arc(point.x,point.y,1.6,0,2*Math.PI);ctx.fill();
+ }
+ ctx.lineWidth=1;
+}
 function draw(){if(!data)return;const canvas=$('canvas'),w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio||1,2);
  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);positions.clear()}
  const c=canvas.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,w,h);
- const origin={x:w*.065,y:h*.52},router={x:w*.20,y:h*.52},laneX=w*.32,laneW=w*.65,models=['L','M','H'].filter(k=>data.layout[k]),values=Object.values(state()),visible=new Set();
+ const router={x:w*.20,y:h*.52},laneX=w*.32,laneW=w*.65,models=['L','M','H'].filter(k=>data.layout[k]),values=Object.values(state()),visible=new Set();
  const small=w<500;
  function box(x,y,bw,bh,r,fill,stroke){c.beginPath();c.roundRect(x,y,bw,bh,r);if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.stroke()}}
  function text(s,x,y,color='#9aacc8',size=11,align='left'){c.fillStyle=color;c.textAlign=align;c.font=`${size>12?600:500} ${size}px system-ui`;c.fillText(s,x,y)}
  c.lineWidth=1;c.strokeStyle='#8ba3c00b';for(let x=0;x<w;x+=32){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke()}for(let y=0;y<h;y+=32){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke()}
- text('请求入口',origin.x,22,'#8da1bf',small?9:11,'center');text('ROUTER',router.x,22,'#8da1bf',10,'center');
+ drawIngress(c,w,h,router);
+ text('请求来源',w*.065,22,'#8da1bf',small?9:11,'center');text('ROUTER',router.x,22,'#8da1bf',10,'center');
  models.forEach((model,li)=>{
   const y=h*(.12+.86*(li+.5)/models.length),color=model==='H'?'#a78bfa':model==='M'?'#77b9ff':'#55e6c1',rgb=model==='H'?'167,139,250':model==='M'?'119,185,255':'85,230,193',height=Math.min(106,h*.80/models.length),qx=laneX+laneW*.14,dx=laneX+laneW*.94;
   box(laneX,y-height/2,laneW,height,12,'#070f1ab8',`rgba(${rgb},.2)`);
-  const path=makePath(origin,router,qx,y,dx,w),group=values.filter(j=>j.model===model),waiting=group.filter(j=>j.status==='waiting'),active=group.filter(j=>j.status==='running'),done=group.filter(j=>j.status==='complete');
+  const path=makePath(router,qx,y,dx,w),group=values.filter(j=>j.model===model),waiting=group.filter(j=>j.status==='waiting'),active=group.filter(j=>j.status==='running'),done=group.filter(j=>j.status==='complete');
   c.beginPath();path.pts.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));c.strokeStyle=`rgba(${rgb},.60)`;c.lineWidth=2;c.stroke();c.lineWidth=1;
   for(const u of [.58,.91]){let p=path.at(u),prev=path.at(u-.003),angle=Math.atan2(p.y-prev.y,p.x-prev.x);c.save();c.translate(p.x,p.y);c.rotate(angle);c.fillStyle=color;c.beginPath();c.moveTo(4,0);c.lineTo(-3,-3);c.lineTo(-3,3);c.fill();c.restore()}
   text(({H:'DeepSeek-V4-Flash',M:'Qwen4-35B-A3B',L:'Qwen3.5-4B'})[model],laneX+12,y-height/2+18,color,small?11:13);text(`等 ${waiting.length} · 运 ${active.length}`,laneX+laneW-12,y-height/2+18,color,small?10:12,'right');
   text('队列',qx+12,y+Math.min(28,height*.37),'#9aacc8',10,'center');text('执行',qx+(dx-qx)*.57,y+Math.min(28,height*.37),'#9aacc8',10,'center');text('完成',dx,y+Math.min(28,height*.37),'#9aacc8',10,'center');
-  function card(job,goal,alpha=1){visible.add(job.id);let u=positions.get(job.id)??0;if(!playing)u=goal;else u+=Math.max(-.04,Math.min(.04,(goal-u)*.16));positions.set(job.id,u);const p=path.at(u);c.save();c.globalAlpha=alpha;c.shadowColor=color;c.shadowBlur=8;box(p.x-7,p.y-5,14,10,3,color);c.shadowBlur=0;c.fillStyle=data.jobMap.get(job.id)?.difficulty==='hard'?'#ffc76b':data.jobMap.get(job.id)?.work_type==='internal_qa'?'#5c8cfd':'#f2fffa';c.beginPath();c.arc(p.x,p.y,1.8,0,Math.PI*2);c.fill();c.restore()}
+  function card(job,goal,alpha=1){if(time-data.jobMap.get(job.id).arrival<ingressSeconds)return;visible.add(job.id);let u=positions.get(job.id)??0;if(!playing)u=goal;else u+=Math.max(-.04,Math.min(.04,(goal-u)*.16));positions.set(job.id,u);const p=path.at(u);c.save();c.globalAlpha=alpha;c.shadowColor=color;c.shadowBlur=8;box(p.x-7,p.y-5,14,10,3,color);c.shadowBlur=0;c.fillStyle=data.jobMap.get(job.id)?.difficulty==='hard'?'#ffc76b':data.jobMap.get(job.id)?.work_type==='internal_qa'?'#5c8cfd':'#f2fffa';c.beginPath();c.arc(p.x,p.y,1.8,0,Math.PI*2);c.fill();c.restore()}
   waiting.slice(0,6).forEach((j,i)=>card(j,path.q+(1-path.q)*(.02+i*.035)));
   active.slice(0,6).forEach((j,i)=>card(j,path.q+(1-path.q)*(.48+i*.05)));
   done.filter(j=>time-j.time<1.8).slice(-4).forEach(j=>card(j,1,Math.max(0,1-(time-j.time)/1.8)));
   if(waiting.length>6)text('+'+(waiting.length-6),qx+(dx-qx)*.25,y-13,color,10);
   if(active.length>6)text('+'+(active.length-6),qx+(dx-qx)*.83,y-13,color,10);
  });
- box(router.x-17,router.y-18,34,36,10,'#15243c','#8cb9f8');text('R',router.x,router.y+5,'#b5d4ff',15,'center');box(origin.x-7,origin.y-10,14,20,4,'#3b70b633','#8cb9f8');
+ box(router.x-17,router.y-18,34,36,10,'#15243c','#8cb9f8');text('R',router.x,router.y+5,'#b5d4ff',15,'center');
  for(const key of positions.keys())if(!visible.has(key))positions.delete(key);
 }
 $('run').onclick=run;$('play').onclick=()=>{if(!data)return;if(time>=data.end){time=0;positions.clear()}playing=!playing;$('play').textContent=playing?'暂停':'播放';render();draw()};

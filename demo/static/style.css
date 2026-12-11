@@ -280,5 +280,5 @@ aside{display:flex;flex-direction:column;overflow:hidden;padding:0}
 .control-body > label input[type=range]{display:block;margin:14px 0 9px}
 .control-body #policy{margin-top:5px;padding-block:7px}
 .control-body .presets + label{border-top:0;margin-top:0;padding-top:4px}
-.policy-copy p{margin:4px 0;line-height:1.5}
+.policy-copy p{margin:3px 0;font-size:11px;line-height:1.35}
 .policy-copy span{display:inline-block;white-space:nowrap}
