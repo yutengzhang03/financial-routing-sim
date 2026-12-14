@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Finroute Studio · 多轮推理</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <i><b></b><b></b><b></b></i>Finroute <span>Studio</span>
+      </div>
+      <nav aria-label="回放视图">
+        <button id="task-tab" aria-pressed="true"><i data-icon="route"></i>单任务推演</button>
+        <button id="cluster-tab" aria-pressed="false"><i data-icon="cluster"></i>集群调度</button>
+      </nav>
+      <div class="env">
+        <span><i class="dot"></i>本地仿真</span
+        ><button id="full" title="全屏演示" aria-label="全屏演示"><i data-icon="full"></i></button>
+      </div>
+    </header>
+    <main>
+      <div id="error" role="alert" hidden></div>
+      <section id="task">
+        <div class="intro">
+          <div>
+            <div class="kicker">ConvFinQA <em>/</em> 2009 年报</div>
+            <h1>Marathon Oil <span>租金费用分析</span></h1>
+          </div>
+          <div class="chooser" id="scenarios" aria-label="回放方案"></div>
+        </div>
+        <article class="stage">
+          <div class="bar">
+            <div class="bind">
+              <i data-icon="chip"></i> Qwen4-35B-A3B <span class="sep"></span><span id="replica"></span>
+            </div>
+            <div class="key">
+              <span class="low"><i></i>轻思考</span><span class="high"><i></i>高思考</span
+              ><span class="repair"><i></i>返工</span>
+            </div>
+          </div>
+          <div class="scene">
+            <canvas id="flow" aria-hidden="true"></canvas>
+            <div id="steps" aria-label="点击轮次定位到该步"></div>
+          </div>
+          <div class="detail">
+            <div class="explain">
+              <div><span id="phase"></span><strong id="question"></strong></div>
+              <p id="reason"></p>
+            </div>
+            <div id="costs"></div>
+          </div>
+        </article>
+        <article class="compare">
+          <div class="bar">
+            <h2>同一任务，三种方案</h2>
+            <span class="quiet">点击时间轴定位 · 金额单位为百万美元</span>
+          </div>
+          <div class="columns">
+            <span>推理策略</span><span>调用时间轴</span><span>生成 token</span><span>总耗时</span>
+          </div>
+          <div id="lanes"></div>
+        </article>
+      </section>
+      <section id="cluster" hidden>
+        <div class="intro">
+          <div>
+            <div class="kicker">48 × H100 SXM <em>/</em> 24 个副本</div>
+            <h1>多轮任务<span>集群调度</span></h1>
+          </div>
+          <div class="chooser" id="loads">
+            <button data-load="light">轻负载</button><button data-load="near">近容量</button
+            ><button data-load="heavy" aria-pressed="true">高并发</button>
+          </div>
+        </div>
+        <article class="cluster-board">
+          <div class="bar cluster-config">
+            <label
+              >思考策略<select id="policy">
+                <option value="step">按步升档</option>
+                <option value="light">全程轻档</option>
+              </select></label
+            >
+            <label>假设核查步错误率<select id="risk"></select></label>
+            <span class="rate" id="rate"></span>
+          </div>
+          <div class="network">
+            <canvas id="streams" aria-label="多轮任务流向三个绑定的模型池"></canvas>
+            <div id="pools"></div>
+          </div>
+          <div class="bar network-note">
+            <div class="key">
+              <span class="low"><i></i>轻档</span><span class="high"><i></i>高档</span
+              ><span class="repair"><i></i>返工</span>
+            </div>
+            <span>每列为一个副本，每格为一条活跃调用，最多 16 条</span>
+          </div>
+          <div id="metrics"></div>
+        </article>
+        <div class="cluster-caption">
+          整段绑定同一模型 · 冷缓存 · 轻档核查错误率假设为 40%，检出率 80%，最多返工一次
+        </div>
+      </section>
+      <div class="player">
+        <button id="play" class="primary" aria-label="播放"></button>
+        <button id="restart" aria-label="从头播放" title="从头播放"><i data-icon="restart"></i></button>
+        <div class="time"><b id="now">0.00</b><span>/</span><span id="end">—</span></div>
+        <input id="seek" type="range" min="0" max="10000" value="0" aria-label="回放时间" />
+        <select id="speed" aria-label="回放速度"></select>
+        <button id="loop" aria-label="循环播放" title="循环播放" aria-pressed="true">
+          <i data-icon="loop"></i>
+        </button>
+      </div>
+      <footer>
+        <span id="caption"></span><button id="info"><i data-icon="info"></i>数据与假设</button>
+      </footer>
+    </main>
+    <dialog id="notes">
+      <form method="dialog"><button aria-label="关闭">×</button></form>
+      <h2>数据与假设</h2>
+      <h3>单任务推演</h3>
+      <p>
+        回放 ConvFinQA 的四轮租金费用问答。金额来自参考答案，原始标注的增长比例为
+        0.06198。按步策略根据当前问句中的 change、percentage 等词升档。每轮只在上一轮完成后入队。
+      </p>
+      <p>
+        三条轨迹来自近容量的同一批 2,926 项任务。Qwen4 每副本预填充按 25,000 token/s 估计，轻档和高档分别使用
+        100、400 个思考 token。热缓存按 16 个 token
+        一块复用，同档同副本且前缀仍在才可命中。冷启动逐轮处理完整输入。
+      </p>
+      <p>
+        首个核查步的错误率假设为轻档 40%、升档 20%。本例全轻档触发一次 3,000 token
+        校正。各方案的副本和并发批次可能不同。时间轴展示实际模拟时长，短调用可点击上方节点查看。
+      </p>
+      <h3>集群调度</h3>
+      <p>
+        使用 W2 重算后的 180 秒连续流量，种子
+        101。三池按标定容量比例分配新任务，模型锁定到任务结束。按时率只统计已获得完整 60
+        秒期限的任务。到达窗口结束时保留在途任务。
+      </p>
+      <p>
+        轨迹来自 CPU
+        离线仿真。流线示意调用的去向，动画行程与网络延迟无关。错误率与服务速度为假设，结果用于比较不同情景。
+      </p>
+    </dialog>
+    <script type="module" src="/replay.js"></script>
+  </body>
+</html>

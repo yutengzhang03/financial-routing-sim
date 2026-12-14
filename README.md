@@ -1,5 +1,7 @@
 # Financial Routing Simulation
 
+**启动第二周动态演示**：在仓库根目录运行 `python3 -m week2.demo`，打开 [本机演示](http://127.0.0.1:8950)。[回放操作与数据口径](week2/demo/README.md)
+
 金融模型路由与共享GPU排队的理论仿真。参数优先采用公开证据，缺口明确假设，逐步增加复杂度。
 
 **第二周** · 48 张 H100，三模型多轮财报问答。任务入口锁定模型，每步调整思考量。查看[一页简报](week2/d5/week2-brief.pdf)、[三模型服务参数](week2/README.md)、[分池基线](week2/d3/README.md)与[混跑和速度敏感性](week2/d4/README.md)。原单轮演示沿用第一周参数。
