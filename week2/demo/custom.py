@@ -1,6 +1,8 @@
 """Local, bounded W2 simulations for settings outside the recorded matrix."""
 
+from dataclasses import replace
 from functools import lru_cache
+from random import Random
 from threading import Lock
 
 from demo.three_tier import step_time
@@ -57,16 +59,46 @@ def preset_defaults():
     }
 
 
+def allocation(cards):
+    if (
+        type(cards) not in (tuple, list)
+        or len(cards) != 3
+        or any(type(n) is not int or n < 0 for n in cards)
+        or sum(cards) != 48
+        or cards[0] % 4
+    ):
+        raise ValueError("共需分配 48 张卡，大模型每 4 张卡组成一个副本。")
+    return dict(H=cards[0] // 4, M=cards[1], L=cards[2])
+
+
+def bind_available(tasks, layout):
+    # Keep each task on its original model unless the entire pool is offline.
+    if all(layout.values()):
+        return tasks
+    enabled = [m for m in layout if layout[m]]
+    weights = [RATES[m] * layout[m] / LAYOUT[m] for m in enabled]
+    rng = Random(SEED + 3000)
+    return [
+        t if layout[t.model] else replace(t, model=rng.choices(enabled, weights=weights)[0]) for t in tasks
+    ]
+
+
 def generate(params):
+    if not isinstance(params, dict):
+        raise ValueError("请检查仿真参数。")
+    params = params.copy()
+    cards = params.pop("cards", SETTINGS["assumptions"]["gpu_allocation_H_M_L"])
+    layout = allocation(cards)
     validate(params)
     with LOCK:
-        return _run(**params)
+        return _run(**params, replicas=tuple(layout.values()))
 
 
 @lru_cache(maxsize=12)
-def _run(*, load, policy, risk, rate, input, visible, concurrency, batch, horizon, detection):
+def _run(*, load, policy, risk, rate, input, visible, concurrency, batch, horizon, detection, replicas):
     rate = rate or sum(RATES.values()) * FACTORS[load]
-    tasks = cohort(load, SEED, rate=rate, horizon=horizon)
+    layout = dict(zip("HML", replicas, strict=True))
+    tasks = bind_available(cohort(load, SEED, rate=rate, horizon=horizon), layout)
     reduction = 0 if policy == "light" else round(BASE_ERROR - risk / 100, 2)
     result = execute(
         tasks,
@@ -74,6 +106,7 @@ def _run(*, load, policy, risk, rate, input, visible, concurrency, batch, horizo
         Scenario(policy, True, reduction),
         horizon=horizon,
         keep_trace=True,
+        layout=layout,
         input_tokens=input,
         visible_tokens=visible,
         concurrency=concurrency,

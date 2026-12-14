@@ -74,7 +74,7 @@
       <section id="cluster" hidden>
         <div class="intro">
           <div>
-            <div class="kicker">48 × H100 SXM <em>/</em> 24 个副本</div>
+            <div class="kicker">48 × H100 SXM <em>/</em> <span id="rep-total">24</span> 个副本</div>
             <h1>多轮任务<span>集群调度</span></h1>
           </div>
           <div class="chooser" id="loads">
@@ -84,6 +84,40 @@
         </div>
         <article class="cluster-board">
           <div class="bar cluster-config">
+            <div class="allocation" role="group" aria-label="GPU 分配">
+              <div class="allocation-line">
+                <span>GPU 分配</span>
+                <span class="h">大 <b id="alloc-h">32</b></span>
+                <span class="m">中 <b id="alloc-m">12</b></span>
+                <span class="l">小 <b id="alloc-l">4</b></span>
+                <button id="reset-allocation" title="恢复 32 / 12 / 4" aria-label="恢复默认 GPU 分配">
+                  <i data-icon="restart"></i>
+                </button>
+              </div>
+              <div id="allocation-slider" title="左端每 4 卡一档，右端每 1 卡一档">
+                <div class="allocation-rail"></div>
+                <input
+                  type="range"
+                  min="0"
+                  max="48"
+                  step="4"
+                  value="32"
+                  id="hcards"
+                  aria-label="大模型卡数"
+                />
+                <i class="allocation-handle first" data-handle="hcards"></i>
+                <input
+                  type="range"
+                  min="0"
+                  max="48"
+                  step="1"
+                  value="44"
+                  id="hmBoundary"
+                  aria-label="大、中模型合计卡数"
+                />
+                <i class="allocation-handle second" data-handle="hmBoundary"></i>
+              </div>
+            </div>
             <label
               >思考策略<select id="policy">
                 <option value="task">任务级路由</option>

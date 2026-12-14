@@ -340,7 +340,9 @@ function message(error) {
   $("error").hidden = false;
 }
 
-async function loadCluster(startPlaying = playing) {
+let resumeAfterLoad = false;
+async function loadCluster(startPlaying = playing, delay = 0) {
+  if (!$("cluster").hasAttribute("aria-busy")) resumeAfterLoad = startPlaying;
   const id = ++loadId;
   playback(false);
   $("error").hidden = true;
@@ -349,6 +351,8 @@ async function loadCluster(startPlaying = playing) {
   $("info").disabled = true;
   $("play").disabled = $("seek").disabled = $("restart").disabled = true;
   try {
+    if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+    if (id !== loadId) return;
     const data = await cluster.load();
     if (id !== loadId) return;
     cluster.apply(data);
@@ -356,10 +360,12 @@ async function loadCluster(startPlaying = playing) {
     $("cluster").removeAttribute("aria-busy");
     clock.duration = data.horizon;
     controls();
-    seek(clock.time, startPlaying && clock.time < clock.duration);
+    seek(clock.time, resumeAfterLoad && clock.time < clock.duration);
   } catch (e) {
     if (id === loadId) {
       cluster.restore();
+      $("cluster").removeAttribute("aria-busy");
+      draw();
       message(e);
     }
   } finally {
@@ -381,6 +387,7 @@ function view(showCluster) {
   $("cluster-tab").setAttribute("aria-pressed", showCluster);
   $("error").hidden = true;
   clock = showCluster ? clusterClock : taskClock;
+  $("cluster").removeAttribute("aria-busy");
   if (showCluster) loadCluster(clock.time < clock.duration);
   else {
     $("info").disabled = false;
@@ -407,6 +414,10 @@ $("full").onclick = () =>
 $("info").onclick = () => {
   playback(false);
   const isTask = clock === taskClock;
+  const allocation = isTask ? baseAllocation : cluster.allocation();
+  document
+    .querySelectorAll("#models tr")
+    .forEach((tr, i) => (tr.cells[1].textContent = allocation[i].join(" / ")));
   $("scope").textContent = isTask ? "单任务 · " + example.company + " / " + trace.id : "集群 · 当前设置";
   const rows = isTask
     ? [
@@ -450,6 +461,7 @@ function showExample(item) {
   timeline();
   select("step_warm", 0, !matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
+let baseAllocation;
 async function init() {
   const [items, models] = await Promise.all(
     ["examples", "models"].map(async (key) => {
@@ -463,6 +475,7 @@ async function init() {
     $("case").add(new Option(e.company + " · " + e.topic, item.id));
   }
   $("case").onchange = () => showExample(items.find((t) => t.id === $("case").value));
+  baseAllocation = models.map((m) => [m.cards, m.replicas]);
   $("models").innerHTML = models
     .map(
       (m) =>

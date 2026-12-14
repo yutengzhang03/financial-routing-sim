@@ -697,7 +697,7 @@ dialog p {
 }
 .cluster-config {
   justify-content: start;
-  gap: 24px;
+  gap: clamp(12px, 1.8vw, 26px);
   min-height: 65px;
 }
 label {
@@ -1337,7 +1337,7 @@ label {
 #cluster[aria-busy] #pools {
   opacity: 0.35;
 }
-#cluster[aria-busy] .cluster-config {
+#cluster[aria-busy] .cluster-config > :not(.allocation) {
   pointer-events: none;
 }
 .dialog-heading {
@@ -1581,5 +1581,183 @@ td {
   }
   .stage .explain {
     min-height: 59px;
+  }
+}
+
+.allocation {
+  width: clamp(218px, 22vw, 328px);
+  flex-shrink: 0;
+  padding: 4px 0;
+}
+.allocation-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+.allocation-line b {
+  font-weight: 600;
+  display: inline-block;
+  min-width: 15px;
+}
+.allocation-line .h {
+  color: var(--purple);
+}
+.allocation-line .m {
+  color: var(--blue);
+}
+.allocation-line .l {
+  color: var(--mint);
+}
+#reset-allocation {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+#reset-allocation svg {
+  width: 14px;
+  height: 14px;
+}
+#allocation-slider {
+  position: relative;
+  margin: 0 8px;
+  height: 26px;
+  touch-action: none;
+  cursor: ew-resize;
+  user-select: none;
+}
+.allocation-rail {
+  position: absolute;
+  inset: calc(50% - 3px) 0 auto;
+  height: 6px;
+  border-radius: 4px;
+  background: linear-gradient(
+    to right,
+    var(--purple) 0 var(--first),
+    var(--blue) var(--first) var(--second),
+    var(--mint) var(--second) 100%
+  );
+}
+#allocation-slider input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  pointer-events: none;
+}
+.allocation-handle {
+  position: absolute;
+  top: 50%;
+  height: 15px;
+  width: 15px;
+  border-radius: 50%;
+  background: #10192a;
+  border: 3px solid var(--handle);
+  box-shadow: 0 0 0 2px #0c1422;
+  transform: translate(-50%, -50%);
+}
+.allocation-handle:after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.allocation-handle.first {
+  --handle: var(--purple);
+  left: var(--first);
+}
+.allocation-handle.second {
+  --handle: var(--blue);
+  left: var(--second);
+}
+.close-handles .first {
+  top: calc(50% - 8px);
+}
+.close-handles .second {
+  top: calc(50% + 8px);
+}
+#allocation-slider input:focus-visible + i {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+.pool.offline {
+  opacity: 0.52;
+}
+.pool.offline .bank:after {
+  content: "未部署";
+  color: var(--muted);
+  font-size: 12px;
+}
+.bank {
+  flex: 0 1 40%;
+  min-width: 0;
+}
+.bank.compact {
+  gap: 1px;
+}
+.bank.compact .meter {
+  flex: 1;
+  min-width: 0;
+  max-width: 12px;
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  .cluster-config {
+    gap: 10px;
+    padding-inline: 14px;
+  }
+  .cluster-config label {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .cluster-config select {
+    padding: 6px;
+  }
+  .cluster-config .rate {
+    font-size: 12px;
+  }
+  .allocation {
+    width: clamp(185px, 21vw, 225px);
+  }
+  #settings {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 900px) {
+  .allocation {
+    flex: 1 0 100%;
+    width: 100%;
+    padding: 0;
+    grid-column: 1/-1;
+  }
+  .allocation-line {
+    justify-content: flex-start;
+    gap: 18px;
+  }
+  #reset-allocation {
+    margin-left: auto;
+  }
+  .cluster-config {
+    padding-block: 8px;
+    row-gap: 4px;
+  }
+}
+@media (max-width: 660px) {
+  .bank {
+    flex-basis: 37%;
+  }
+  .allocation-line {
+    gap: 12px;
+  }
+  .cluster-config {
+    row-gap: 7px;
+  }
+  .pool-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .counts b {
+    min-width: 28px;
   }
 }

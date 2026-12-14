@@ -17,6 +17,25 @@ class MixedSensitivityTests(unittest.TestCase):
         self.assertEqual(cohort("near", 101), cohort("near", 101))
         self.assertEqual({t.model for t in cohort("near", 101)}, set("HML"))
 
+    def test_card_split_changes_replica_capacity_and_only_rebinds_offline_tasks(self):
+        from week2.demo.custom import allocation, bind_available
+
+        tasks = cohort("near", 101, horizon=3)
+        self.assertEqual(allocation([24, 16, 8]), dict(H=6, M=16, L=8))
+        self.assertEqual(bind_available(tasks, allocation([24, 16, 8])), tasks)
+        for invalid in ([30, 12, 6], [32, 16, 1], [48, -1, 1], [48, 0]):
+            with self.assertRaises(ValueError):
+                allocation(invalid)
+        layout = allocation([0, 47, 1])
+        bound = bind_available(tasks, layout)
+        self.assertEqual(bound, bind_available(tasks, layout))
+        for original, assigned in zip(tasks, bound):
+            self.assertIn(assigned.model, "ML")
+            if original.model != "H":
+                self.assertEqual(assigned, original)
+        result = execute(bound, 101, Scenario("step"), horizon=10, layout=layout, keep_trace=True)
+        self.assertTrue(all(c["replica"] < layout[c["model"]] for c in result["trace"]))
+
     def test_free_cold_reproduces_d2_mixed_clock(self):
         tasks = [Task(m, EXAMPLE, m, 0) for m in "HML"]
         d2 = replay(tasks, CASES, "step", 90)

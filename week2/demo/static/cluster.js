@@ -24,6 +24,86 @@ const defaults = {
 const field = (k) => $(k === "rate" ? "request-rate" : k);
 const editable = ["rate", "horizon", "input", "visible"];
 
+const baseCards = tiers.map((tier) => tier.cards);
+
+function allocationControl(commit) {
+  const rail = $("allocation-slider");
+  const left = $("hcards"),
+    right = $("hmBoundary");
+  let drag = null;
+  function read() {
+    const h = Number(left.value),
+      end = Number(right.value);
+    return [h, end - h, 48 - end];
+  }
+  function preview() {
+    const [h, m, l] = read();
+    $("alloc-h").textContent = h;
+    $("alloc-m").textContent = m;
+    $("alloc-l").textContent = l;
+    rail.style.setProperty("--first", (h / 48) * 100 + "%");
+    rail.style.setProperty("--second", ((h + m) / 48) * 100 + "%");
+    rail.classList.toggle("close-handles", (m * rail.clientWidth) / 48 < 21);
+    left.setAttribute("aria-valuetext", "大模型 " + h + " 卡，中模型 " + m + " 卡");
+    right.setAttribute("aria-valuetext", "中模型 " + m + " 卡，小模型 " + l + " 卡");
+  }
+  function set(cards) {
+    left.value = cards[0];
+    right.value = cards[0] + cards[1];
+    preview();
+  }
+  function update(input) {
+    if (Number(left.value) > Number(right.value)) {
+      if (input === left) right.value = left.value;
+      else left.value = Math.floor(Number(right.value) / 4) * 4;
+    }
+    preview();
+  }
+  function position(event) {
+    const rect = rail.getBoundingClientRect();
+    return Math.min(48, Math.max(0, (48 * (event.clientX - rect.left)) / rect.width));
+  }
+  function move(event) {
+    if (drag?.pointer !== event.pointerId) return;
+    const input = drag.input;
+    input.value = Math.round(position(event) / Number(input.step)) * Number(input.step);
+    update(input);
+  }
+  rail.onpointerdown = (event) => {
+    if (drag || event.button !== 0) return;
+    const p = position(event);
+    const nearest = Math.abs(p - left.value) < Math.abs(p - right.value) ? left : right;
+    const input = event.target.dataset.handle ? $(event.target.dataset.handle) : nearest;
+    drag = { input, pointer: event.pointerId, original: read() };
+    rail.setPointerCapture(event.pointerId);
+    input.focus({ preventScroll: true });
+    event.preventDefault();
+    move(event);
+  };
+  rail.onpointermove = move;
+  rail.onpointerup = (event) => {
+    if (drag?.pointer !== event.pointerId) return;
+    move(event);
+    drag = null;
+    commit(read());
+  };
+  rail.onlostpointercapture = () => {
+    if (drag) set(drag.original);
+    drag = null;
+  };
+  for (const input of [left, right]) {
+    input.oninput = () => update(input);
+    input.onchange = () => commit(read());
+  }
+  $("reset-allocation").onclick = () => {
+    set(baseCards);
+    commit(read());
+  };
+  new ResizeObserver(preview).observe(rail);
+  set(baseCards);
+  return set;
+}
+
 function unpack(raw) {
   // Timestamps are microseconds. Waiting calls and unfinished calls have open ends.
   const calls = raw.calls.map(([task, turn, pool, replica, level, arrival, start, done, last]) => {
@@ -66,15 +146,27 @@ function makePool(tier) {
     tier.count +
     " 个副本</small></div>" +
     '<div class="bank"></div><div class="counts">运行<b></b><br>排队<b class="wait"></b></div>';
-  const meters = Array.from({ length: tier.count }, () => {
+  $("pools").append(el);
+  return { ...tier, el, meters: [], counts: el.querySelectorAll(".counts b") };
+}
+
+function resizePool(pool, cards, concurrency) {
+  pool.cards = cards;
+  pool.count = pool.id === "H" ? cards / 4 : cards;
+  pool.el.querySelector("small").textContent = cards + " 张卡 · " + pool.count + " 个副本";
+  pool.el.classList.toggle("offline", !cards);
+  const bank = pool.el.querySelector(".bank");
+  bank.replaceChildren();
+  bank.classList.toggle("compact", pool.count > 14);
+  pool.meters = Array.from({ length: pool.count }, () => {
     const meter = document.createElement("div");
     meter.className = "meter";
-    meter.innerHTML = "<i></i>".repeat(16);
-    el.querySelector(".bank").append(meter);
+    meter.innerHTML = "<i></i>".repeat(concurrency);
+    meter.style.gap = concurrency > 20 ? "0" : "1px";
+    bank.append(meter);
     return meter;
   });
-  $("pools").append(el);
-  return { ...tier, el, meters, counts: el.querySelectorAll(".counts b") };
+  for (const counter of pool.counts) counter.textContent = "–";
 }
 
 function renderPool(pool, active, waiting) {
@@ -127,6 +219,21 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
   $("metrics").innerHTML = metrics.map((label) => stat(label, "—")).join("");
   $("settings").disabled = true;
   const values = $("metrics").querySelectorAll("b");
+
+  let cards = baseCards;
+  function layout(next) {
+    return next.map((n, i) => [n, i === 0 ? n / 4 : n]);
+  }
+  function updatePools(next) {
+    tiers.forEach((tier, i) => resizePool(pools[tier.id], next[i], settings.concurrency));
+    $("rep-total").textContent = layout(next).reduce((sum, [, count]) => sum + count, 0);
+  }
+  const setCards = allocationControl((next) => {
+    if (cards.every((n, i) => n === next[i])) return;
+    cards = next;
+    updatePools(next);
+    change(undefined, 450);
+  });
 
   let presets;
   let draft, initial;
@@ -201,10 +308,11 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
   async function fetchScenario() {
     const policy = $("policy").value,
       drop = Number($("risk").value);
-    const params = { ...settings, load, policy, risk: 40 - drop };
+    const params = { ...settings, load, policy, risk: 40 - drop, cards };
     const key = JSON.stringify(params);
     if (cache.has(key)) return cache.get(key);
     const preset =
+      cards.every((n, i) => n === baseCards[i]) &&
       Object.keys(defaults).every((k) => params[k] === defaults[k]) &&
       !(load === "light" && [25, 30].includes(drop));
     const file = load + "-" + (policy === "light" ? "light" : policy + drop);
@@ -231,9 +339,12 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
 
   function restore() {
     if (!data) return;
-    const { policy, risk, load: active, ...config } = data.params;
+    const { policy, risk, load: active, cards: applied, ...config } = data.params;
+    cards = applied;
+    setCards(cards);
     load = active;
     settings = config;
+    updatePools(cards);
     $("policy").value = policy;
     preferredDrop = 40 - risk;
     risks();
@@ -284,6 +395,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       particle(ctx, ...a, ctx.fillStyle, 3);
     });
     for (const [i, pool] of Object.values(pools).entries()) {
+      if (!pool.count) continue;
       const rect = pool.el.getBoundingClientRect();
       const target = small
         ? [w - 38, h * (0.2 + 0.3 * i)]
@@ -344,7 +456,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     if (!data || $("cluster").hasAttribute("aria-busy")) return;
     const active = {},
       waiting = {};
-    for (const pool of tiers) {
+    for (const pool of Object.values(pools)) {
       active[pool.id] = Array.from({ length: pool.count }, () => []);
       waiting[pool.id] = Array(pool.count).fill(0);
     }
@@ -400,6 +512,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
   }
 
   return {
+    allocation: () => layout(data?.params.cards ?? baseCards),
     load: fetchScenario,
     restore,
     details,
@@ -421,14 +534,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
         " · 每步 " +
         fmt(cfg.batch) +
         " token";
-      for (const pool of Object.values(pools)) {
-        for (const meter of pool.meters) {
-          meter.innerHTML = "<i></i>".repeat(cfg.concurrency);
-          meter.style.gap = cfg.concurrency > 20 ? "0" : "1px";
-          delete meter.dataset.state;
-        }
-      }
-
+      updatePools(cfg.cards);
       $("rate").textContent = data.rate.toFixed(2) + " 项任务 / 秒";
     },
   };

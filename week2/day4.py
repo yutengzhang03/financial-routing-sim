@@ -97,6 +97,7 @@ def execute(
     keep_trace=False,
     observe_peers=False,
     deployment=None,
+    layout=None,
     input_tokens=None,
     visible_tokens=None,
     concurrency=16,
@@ -183,7 +184,7 @@ def execute(
     out = simulate(
         requests,
         profiles() if deployment is None else deployment,
-        LAYOUT,
+        LAYOUT if layout is None else layout,
         "locked",
         max_num_seqs=concurrency,
         max_num_batched_tokens=batch_tokens,
