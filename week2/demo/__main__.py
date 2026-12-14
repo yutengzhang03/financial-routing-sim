@@ -2,7 +2,7 @@
 
 import argparse
 import json
-from .custom import generate, model_table
+from .custom import generate, model_table, preset_defaults
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -37,6 +37,9 @@ class ReplayHandler(BaseHTTPRequestHandler):
         self.reply("application/json", body, compressed=True)
 
     def do_GET(self):
+        if self.path == "/defaults.json":
+            self.reply("application/json", json.dumps(preset_defaults()).encode())
+            return
         if self.path == "/models.json":
             self.reply("application/json", json.dumps(model_table()).encode())
             return

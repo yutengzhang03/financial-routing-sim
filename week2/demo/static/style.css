@@ -1423,29 +1423,15 @@ td {
   padding: 9px 10px;
   height: 39px;
 }
-.fields input::placeholder {
-  color: #8197ae;
-}
-.detect {
-  margin: 18px 0;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 14px;
-}
-.detect output {
+.fields small {
   color: var(--mint);
-  text-align: right;
-}
-.detect input {
-  grid-column: span 2;
-  width: 100%;
-  background: #30465b;
-  margin: 0;
+  font-size: 11px;
+  float: right;
 }
 .actions {
   border-top: 1px solid var(--edge);
-  padding-top: 18px;
-  margin-top: 25px;
+  padding-top: 14px;
+  margin-top: 18px;
 }
 .actions button[type="submit"] {
   background: var(--mint);
@@ -1564,9 +1550,8 @@ td {
 #tune .fields label {
   font-size: 13px;
 }
-#tune small {
-  color: #93a8c2;
-  font-size: 11px;
+#tune input[type="number"]:focus {
+  border-color: var(--mint);
 }
 @media (max-height: 790px) {
   #notes {

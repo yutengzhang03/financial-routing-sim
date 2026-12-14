@@ -4,7 +4,7 @@ from functools import lru_cache
 from threading import Lock
 
 from demo.three_tier import step_time
-from week2.day4 import BASE_ERROR, FACTORS, LAYOUT, RATES, SETTINGS, Scenario, cohort, execute
+from week2.day4 import BASE_ERROR, CASES, FACTORS, LAYOUT, RATES, SETTINGS, Scenario, cohort, execute
 from week2.replay import profiles
 
 from .build import SEED, pack
@@ -29,11 +29,32 @@ def validate(params):
         value = params[key]
         if value is None and key in ("input", "visible", "rate"):
             continue
+        if key == "rate" and type(value) is float and low <= value <= high and round(value, 2) == value:
+            continue
         if type(value) is not int or not low <= value <= high:
             raise ValueError(f"{key} 需为 {low} 至 {high} 的整数。")
     for key, choices in (("batch", (1024, 2048, 4096, 8192)), ("horizon", (90, 120, 180))):
         if type(params[key]) is not int or params[key] not in choices:
             raise ValueError("请选择支持的调度预算与时长。")
+
+
+def reference_lengths(tasks):
+    # Weight all offered benchmark turns equally, before cutoff or retries.
+    count = inputs = visible = 0
+    for task in tasks:
+        for turn in CASES[task.case, task.model]:
+            count += 1
+            inputs += int(turn["input"])
+            visible += int(turn["reference"])
+    return {"input": round(inputs / count), "visible": round(visible / count)}
+
+
+@lru_cache(maxsize=1)
+def preset_defaults():
+    return {
+        load: dict(rate=round(sum(RATES.values()) * factor, 2), **reference_lengths(cohort(load, SEED)))
+        for load, factor in FACTORS.items()
+    }
 
 
 def generate(params):
@@ -59,7 +80,7 @@ def _run(*, load, policy, risk, rate, input, visible, concurrency, batch, horizo
         batch_tokens=batch,
         detection=detection / 100,
     )
-    return pack(tasks, result, load, rate, horizon, concurrency)
+    return pack(tasks, result, load, rate, horizon, concurrency, reference=reference_lengths(tasks))
 
 
 def model_table():

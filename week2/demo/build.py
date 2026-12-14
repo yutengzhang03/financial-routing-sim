@@ -38,7 +38,7 @@ def export(row):
     return output.name
 
 
-def pack(tasks, result, load, rate, horizon, concurrency):
+def pack(tasks, result, load, rate, horizon, concurrency, *, reference=None):
     if result["recompute"]:
         raise ValueError("The UI needs preemption events for this workload")
 
@@ -67,6 +67,8 @@ def pack(tasks, result, load, rate, horizon, concurrency):
         cases=[t.case for t in tasks],
         calls=calls,
     )
+    if reference is not None:
+        payload["reference"] = reference
     if concurrency != 16:
         payload["concurrency"] = concurrency
     return gzip.compress(json.dumps(payload, separators=(",", ":")).encode(), mtime=0)

@@ -22,10 +22,7 @@ const defaults = {
   detection: 80,
 };
 const field = (k) => $(k === "rate" ? "request-rate" : k);
-function restoreForm(config) {
-  for (const k in defaults) field(k).value = config[k] ?? "";
-  $("detect-v").textContent = config.detection + "%";
-}
+const editable = ["rate", "horizon", "input", "visible"];
 
 function unpack(raw) {
   // Timestamps are microseconds. Waiting calls and unfinished calls have open ends.
@@ -128,22 +125,39 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
   const pools = Object.fromEntries(tiers.map((t) => [t.id, makePool(t)]));
   const metrics = ["累计任务", "已完成", "运行调用", "排队调用", "累计返工", "60 秒按时率"];
   $("metrics").innerHTML = metrics.map((label) => stat(label, "—")).join("");
+  $("settings").disabled = true;
   const values = $("metrics").querySelectorAll("b");
 
+  let presets;
+  let draft, initial;
+  function restoreForm(config, reference) {
+    draft = { ...config };
+    for (const k of editable) field(k).value = draft[k] ?? reference[k];
+    initial = Object.fromEntries(editable.map((k) => [k, Number(field(k).value)]));
+    for (const k of ["input", "visible"]) {
+      $(k + "-mode").textContent = draft[k] === null ? "原题均值" : "固定";
+    }
+  }
+  function valueFor(k) {
+    const value = Number(field(k).value);
+    return draft[k] === null && value === initial[k] ? null : value;
+  }
+  for (const k of ["input", "visible"]) {
+    field(k).oninput = () => {
+      $(k + "-mode").textContent = valueFor(k) === null ? "原题均值" : "固定";
+    };
+  }
   $("settings").onclick = () => {
-    restoreForm(settings);
+    restoreForm(settings, data.reference);
     $("config").showModal();
-  };
-  $("detection").oninput = () => {
-    $("detect-v").textContent = $("detection").value + "%";
   };
   $("tune").onreset = (e) => {
     e.preventDefault();
-    restoreForm(defaults);
+    restoreForm(defaults, presets[load]);
   };
   $("tune").onsubmit = (e) => {
     e.preventDefault();
-    for (const k in defaults) settings[k] = field(k).value === "" ? null : Number(field(k).value);
+    for (const k of editable) settings[k] = valueFor(k);
     $("config").close();
     markLoad();
     change();
@@ -203,7 +217,13 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
         });
     if (!res.ok) throw new Error(res.status === 400 ? await res.text() : "该配置回放不可用");
     const raw = await res.json();
-    const replay = { ...unpack(raw), params };
+    if (!presets) {
+      const response = await fetch("/defaults.json");
+      if (!response.ok) throw new Error("无法读取负载参数");
+      presets = await response.json();
+    }
+    const reference = { ...presets[params.load], ...raw.reference };
+    const replay = { ...unpack(raw), params, reference };
     if (cache.size >= 12) cache.delete(cache.keys().next().value);
     cache.set(key, replay);
     return replay;
@@ -227,9 +247,9 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       ["流量 / 窗口", data.rate.toFixed(2) + " 项/秒 · " + data.horizon + " 秒 · 种子 101"],
       [
         "每轮输入 / 可见输出",
-        (cfg.input ? fmt(cfg.input) : "原题均值 899–1,034") +
+        (cfg.input ? fmt(cfg.input) : "均值 " + fmt(data.reference.input)) +
           " / " +
-          (cfg.visible ? fmt(cfg.visible) : "均值 4–6") +
+          (cfg.visible ? fmt(cfg.visible) : "均值 " + fmt(data.reference.visible)) +
           " · 另计思考",
       ],
       ["每副本 / 每步", cfg.concurrency + " 条并发 · " + fmt(cfg.batch) + " token · 冷缓存"],
@@ -386,10 +406,11 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     draw,
     apply(raw) {
       data = raw;
+      $("settings").disabled = false;
       const cfg = data.params;
       const cascade = cfg.policy === "cascade";
       $("up-key").hidden = !cascade;
-      values[4].previousElementSibling.textContent = cascade ? "高档重答 / 校正" : "累计校正";
+      values[4].previousElementSibling.textContent = cascade ? "高档重答 / 其中再校正" : "累计校正";
       $("seq-note").textContent = "每列一个副本 · 每副本最多 " + cfg.concurrency + " 条并发";
       $("policy-note").textContent = policies[cfg.policy] + " 检出率 " + cfg.detection + "%。";
       $("length-note").textContent =
