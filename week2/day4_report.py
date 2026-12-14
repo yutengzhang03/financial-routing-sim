@@ -101,6 +101,8 @@ def generate(root):
     config = json.loads((root / "config.json").read_text())
     for path in (SOURCE, ROOT / "prefixes.csv", CONFIG, CONFIG.parent / "d3/config.json"):
         assert hashlib.sha256(path.read_bytes()).hexdigest() == config["hashes"][path.name]
+    assert config["prefill_tokens_s"] == D3["prefill_tokens_s"]
+    assert config["reference_rates"] == RATES
     raw = read(root, "runs.csv") + read(root, "boundary.csv")
     runs = {entry(r): r for r in raw}
     expected = {(l, c, s) for l in FACTORS for c in scenarios(l) + boundary_cells(l) for s in SEEDS}

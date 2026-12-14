@@ -2,10 +2,9 @@ import unittest
 from unittest.mock import patch
 
 from demo.replay_engine import simulate
-from demo.three_tier import profiles
 from week2.day4 import PREFIX_SLOT, PREFIXES, REPAIR_OUTPUT, Scenario, bills, cohort, execute
 from week2.day3 import CASES
-from week2.replay import EXAMPLE, Task, replay
+from week2.replay import EXAMPLE, Task, profiles, replay
 
 
 class MixedSensitivityTests(unittest.TestCase):

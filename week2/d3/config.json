@@ -21,16 +21,16 @@
       "level": "high",
       "replicas": 12,
       "replica_call_rates": [
-        1.610361552999254,
-        1.589857232713749,
-        1.6078984840888622
+        1.988225629881821,
+        1.9770842526849708,
+        1.9856921670952588
       ],
       "mean_turns": 3.5591397849462365,
-      "reference_tasks_s": 5.403684665759196,
+      "reference_tasks_s": 6.688135234061278,
       "rates": {
-        "light": 1.891,
-        "near": 5.404,
-        "heavy": 8.106
+        "light": 2.341,
+        "near": 6.688,
+        "heavy": 10.032
       }
     },
     "L": {
@@ -48,6 +48,23 @@
         "near": 3.827,
         "heavy": 5.74
       }
+    }
+  },
+  "prefill_tokens_s": {
+    "H": {
+      "low": 20000,
+      "center": 30000,
+      "high": 40000
+    },
+    "M": {
+      "low": 15000,
+      "center": 25000,
+      "high": 40000
+    },
+    "L": {
+      "low": 35000,
+      "center": 58715.59633027523,
+      "high": 70000
     }
   },
   "calibration_cases": [
@@ -490,5 +507,5 @@
     "L": 4
   },
   "length_sha256": "74739c1ddb2107a060e92b30b2c0a8600be5f2d69265add88d12d8c4e5eaa23b",
-  "workflow_sha256": "bb3297dfd0a45bd57f5f3686c6053e1518406bc9f8ea1d28ba92d2f94c530296"
+  "workflow_sha256": "6a51d6cb7f247b5c8515b1fc5505f32738e45ba0195ebc343e81be2df350e13e"
 }

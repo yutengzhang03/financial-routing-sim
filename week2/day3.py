@@ -13,10 +13,9 @@ from itertools import product
 from pathlib import Path
 
 from demo.replay_engine import simulate
-from demo.three_tier import profiles
 from week1.engine import percentile
 from week2.ledger import CONFIG, benchmark_turn
-from week2.replay import SOURCE, Task, load_turns, replay
+from week2.replay import SOURCE, Task, load_turns, profiles, replay
 
 HORIZON = 180
 DEADLINE = 60
@@ -170,7 +169,8 @@ def main():
     args.out.mkdir(parents=True,exist_ok=True)
     calibration,evaluation=split_cases()
     config=calibrate(calibration)
-    config.update(calibration_cases=calibration,evaluation_cases=evaluation,horizon_s=HORIZON,
+    config.update(prefill_tokens_s=SETTINGS["assumptions"]["prefill_tokens_s"],
+                  calibration_cases=calibration,evaluation_cases=evaluation,horizon_s=HORIZON,
                   deadline_s=DEADLINE,seeds=SEEDS,replicas=LAYOUT,
                   length_sha256=hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
                   workflow_sha256=hashlib.sha256(CONFIG.read_bytes()).hexdigest())

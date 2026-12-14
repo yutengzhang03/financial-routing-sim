@@ -15,8 +15,25 @@
   },
   "reference_rates": {
     "H": 5.674579970969009,
-    "M": 5.403684665759196,
+    "M": 6.688135234061278,
     "L": 3.8267229255800963
+  },
+  "prefill_tokens_s": {
+    "H": {
+      "low": 20000,
+      "center": 30000,
+      "high": 40000
+    },
+    "M": {
+      "low": 15000,
+      "center": 25000,
+      "high": 40000
+    },
+    "L": {
+      "low": 35000,
+      "center": 58715.59633027523,
+      "high": 70000
+    }
   },
   "load_factors": {
     "light": 0.35,
@@ -328,7 +345,7 @@
   "hashes": {
     "turn_lengths.csv": "74739c1ddb2107a060e92b30b2c0a8600be5f2d69265add88d12d8c4e5eaa23b",
     "prefixes.csv": "39b0a0ed3177894584869c08f118f936afe0e94d7e28dc5496893578e5092d6c",
-    "workflows.json": "bb3297dfd0a45bd57f5f3686c6053e1518406bc9f8ea1d28ba92d2f94c530296",
-    "config.json": "ab94da06733d76c8628c91318dd8345a9a406fd358d59229f2a6564ef548a4c6"
+    "workflows.json": "6a51d6cb7f247b5c8515b1fc5505f32738e45ba0195ebc343e81be2df350e13e",
+    "config.json": "b9b77d69ec1712efec4960160721fce3d7a1a3a050c7140e1f5d87afa6f1c68b"
   }
 }

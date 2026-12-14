@@ -1,10 +1,15 @@
 {
-  "version": "D1-v1",
+  "version": "W2-v2",
   "assumptions": {
     "instruction_tokens_per_call": 100,
     "visible_budget_per_call": 512,
     "cached_input_fraction": 0,
     "retry_limit": 0,
+    "prefill_tokens_s": {
+      "H": {"low": 20000, "center": 30000, "high": 40000},
+      "M": {"low": 15000, "center": 25000, "high": 40000},
+      "L": {"low": 35000, "center": 58715.59633027523, "high": 70000}
+    },
     "gpu_allocation_H_M_L": [32, 12, 4]
   },
   "models": {

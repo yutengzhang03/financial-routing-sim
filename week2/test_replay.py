@@ -12,6 +12,15 @@ class ConversationReplayTests(unittest.TestCase):
         cls.cases = load_turns()
         cls.config = json.loads(CONFIG.read_text())
 
+    def test_w2_prefill_is_used_for_first_token_and_kept_separate_from_demo(self):
+        from demo.three_tier import profiles as demo_profiles
+
+        for model, rate in (("H", 30000), ("M", 25000), ("L", 2048 / .03488)):
+            result = replay([Task("a", EXAMPLE, model, 0)], self.cases, "step", 90)
+            first = result["tasks"][0]["turns"][0]
+            self.assertAlmostEqual(first["first_generated_token_s"], first["planned_input"] / rate)
+        self.assertEqual(demo_profiles()["M"]["prefill_tokens_per_second"], 6500)
+
     def test_qwen_chain_matches_d1_turn_by_turn(self):
         for policy in ("low", "step"):
             result = replay([Task("a", EXAMPLE, "M", 0)], self.cases, policy, 120)
@@ -50,7 +59,7 @@ class ConversationReplayTests(unittest.TestCase):
         self.assertEqual(summary["generated_visible"], 0)
 
     def test_locked_model_rejection_terminates_task(self):
-        from demo.three_tier import profiles
+        from week2.replay import profiles
         deployments = profiles()
         deployments["M"]["max_context_tokens"] = 1
         with patch("week2.replay.profiles",return_value=deployments):

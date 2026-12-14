@@ -78,7 +78,13 @@ def extract():
         assert len({c["replica"] for c in calls}) == 1
         assert all(a["done"] == b["arrival"] and a["id"] == b["parent"] for a, b in zip(calls, calls[1:]))
         assert [c["turn"] for c in calls if c["level"] != "repair"] == list(range(1, len(normal) + 1))
+        # Hold the tagged task and error draws fixed, remove the other traffic.
+        isolated = execute([task], SEED, scenario)
+        assert isolated["complete"] == 1
+        assert isolated["generated"] == sum(c["output"] for c in calls)
         result[name] = dict(
+            isolated_latency_s=isolated["p95_complete"],
+            isolated_prefill=isolated["prefill"],
             calls=calls,
             latency_s=calls[-1]["done"] - task.arrival,
             totals={

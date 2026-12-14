@@ -40,6 +40,7 @@ def generate(root):
     config=json.loads((root/"config.json").read_text())
     assert config["length_sha256"]==hashlib.sha256(SOURCE.read_bytes()).hexdigest()
     assert config["workflow_sha256"]==hashlib.sha256(CONFIG.read_bytes()).hexdigest()
+    assert config["prefill_tokens_s"] == SETTINGS["assumptions"]["prefill_tokens_s"]
     cal,ev = set(config["calibration_cases"]),set(config["evaluation_cases"])
     reports=lambda cases:{c.split("_",1)[1].rsplit("/",1)[0] for c in cases}
     assert not reports(cal)&reports(ev)
@@ -73,6 +74,7 @@ def generate(root):
     md=["# D3 · 三模型逐步思考强度基线", "",
         "48张H100按32/12/4分给大、中、小模型。每个单池实验仅向目标池发送任务，入口绑定模型，全链保持。180秒内持续输入，60秒任务期限。质量固定、无返工、冷前缀。180秒观察配60秒示例期限，给前120秒进入的任务留足完整判定时间。三档压力取标定参考流量的35%、100%、150%。各池负载分别标定，表内比较采用同池同流。", "",
         "## 负载与对照", "",
+        "本轮采用 [W2 服务设定](../README.md)，H/M/L 的单副本 prefill 约为 30,000 / 25,000 / 58,716 token/s。按新服务时间重算各池基准流量。固定流量下的速度对照见 [D4](../d4/README.md)。", "",
         f"ConvFinQA dev按公司/财年分组，固定{len(cal)}段对话用于标定，另{len(ev)}段用于评估。每池固定高思考档，在一个副本上重放256个同时可用的标定轮次，取中间约60%完成斜率。三个种子平均后乘副本数、除以标定集平均轮数，得到参考任务/秒。真实依赖链从空系统开始；参考值只用于选择压力档。", "",
         "|池 / 参考档|副本|参考任务/秒|轻载 / 近容量 / 高压（任务/秒）|参考档三档期末排队调用数|",
         "|---|---:|---:|---|---|"]
@@ -101,7 +103,10 @@ def generate(root):
                    (model,"heavy","all","step_minus_"+policy,"throughput"))
             vals.append(f'{d["mean"]:+.3f} [{d["lo95"]:+.3f}, {d["hi95"]:+.3f}]')
         md.append(f'|{model}|{cost("random")/cost("step")-1:+.1%}|{vals[0]}|{vals[1]}|')
-    md+=["","高压下，在线随机多花约3%–9%的计划思考量；预算严格相同后，大池的配对吞吐差接近零，中池与小池均约＋0.036任务/秒。M池的完成覆盖率约75%，解读完成子集P95时须结合在途任务。固定off在本轮消耗最低，D4将用返工情景计算较高档位需要避免多少返工才能抵消开销。",
+    middle = next(r for r in differences if (r["model"],r["load"],r["group"],r["comparison"],r["metric"])==
+                  ("M","heavy","all","step_minus_shuffle","throughput"))
+    coverage = lookup["M","heavy","step","all"]["coverage_mean"]
+    md+=["",f"中池按步策略的完成覆盖率为 {coverage:.1%}。在线随机的实际思考预算会随任务组成波动。每项任务的预算配平后，中池的吞吐差为 {middle['mean']:+.3f} 任务/秒，区间 [{middle['lo95']:+.3f}, {middle['hi95']:+.3f}]。完成子集 P95 需结合覆盖率解读。",
          "", "此外对D1的四步财报和两步制度问答做了26次单任务控制回放。三模型的所有固定档和按步档均完成整链，各步token与D1合成账单逐一核对。这些是机制样例。[控制轨迹](workflow_controls.csv)"]
     short=lookup["M","heavy","step","2_turn"]
     long=lookup["M","heavy","step","3plus_turn"]

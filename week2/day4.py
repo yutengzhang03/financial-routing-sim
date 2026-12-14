@@ -13,13 +13,16 @@ from itertools import product
 from pathlib import Path
 
 from demo.replay_engine import simulate
-from demo.three_tier import profiles
 from week1.engine import percentile
 from week2.day3 import CASES, DEADLINE, FACTORS, HORIZON, LAYOUT, SEEDS, SETTINGS, csv_write, digest
-from week2.replay import CONFIG, SOURCE, Task
+from week2.replay import CONFIG, PREFILL, SOURCE, Task, profiles
 
 ROOT = CONFIG.parent / "d4"
 D3 = json.loads((CONFIG.parent / "d3/config.json").read_text())
+if (D3.get("prefill_tokens_s") != PREFILL
+        or D3["workflow_sha256"] != hashlib.sha256(CONFIG.read_bytes()).hexdigest()
+        or D3["length_sha256"] != hashlib.sha256(SOURCE.read_bytes()).hexdigest()):
+    raise ValueError("Recalibrate the W2 deployment with python3 -m week2.day3 before running D4")
 RATES = {m: D3["reference"][m]["reference_tasks_s"] for m in LAYOUT}
 BASE_ERROR = 0.40
 DETECT = 0.80
@@ -77,7 +80,8 @@ def draws(seed, task_id):
 
 
 def execute(
-    tasks, seed, scenario, horizon=HORIZON, deadline=DEADLINE, *, keep_trace=False, observe_peers=False
+    tasks, seed, scenario, horizon=HORIZON, deadline=DEADLINE, *,
+    keep_trace=False, observe_peers=False, deployment=None
 ):
     calls, final, offered = {}, {}, Counter()
     check_index, outcomes, demands = {}, {}, {}
@@ -136,7 +140,7 @@ def execute(
     requests = [dict(release(t, 0), arrival=t.arrival) for t in tasks]
     out = simulate(
         requests,
-        profiles(),
+        profiles() if deployment is None else deployment,
         LAYOUT,
         "locked",
         observation_s=horizon,
@@ -321,6 +325,7 @@ def write_config(out):
         deadline=DEADLINE,
         replicas=LAYOUT,
         reference_rates=RATES,
+        prefill_tokens_s=D3["prefill_tokens_s"],
         load_factors=FACTORS,
         base_error=BASE_ERROR,
         detection=DETECT,

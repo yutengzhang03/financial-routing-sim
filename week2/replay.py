@@ -10,12 +10,23 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from demo.replay_engine import simulate
-from demo.three_tier import profiles
+from demo.three_tier import profiles as week1_profiles
 from week1.engine import percentile
 from week2.ledger import CONFIG, benchmark_turn
 
 SOURCE = CONFIG.parent / "benchmark" / "turn_lengths.csv"
 EXAMPLE = "Single_MRO/2007/page_134.pdf-1"
+
+
+PREFILL = json.loads(CONFIG.read_text())["assumptions"]["prefill_tokens_s"]
+
+
+def profiles():
+    """Apply the W2 per-replica rates without changing the W1 demo."""
+    deployment = week1_profiles()
+    for model, profile in deployment.items():
+        profile["prefill_tokens_per_second"] = PREFILL[model]["center"]
+    return deployment
 
 
 @dataclass(frozen=True)
