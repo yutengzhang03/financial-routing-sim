@@ -1428,6 +1428,15 @@ td {
   font-size: 11px;
   float: right;
 }
+.risk-setting {
+  justify-content: space-between;
+  border-top: 1px solid var(--edge);
+  padding: 14px 0 0;
+  margin-top: 14px;
+}
+.risk-setting select {
+  min-width: 108px;
+}
 .actions {
   border-top: 1px solid var(--edge);
   padding-top: 14px;

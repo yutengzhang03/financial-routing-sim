@@ -60,8 +60,8 @@ const colors = { low: "#5de2ca", high: "#b398ff", repair: "#ffb568" };
 const fmt = (n) => n.toLocaleString("en-US");
 const stat = (label, value) => '<div class="stat"><small>' + label + "</small><b>" + value + "</b></div>";
 const taskClock = { time: 0, duration: 0, speed: 0.5, loop: true };
-const clusterClock = { time: 0, duration: 180, speed: 4, loop: false };
-let clock = taskClock,
+const clusterClock = { time: 0, duration: 180, speed: 0.5, loop: false };
+let clock = clusterClock,
   playing = false,
   last = 0,
   held = 0;
@@ -83,7 +83,7 @@ function playback(on) {
 }
 
 function controls() {
-  $("speed").innerHTML = (clock === taskClock ? [0.25, 0.5, 1, 2, 4] : [0.5, 1, 2, 4, 8, 16])
+  $("speed").innerHTML = (clock === taskClock ? [0.25, 0.5, 1, 2, 4] : [0.25, 0.5, 1, 2, 4, 8])
     .map((n) => '<option value="' + n + '">' + n + "×</option>")
     .join("");
   $("speed").value = clock.speed;
@@ -186,6 +186,7 @@ function select(key, time, autoplay) {
     return el;
   });
   $("steps").replaceChildren(...nodes);
+  if (clock !== taskClock) return;
   controls();
   seek(time, autoplay);
 }
@@ -502,6 +503,8 @@ async function init() {
     .querySelectorAll("dialog .close")
     .forEach((btn) => (btn.onclick = () => btn.closest("dialog").close()));
   showExample(items[0]);
+  controls();
+  loadCluster(!matchMedia("(prefers-reduced-motion: reduce)").matches);
   requestAnimationFrame(frame);
 }
 init().catch(message);

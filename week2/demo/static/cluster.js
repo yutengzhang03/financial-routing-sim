@@ -236,8 +236,12 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
   });
 
   let presets;
+  const defaultRisk = 20;
+  let highRisk = defaultRisk;
   let draft, initial;
-  function restoreForm(config, reference) {
+  function restoreForm(config, reference, risk) {
+    $("risk").disabled = $("policy").value === "light";
+    $("risk").value = $("risk").disabled ? "off" : String(risk);
     draft = { ...config };
     for (const k of editable) field(k).value = draft[k] ?? reference[k];
     initial = Object.fromEntries(editable.map((k) => [k, Number(field(k).value)]));
@@ -255,16 +259,17 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     };
   }
   $("settings").onclick = () => {
-    restoreForm(settings, data.reference);
+    restoreForm(settings, data.reference, highRisk);
     $("config").showModal();
   };
   $("tune").onreset = (e) => {
     e.preventDefault();
-    restoreForm(defaults, presets[load]);
+    restoreForm(defaults, presets[load], defaultRisk);
   };
   $("tune").onsubmit = (e) => {
     e.preventDefault();
     for (const k of editable) settings[k] = valueFor(k);
+    if (!$("risk").disabled) highRisk = Number($("risk").value);
     $("config").close();
     markLoad();
     change();
@@ -273,17 +278,6 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     for (const b of $("loads").children)
       b.setAttribute("aria-pressed", settings.rate === null && b.dataset.load === load);
   }
-  let preferredDrop = 20;
-  function risks() {
-    const fixed = $("policy").value === "light";
-    const previous = preferredDrop;
-    const drops = fixed ? [0] : [0, 20, 25, 30, 40];
-    $("risk").innerHTML = drops.map((d) => '<option value="' + d + '">' + (40 - d) + "%</option>").join("");
-    $("risk").value = fixed ? 0 : drops.includes(previous) ? previous : 20;
-    $("risk").disabled = fixed;
-    $("risk").parentElement.firstChild.textContent = fixed ? "轻档核查错误率" : "高档核查错误率";
-  }
-  risks();
   $("loads")
     .querySelectorAll("button")
     .forEach(
@@ -292,23 +286,16 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
           load = btn.dataset.load;
           settings.rate = null;
           markLoad();
-          risks();
           change();
         }),
     );
-  $("policy").onchange = () => {
-    risks();
-    change();
-  };
-  $("risk").onchange = () => {
-    preferredDrop = Number($("risk").value);
-    change();
-  };
+  $("policy").onchange = () => change();
 
   async function fetchScenario() {
-    const policy = $("policy").value,
-      drop = Number($("risk").value);
-    const params = { ...settings, load, policy, risk: 40 - drop, cards };
+    const policy = $("policy").value;
+    const risk = policy === "light" ? 40 : highRisk;
+    const drop = 40 - risk;
+    const params = { ...settings, load, policy, risk, cards };
     const key = JSON.stringify(params);
     if (cache.has(key)) return cache.get(key);
     const preset =
@@ -346,8 +333,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     settings = config;
     updatePools(cards);
     $("policy").value = policy;
-    preferredDrop = 40 - risk;
-    risks();
+    if (policy !== "light") highRisk = risk;
     markLoad();
   }
 

@@ -14,8 +14,8 @@
         <i><b></b><b></b><b></b></i>Finroute <span>Studio</span>
       </div>
       <nav aria-label="回放视图">
-        <button id="task-tab" aria-pressed="true"><i data-icon="route"></i>单任务推演</button>
-        <button id="cluster-tab" aria-pressed="false"><i data-icon="cluster"></i>集群调度</button>
+        <button id="cluster-tab" aria-pressed="true"><i data-icon="cluster"></i>集群调度</button>
+        <button id="task-tab" aria-pressed="false"><i data-icon="route"></i>单任务推演</button>
       </nav>
       <div class="env">
         <span><i class="dot"></i>本地仿真</span
@@ -24,7 +24,7 @@
     </header>
     <main>
       <div id="error" role="alert" hidden></div>
-      <section id="task">
+      <section id="task" hidden>
         <div class="intro">
           <div>
             <div class="kicker">ConvFinQA <em>/</em> <span id="year"></span></div>
@@ -71,7 +71,7 @@
           <div id="lanes"></div>
         </article>
       </section>
-      <section id="cluster" hidden>
+      <section id="cluster">
         <div class="intro">
           <div>
             <div class="kicker">48 × H100 SXM <em>/</em> <span id="rep-total">24</span> 个副本</div>
@@ -126,7 +126,6 @@
                 <option value="light">全程轻档</option>
               </select></label
             >
-            <label>高档核查错误率<select id="risk"></select></label>
             <span class="rate" id="rate"></span>
             <button id="settings"><i data-icon="sliders"></i>仿真参数</button>
           </div>
@@ -189,6 +188,16 @@
           /></label>
         </div>
         <p>原题显示每轮均值。修改后按固定长度模拟，思考 token 另计。</p>
+        <label class="risk-setting">高档核查错误率
+          <select id="risk">
+            <option value="0">0%</option>
+            <option value="10">10%</option>
+            <option value="15">15%</option>
+            <option value="20" selected>20%</option>
+            <option value="40">40%</option>
+            <option value="off" hidden disabled>全程轻档 · 未启用</option>
+          </select>
+        </label>
         <div class="actions">
           <button type="reset">恢复默认</button><button type="submit">应用并重算</button>
         </div>
