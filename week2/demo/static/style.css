@@ -690,10 +690,7 @@ dialog p {
   margin: 8px 0;
   color: #c3d1e6;
 }
-dialog form {
-  float: right;
-  font-size: 22px;
-}
+
 #error {
   color: #ffbc80;
   padding: 8px;
@@ -1267,4 +1264,337 @@ label {
 #cluster[aria-busy] .network,
 #cluster[aria-busy] #metrics {
   opacity: 0.45;
+}
+.case-picker,
+.dialog-heading,
+.actions,
+.cluster-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.case-picker label,
+#settings,
+.actions button {
+  background: #111f31;
+  color: #b6cce4;
+  font-size: 13px;
+  border: 1px solid #30465d;
+  border-radius: 8px;
+  padding: 7px 12px;
+  white-space: nowrap;
+}
+.case-picker label {
+  position: relative;
+  padding: 5px 9px;
+  font-size: 12px;
+  align-self: center;
+  gap: 6px;
+}
+.case-picker label span {
+  line-height: 1;
+  margin-top: -4px;
+  font-size: 16px;
+}
+.case-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.case-picker label:hover,
+.case-picker label:focus-within,
+#settings:hover,
+.actions button:hover {
+  border-color: var(--mint);
+  color: var(--mint);
+}
+.upgrade {
+  --tone: var(--blue);
+}
+#settings svg {
+  width: 16px;
+}
+#length-note {
+  text-align: right;
+}
+#loading {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #07132288;
+  color: var(--mint);
+  font-size: 15px;
+}
+#cluster[aria-busy] .network {
+  opacity: 1;
+}
+#cluster[aria-busy] #streams,
+#cluster[aria-busy] #pools {
+  opacity: 0.35;
+}
+#cluster[aria-busy] .cluster-config {
+  pointer-events: none;
+}
+.dialog-heading {
+  border-bottom: 1px solid var(--edge);
+  padding-bottom: 12px;
+}
+.dialog-heading h2 {
+  font-size: 19px;
+}
+.close {
+  font-size: 24px;
+  border-radius: 6px;
+  color: var(--muted);
+  width: 30px;
+  height: 30px;
+}
+#notes {
+  width: min(660px, 95vw);
+}
+#notes h3 {
+  font-size: 14px;
+}
+.table-scroll {
+  overflow: auto;
+}
+table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+  text-align: left;
+  line-height: 1.45;
+}
+td,
+th {
+  padding: 8px;
+  border-bottom: 1px solid #26374d;
+}
+th {
+  font-weight: 500;
+  color: #9fb1c7;
+  white-space: nowrap;
+}
+td {
+  color: #e5f0ff;
+  font-variant-numeric: tabular-nums;
+}
+.table-scroll table {
+  white-space: nowrap;
+  font-size: 12px;
+  text-align: right;
+}
+.table-scroll tr th:first-child {
+  text-align: left;
+}
+.table-scroll thead {
+  background: #14253a;
+}
+#notes p,
+#tune p {
+  margin: 9px 0;
+  color: #96a9c2;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 13px 16px;
+}
+.fields label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.fields input,
+.fields select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #344860;
+  background: #0a1422;
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 9px 10px;
+  height: 39px;
+}
+.fields input::placeholder {
+  color: #8197ae;
+}
+.detect {
+  margin: 18px 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px;
+}
+.detect output {
+  color: var(--mint);
+  text-align: right;
+}
+.detect input {
+  grid-column: span 2;
+  width: 100%;
+  background: #30465b;
+  margin: 0;
+}
+.actions {
+  border-top: 1px solid var(--edge);
+  padding-top: 18px;
+  margin-top: 25px;
+}
+.actions button[type="submit"] {
+  background: var(--mint);
+  color: #072c2a;
+  font-weight: 600;
+}
+@media (max-width: 1050px) {
+  .case-picker {
+    gap: 8px;
+    justify-content: start;
+  }
+  .cluster-config {
+    gap: 10px;
+  }
+  #length-note {
+    font-size: 11px;
+  }
+}
+@media (max-width: 900px) {
+  .cluster-caption {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .cluster-config {
+    flex-wrap: wrap;
+  }
+  .intro .case-picker {
+    justify-content: start;
+  }
+  #length-note {
+    text-align: left;
+  }
+}
+@media (max-width: 660px) {
+  #heading {
+    font-size: clamp(15px, 4.7vw, 22px);
+  }
+  .case-picker label {
+    font-size: 11px;
+    padding: 5px;
+  }
+  .case-picker {
+    flex-wrap: wrap;
+  }
+  .cluster-config {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .cluster-config label {
+    grid-column: 1/-1;
+  }
+  .cluster-config .rate {
+    margin-left: 0;
+  }
+  #settings {
+    justify-self: end;
+  }
+  dialog {
+    padding: 16px;
+  }
+  .fields {
+    gap: 10px;
+  }
+  .fields label {
+    font-size: 12px;
+  }
+  th,
+  td {
+    padding: 6px;
+  }
+  table {
+    font-size: 12px;
+  }
+  .key {
+    gap: 10px;
+  }
+  .explain strong {
+    font-size: 12px;
+  }
+  .step-label {
+    white-space: nowrap;
+  }
+}
+
+#notes {
+  padding: 18px 24px;
+}
+#notes h3 {
+  margin: 12px 0 5px;
+}
+#notes td,
+#notes th {
+  padding: 6px 8px;
+}
+#notes p {
+  margin: 6px 0;
+}
+#notes .dialog-heading {
+  padding-bottom: 6px;
+}
+#notes table:not(.table-scroll table) th {
+  width: 130px;
+}
+#assumptions td {
+  overflow-wrap: anywhere;
+}
+#config {
+  padding: 22px 24px;
+}
+#tune {
+  width: 100%;
+}
+#tune input[type="number"] {
+  cursor: text;
+}
+#tune .fields label {
+  font-size: 13px;
+}
+#tune small {
+  color: #93a8c2;
+  font-size: 11px;
+}
+@media (max-height: 790px) {
+  #notes {
+    padding-block: 12px;
+  }
+  #notes td,
+  #notes th {
+    padding: 4px 7px;
+  }
+  #notes h3 {
+    margin: 8px 0 3px;
+  }
+}
+@media (max-width: 660px) {
+  #config,
+  #notes {
+    padding-inline: 14px;
+  }
+  #notes table:not(.table-scroll table) th {
+    width: 95px;
+  }
+  #tune .fields label {
+    font-size: 12px;
+  }
+  .case-picker label {
+    font-size: 11px;
+  }
+  .stage .explain {
+    min-height: 59px;
+  }
 }

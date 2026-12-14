@@ -29,8 +29,16 @@ def export(row):
         "waiting_calls",
         "recompute",
     ):
-        if str(result[key]) != row[key]:
+        if key in row and str(result[key]) != row[key]:
             raise ValueError(f"{load}, {scenario}, {key} differs from W2")
+    payload = pack(tasks, result, load, sum(RATES.values()) * FACTORS[load], HORIZON, 16)
+    name = "light" if scenario.policy == "light" else f"{scenario.policy}{round(reduction * 100)}"
+    output = DATA / f"{load}-{name}.json.gz"
+    output.write_bytes(payload)
+    return output.name
+
+
+def pack(tasks, result, load, rate, horizon, concurrency):
     if result["recompute"]:
         raise ValueError("The UI needs preemption events for this workload")
 
@@ -42,26 +50,35 @@ def export(row):
         task_id, turn = c["id"].split("/")
         index = int(task_id[1:])
         task = tasks[index]
-        number = int(turn.rstrip("r"))
+        number = int(turn.rstrip("ru"))
         last = number == len(CASES[task.case, task.model]) and c["id"] not in children
         times = [round(c[k] * 1_000_000) if c[k] is not None else None for k in ("arrival", "start", "done")]
-        calls.append([index, number, c["model"], c["replica"], c["level"], *times, int(last)])
+        level = "upgrade" if turn.endswith("u") else c["level"]
+        calls.append([index, number, c["model"], c["replica"], level, *times, int(last)])
 
     payload = dict(
         seed=SEED,
         load=load,
-        policy=scenario.policy,
-        reduction=reduction,
-        rate=sum(RATES.values()) * FACTORS[load],
-        horizon=HORIZON,
+        policy=result["policy"],
+        reduction=result["reduction"],
+        rate=rate,
+        horizon=horizon,
         deadline=DEADLINE,
         cases=[t.case for t in tasks],
         calls=calls,
     )
-    name = "light" if scenario.policy == "light" else f"step{round(reduction * 100)}"
-    output = DATA / f"{load}-{name}.json.gz"
-    output.write_bytes(gzip.compress(json.dumps(payload, separators=(",", ":")).encode(), mtime=0))
-    return output.name
+    if concurrency != 16:
+        payload["concurrency"] = concurrency
+    return gzip.compress(json.dumps(payload, separators=(",", ":")).encode(), mtime=0)
+
+
+def extensions():
+    for load in FACTORS:
+        for policy in ("task", "cascade"):
+            for drop in (0, 20, 25, 30, 40):
+                if load == "light" and drop in (25, 30):
+                    continue
+                yield dict(load=load, policy=policy, reduction=drop / 100)
 
 
 if __name__ == "__main__":
@@ -77,6 +94,7 @@ if __name__ == "__main__":
                 and row["cache"] == "free_cold"
                 and float(row["extra"]) == 1
             )
+    rows.extend(extensions())
     with ProcessPoolExecutor(max_workers=5) as pool:
         for name in pool.map(export, rows):
             print(name, flush=True)

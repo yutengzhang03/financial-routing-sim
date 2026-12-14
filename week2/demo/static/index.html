@@ -27,8 +27,14 @@
       <section id="task">
         <div class="intro">
           <div>
-            <div class="kicker">ConvFinQA <em>/</em> 2009 年报</div>
-            <h1>Marathon Oil <span>租金费用分析</span></h1>
+            <div class="kicker">ConvFinQA <em>/</em> <span id="year"></span></div>
+            <div class="case-picker">
+              <h1 id="heading"></h1>
+              <label
+                >切换案例 <span>⌄</span
+                ><select id="case" aria-label="切换案例"></select
+              ></label>
+            </div>
           </div>
           <div class="chooser" id="scenarios" aria-label="回放方案"></div>
         </div>
@@ -57,7 +63,7 @@
         <article class="compare">
           <div class="bar">
             <h2>同一任务，三种方案</h2>
-            <span class="quiet">点击时间轴定位 · 金额单位为百万美元</span>
+            <span class="quiet" id="unit"></span>
           </div>
           <div class="columns">
             <span>推理策略</span><span>调用时间轴</span><span>生成 token</span><span>总耗时</span>
@@ -80,29 +86,32 @@
           <div class="bar cluster-config">
             <label
               >思考策略<select id="policy">
-                <option value="step">按步升档</option>
+                <option value="task">任务级路由</option>
+                <option value="step" selected>步骤级路由</option>
+                <option value="cascade">级联路由</option>
                 <option value="light">全程轻档</option>
               </select></label
             >
-            <label>假设核查步错误率<select id="risk"></select></label>
+            <label>高档核查错误率<select id="risk"></select></label>
             <span class="rate" id="rate"></span>
+            <button id="settings"><i data-icon="sliders"></i>仿真参数</button>
           </div>
           <div class="network">
+            <div id="loading" role="status" hidden>正在本地重算任务流…</div>
             <canvas id="streams" aria-label="多轮任务流向三个绑定的模型池"></canvas>
             <div id="pools"></div>
           </div>
           <div class="bar network-note">
             <div class="key">
               <span class="low"><i></i>轻档</span><span class="high"><i></i>高档</span
+              ><span class="upgrade" id="up-key" hidden><i></i>高档重答</span
               ><span class="repair"><i></i>返工</span>
             </div>
-            <span>每列为一个副本，每格为一条活跃调用，最多 16 条</span>
+            <span id="seq-note"></span>
           </div>
           <div id="metrics"></div>
         </article>
-        <div class="cluster-caption">
-          整段绑定同一模型 · 冷缓存 · 轻档核查错误率假设为 40%，检出率 80%，最多返工一次
-        </div>
+        <div class="cluster-caption"><span id="policy-note"></span><span id="length-note"></span></div>
       </section>
       <div class="player">
         <button id="play" class="primary" aria-label="播放"></button>
@@ -118,33 +127,118 @@
         <span id="caption"></span><button id="info"><i data-icon="info"></i>数据与假设</button>
       </footer>
     </main>
+    <dialog id="config">
+      <form id="tune">
+        <div class="dialog-heading">
+          <h2>集群仿真参数</h2>
+          <button type="button" class="close" aria-label="关闭">×</button>
+        </div>
+        <h3>任务流量与长度</h3>
+        <div class="fields">
+          <label
+            >任务流量（项 / 秒）<input
+              id="request-rate"
+              type="number"
+              min="1"
+              max="30"
+              placeholder="跟随负载 · 1–30"
+          /></label>
+          <label
+            >持续时长<select id="horizon">
+              <option value="90">90 秒</option>
+              <option value="120">120 秒</option>
+              <option value="180" selected>180 秒</option>
+            </select></label
+          >
+          <label
+            >每轮输入 token<input
+              type="number"
+              id="input"
+              min="256"
+              max="8192"
+              placeholder="原题 · 256–8,192"
+          /></label>
+          <label
+            >每轮可见输出 token<input
+              type="number"
+              id="visible"
+              min="1"
+              max="1024"
+              placeholder="参考答案 · 1–1,024"
+          /></label>
+        </div>
+        <p>留空沿用原始分布。输入含历史，输出另加思考。校正调用固定生成 3,000 token。</p>
+        <h3>连续组批与核查</h3>
+        <div class="fields">
+          <label
+            >每副本并发上限（1–32）<input id="concurrency" type="number" min="1" max="32" required value="16"
+          /></label>
+          <label
+            >每步 token 预算<select id="batch">
+              <option>1024</option>
+              <option selected>2048</option>
+              <option>4096</option>
+              <option>8192</option>
+            </select></label
+          >
+        </div>
+        <label class="detect"
+          >错误检出率<output id="detect-v">80%</output
+          ><input type="range" id="detection" min="0" max="100" step="5" value="80"
+        /></label>
+        <div class="actions">
+          <button type="reset">恢复默认</button><button type="submit">应用并重算</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="notes">
-      <form method="dialog"><button aria-label="关闭">×</button></form>
-      <h2>数据与假设</h2>
-      <h3>单任务推演</h3>
-      <p>
-        回放 ConvFinQA 的四轮租金费用问答。金额来自参考答案，原始标注的增长比例为
-        0.06198。按步策略根据当前问句中的 change、percentage 等词升档。每轮只在上一轮完成后入队。
-      </p>
-      <p>
-        三条轨迹来自近容量的同一批 2,926 项任务。Qwen4 每副本预填充按 25,000 token/s 估计，轻档和高档分别使用
-        100、400 个思考 token。热缓存按 16 个 token
-        一块复用，同档同副本且前缀仍在才可命中。冷启动逐轮处理完整输入。
-      </p>
-      <p>
-        首个核查步的错误率假设为轻档 40%、升档 20%。本例全轻档触发一次 3,000 token
-        校正。各方案的副本和并发批次可能不同。时间轴展示实际模拟时长，短调用可点击上方节点查看。
-      </p>
-      <h3>集群调度</h3>
-      <p>
-        使用 W2 重算后的 180 秒连续流量，种子
-        101。三池按标定容量比例分配新任务，模型锁定到任务结束。按时率只统计已获得完整 60
-        秒期限的任务。到达窗口结束时保留在途任务。
-      </p>
-      <p>
-        轨迹来自 CPU
-        离线仿真。流线示意调用的去向，动画行程与网络延迟无关。错误率与服务速度为假设，结果用于比较不同情景。
-      </p>
+      <div class="dialog-heading">
+        <h2>数据与假设</h2>
+        <button class="close" aria-label="关闭">×</button>
+      </div>
+      <h3>48 × H100 SXM 80GB　·　单副本吞吐估算</h3>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>模型</th>
+              <th>总卡 / 副本数</th>
+              <th>Prefill</th>
+              <th>Decode<br />B=1 / 16</th>
+              <th>KV 每卡</th>
+              <th>轻 / 高档<br />思考 token</th>
+            </tr>
+          </thead>
+          <tbody id="models"></tbody>
+        </table>
+      </div>
+      <p>吞吐单位为 token/s。Decode 为 2,048 上下文下的聚合值。</p>
+      <h3 id="scope"></h3>
+      <table>
+        <tbody id="assumptions"></tbody>
+      </table>
+      <h3>路由与校正</h3>
+      <table>
+        <tbody>
+          <tr>
+            <th>任务级</th>
+            <td>按首轮问句锁定全程思考档</td>
+          </tr>
+          <tr>
+            <th>步骤级</th>
+            <td>每轮按当前问句选档，可高开或降档</td>
+          </tr>
+          <tr>
+            <th>级联</th>
+            <td>先轻档，检出错误后高档重答一次</td>
+          </tr>
+          <tr>
+            <th>校正</th>
+            <td>仅首个核查步可触发。级联重答仍错时校正</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>ConvFinQA 开发集 421 段，93 段标定，328 段评估。问句与参考答案来自原题，耗时与错误率为理论仿真。</p>
     </dialog>
     <script type="module" src="/replay.js"></script>
   </body>

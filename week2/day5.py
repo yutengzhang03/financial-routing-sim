@@ -22,30 +22,30 @@ MODES = {
 }
 
 
-def annotation(archive):
+def annotation(archive, case_id=CASE):
     manifest = json.loads((ROOT.parent / "benchmark" / "summary.json").read_text())
     with ZipFile(archive) as z:
         raw = z.read("data/dev.json")
     if hashlib.sha256(raw).hexdigest() != manifest["dev_sha256"]:
         raise ValueError("Unexpected benchmark archive")
-    case = next(r for r in json.loads(raw) if r["id"] == CASE)
+    case = next(r for r in json.loads(raw) if r["id"] == case_id)
     return {
         "revision": manifest["revision"],
-        "case": CASE,
+        "case": case_id,
         "questions": case["annotation"]["dialogue_break"],
         "answers": case["annotation"]["exe_ans_list"],
     }
 
 
-def extract():
+def extract(task_id=TASK_ID, case_id=CASE, *, replays=None):
     tasks = cohort(LOAD, SEED)
-    task = next(t for t in tasks if t.id == TASK_ID)
-    assert task.case == CASE and task.model == "M" and CASE in D3["evaluation_cases"]
+    task = next(t for t in tasks if t.id == task_id)
+    assert task.case == case_id and task.model == "M" and case_id in D3["evaluation_cases"]
     with (ROOT / "runs.csv").open() as f:
         published = [r for r in csv.DictReader(f) if r["load"] == LOAD and int(r["seed"]) == SEED]
     result = {}
     for name, scenario in MODES.items():
-        replay = execute(tasks, SEED, scenario, keep_trace=True)
+        replay = replays[name] if replays is not None else execute(tasks, SEED, scenario, keep_trace=True)
         (original,) = (
             r
             for r in published
@@ -58,19 +58,19 @@ def extract():
         for k in ("tasks", "complete", "ontime", "generated", "prefill", "cache_saved", "gpu_busy_s"):
             assert math.isclose(float(original[k]), replay[k], rel_tol=1e-12), k
         calls = [c for c in replay["trace"] if c["id"].split("/")[0] == task.id]
-        normal = bills(CASE, task.model, scenario.policy, scenario.extra)
+        normal = bills(case_id, task.model, scenario.policy, scenario.extra)
         for c in calls:
             label = c["id"].split("/")[1]
             i = int(label.rstrip("r")) - 1
             _, thinking, visible, _, _ = normal[i]
             c.update(
                 turn=i + 1,
-                role=CASES[CASE, task.model][i]["role"],
+                role=CASES[case_id, task.model][i]["role"],
                 visible=visible,
                 thinking=c["output"] - visible,
                 prefill=c["input"] - c["cached"] + c["recompute"],
                 benchmark_prefix_with_previous_turn=(
-                    PREFIXES[task.model, CASE, i + 1] if not label.endswith("r") else None
+                    PREFIXES[task.model, case_id, i + 1] if not label.endswith("r") else None
                 ),
             )
             assert c["done"] is not None and c["model"] == task.model

@@ -58,6 +58,41 @@ class MixedSensitivityTests(unittest.TestCase):
             self.assertEqual(child["cached"], expected if prev["level"] == child["level"] else 0)
             self.assertEqual(child["replica"], prev["replica"])
 
+    def test_task_policy_uses_only_the_first_question(self):
+        for case, level in ((EXAMPLE, "high"), ("Single_MRO/2009/page_139.pdf-1", "low")):
+            self.assertEqual({r[0] for r in bills(case, "M", "task", 1)}, {level})
+            self.assertEqual({r[0] for r in bills(case, "M", "step", 1)}, {"low", "high"})
+
+    def test_cascade_charges_both_attempts_and_only_repairs_persistent_errors(self):
+        task = [Task("a", EXAMPLE, "M", 0)]
+        for error, detection, expected in (
+            (0.30, 1.0, ["a/1", "a/1u", "a/2"]),
+            (0.10, 1.0, ["a/1", "a/1u", "a/1r", "a/2"]),
+            (0.10, 0.0, ["a/1", "a/2"]),
+        ):
+            with patch("week2.day4.draws", return_value=(error, 0.1)):
+                replayed = execute(
+                    task,
+                    1,
+                    Scenario("cascade", True, 0.2),
+                    120,
+                    keep_trace=True,
+                    input_tokens=1400,
+                    visible_tokens=80,
+                    concurrency=4,
+                    batch_tokens=1024,
+                    detection=detection,
+                )
+            calls = replayed["trace"]
+            self.assertEqual([c["id"] for c in calls[: len(expected)]], expected)
+            self.assertEqual(calls[0]["input"], 1400)
+            self.assertEqual(calls[0]["output"], 180)
+            self.assertEqual(replayed["offered_tokens"], replayed["generated"])
+            if detection:
+                self.assertEqual(calls[1]["level"], "high")
+                self.assertEqual(calls[1]["output"], 480)
+                self.assertEqual(calls[0]["done"], calls[1]["arrival"])
+
     def test_expired_evicted_or_oversized_prefix_stays_cold(self):
         def request(key):
             return dict(

@@ -19,9 +19,11 @@ from week2.replay import CONFIG, PREFILL, SOURCE, Task, profiles
 
 ROOT = CONFIG.parent / "d4"
 D3 = json.loads((CONFIG.parent / "d3/config.json").read_text())
-if (D3.get("prefill_tokens_s") != PREFILL
-        or D3["workflow_sha256"] != hashlib.sha256(CONFIG.read_bytes()).hexdigest()
-        or D3["length_sha256"] != hashlib.sha256(SOURCE.read_bytes()).hexdigest()):
+if (
+    D3.get("prefill_tokens_s") != PREFILL
+    or D3["workflow_sha256"] != hashlib.sha256(CONFIG.read_bytes()).hexdigest()
+    or D3["length_sha256"] != hashlib.sha256(SOURCE.read_bytes()).hexdigest()
+):
     raise ValueError("Recalibrate the W2 deployment with python3 -m week2.day3 before running D4")
 RATES = {m: D3["reference"][m]["reference_tasks_s"] for m in LAYOUT}
 BASE_ERROR = 0.40
@@ -45,12 +47,13 @@ class Scenario:
 
 
 @lru_cache(maxsize=24)
-def cohort(load, seed):
+def cohort(load, seed, *, rate=None, horizon=HORIZON):
     timing, sampling, binding = (random.Random(seed + n) for n in (0, 1000, 2000))
     tasks = []
-    rate = sum(RATES.values()) * FACTORS[load]
+    if rate is None:
+        rate = sum(RATES.values()) * FACTORS[load]
     now = timing.expovariate(rate)
-    while now < HORIZON:
+    while now < horizon:
         case = sampling.choice(D3["evaluation_cases"])
         model = binding.choices(list(RATES), weights=list(RATES.values()))[0]
         tasks.append(Task(f"t{len(tasks):05}", case, model, now))
@@ -65,7 +68,12 @@ def bills(case, model, policy, extra):
     base = min(light["demand"], light["cap"])
     rows = []
     for t in CASES[case, model]:
-        role = t["role"] if policy == "step" else policy
+        if policy == "task":
+            role = CASES[case, model][0]["role"]
+        elif policy == "cascade":
+            role = "light"
+        else:
+            role = t["role"] if policy == "step" else policy
         level = profile["roles"][role]
         effort = profile["levels"][level]
         nominal = min(effort["demand"], effort["cap"])
@@ -80,28 +88,59 @@ def draws(seed, task_id):
 
 
 def execute(
-    tasks, seed, scenario, horizon=HORIZON, deadline=DEADLINE, *,
-    keep_trace=False, observe_peers=False, deployment=None
+    tasks,
+    seed,
+    scenario,
+    horizon=HORIZON,
+    deadline=DEADLINE,
+    *,
+    keep_trace=False,
+    observe_peers=False,
+    deployment=None,
+    input_tokens=None,
+    visible_tokens=None,
+    concurrency=16,
+    batch_tokens=2048,
+    detection=DETECT,
 ):
     calls, final, offered = {}, {}, Counter()
     check_index, outcomes, demands = {}, {}, {}
+    upgrades = set()
+    if scenario.cache != "free_cold" and (input_tokens or visible_tokens):
+        raise ValueError("Overridden token lengths require cold prefixes")
     for t in tasks:
         plan = bills(t.case, t.model, scenario.policy, scenario.extra)
+        if input_tokens or visible_tokens:
+            plan = [
+                (level, thought, visible_tokens or visible, input_tokens or prompt, review)
+                for level, thought, visible, prompt, review in plan
+            ]
         demands[t.id] = plan
         first = next((i for i, row in enumerate(plan) if row[4]), None)
         check_index[t.id] = first
         error_u, detection_u = draws(seed, t.id)
-        risk = BASE_ERROR - (scenario.reduction if scenario.policy != "light" else 0)
-        error = scenario.errors and first is not None and error_u < risk
-        outcomes[t.id] = (error, error and detection_u < DETECT)
+        # One paired latent draw models whether raising effort would fix a flagged answer.
+        high = SETTINGS["models"][t.model]["roles"]["review"]
+        checked = scenario.errors and first is not None
+        if scenario.policy == "cascade" and checked and error_u < BASE_ERROR and detection_u < detection:
+            upgrades.add(t.id)
+            upgrade = bills(t.case, t.model, "review", scenario.extra)[first]
+            offered["upgrade"] += upgrade[1] + plan[first][2]
+            offered["upgrade_thinking"] += upgrade[1]
+        uses_high = checked and (plan[first][0] == high or t.id in upgrades)
+        risk = BASE_ERROR - (scenario.reduction if uses_high else 0)
+        error = checked and error_u < risk
+        outcomes[t.id] = (error, error and detection_u < detection)
         offered["eligible"] += first is not None
         offered["repairs"] += outcomes[t.id][1]
         offered["undetected"] += error and not outcomes[t.id][1]
         offered["thinking"] += sum(r[1] for r in plan)
         offered["visible"] += sum(r[2] for r in plan)
 
-    def release(t, index, repair=False, previous=None):
+    def release(t, index, repair=False, previous=None, upgrade=False):
         level, thinking, visible, input_n, _ = demands[t.id][index]
+        if upgrade:
+            level, thinking, *_ = bills(t.case, t.model, "review", scenario.extra)[index]
         cap = SETTINGS["models"][t.model]["levels"][level]["cap"]
         if repair:
             # One corrective verification call, with a 16-token diagnostic suffix.
@@ -109,7 +148,8 @@ def execute(
             thinking = REPAIR_OUTPUT - visible
             cap = thinking
             input_n += 16
-        call_id = f"{t.id}/{index+1}" + ("r" if repair else "")
+        suffix = "r" if repair else "u" if upgrade else ""
+        call_id = f"{t.id}/{index+1}{suffix}"
         prefix = 0
         if previous is not None:
             old_level = calls[previous][3]
@@ -123,13 +163,15 @@ def execute(
             model=t.model,
             input_tokens=input_n,
             shared_prefix=prefix,
-            output_budget=cap + SETTINGS["assumptions"]["visible_budget_per_call"],
+            output_budget=cap + max(visible, SETTINGS["assumptions"]["visible_budget_per_call"]),
             output_tokens=thinking + visible,
             deadline_s=deadline,
         )
 
     def successor(call_id):
         t, index, repair, *_ = calls[call_id]
+        if index == check_index[t.id] and t.id in upgrades and not repair and not call_id.endswith("u"):
+            return release(t, index, previous=call_id, upgrade=True)
         if not repair and index == check_index[t.id] and outcomes[t.id][1]:
             return release(t, index, True, call_id)
         if index + 1 < len(demands[t.id]):
@@ -143,6 +185,8 @@ def execute(
         profiles() if deployment is None else deployment,
         LAYOUT,
         "locked",
+        max_num_seqs=concurrency,
+        max_num_batched_tokens=batch_tokens,
         observation_s=horizon,
         drain_s=0,
         kv_policy="incremental",
@@ -206,8 +250,11 @@ def execute(
         offered_eligible=offered["eligible"],
         offered_repair=offered["repairs"],
         offered_undetected=offered["undetected"],
-        offered_tokens=(offered["thinking"] + offered["visible"] + offered["repairs"] * REPAIR_OUTPUT) / n,
-        offered_thinking=offered["thinking"] / n,
+        offered_tokens=(
+            offered["thinking"] + offered["visible"] + offered["upgrade"] + offered["repairs"] * REPAIR_OUTPUT
+        )
+        / n,
+        offered_thinking=(offered["thinking"] + offered["upgrade_thinking"]) / n,
         generated=metrics["generated_output_tokens"],
         thinking=accounting["thinking"],
         visible=accounting["visible"],

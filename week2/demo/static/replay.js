@@ -1,7 +1,11 @@
 import { createCluster } from "./cluster.js";
 
+import { examples } from "./cases.js";
+
 const $ = (id) => document.getElementById(id);
 const icons = {
+  sliders:
+    '<path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/>',
   route:
     '<circle cx="5" cy="6" r="3"/><circle cx="19" cy="18" r="3"/><path d="M8 6h9a3 3 0 1 1 0 6H7a3 3 0 1 0 0 6h9"/>',
   cluster:
@@ -51,12 +55,7 @@ const strategies = {
   light_warm: "全程轻档 · 热缓存",
   step_cold: "按步升档 · 冷启动",
 };
-const turns = [
-  ["file", "查本期费用", "2009 年租金费用净额是多少？", "查表提取单期金额，使用轻档。"],
-  ["search", "查基期费用", "2007 年的费用呢？", "沿用同一财报的指标，仅切换查询年份。"],
-  ["diff", "计算差额", "两期租金费用相差多少？", "问句包含 change，按步策略升档计算 257 − 242。"],
-  ["percent", "计算增幅", "相对 2007 年增长多少？", "问句包含 percentage，以 2007 年的 242 为基数计算增幅。"],
-];
+let example, turns;
 const colors = { low: "#5de2ca", high: "#b398ff", repair: "#ffb568" };
 const fmt = (n) => n.toLocaleString("en-US");
 const stat = (label, value) => '<div class="stat"><small>' + label + "</small><b>" + value + "</b></div>";
@@ -92,7 +91,7 @@ function controls() {
   $("loop").setAttribute("aria-pressed", clock.loop);
   $("caption").textContent =
     clock === taskClock
-      ? "近容量 · 2,926 项任务中选取 1 项 · 数值为参考答案"
+      ? "ConvFinQA · " + trace.cohort_size.toLocaleString("en-US") + " 项任务 · " + trace.id + " · 参考答案"
       : "ConvFinQA · 种子 101 · 按时率仅统计已满 60 秒的任务";
 }
 
@@ -170,7 +169,7 @@ function select(key, time, autoplay) {
     el.className = "step " + c.level;
     el.innerHTML =
       '<span class="step-label">' +
-      (repair ? "第 3 轮校正" : "第 " + c.turn + " 轮") +
+      (repair ? "第 " + c.turn + " 轮校正" : "第 " + c.turn + " 轮") +
       '<span class="level">' +
       (repair ? "RETRY" : c.level.toUpperCase()) +
       "</span></span>" +
@@ -196,14 +195,19 @@ function showCall(index) {
     repair = c.level === "repair";
   const cold = current === trace.scenarios.step_cold;
   let reason = turns[c.turn - 1][3];
-  if (repair) reason = "本次抽样触发校正，追加 3,000 个生成 token。完成后才释放下一轮。";
-  else if (c.level === "low" && c.turn === 3) reason = "全程轻档仍用 low。模拟核查发现错误，下一步需返工。";
-  else if (c.level === "low" && c.turn === 4)
-    reason = "沿用校正后的差额。校正模板与问答模板不同，重新预填充。";
-  else if (cold) reason += " 冷启动，完整输入重新计算。";
-  else if (c.turn === 3) reason = "change 触发升档。档位指令位于开头，原前缀无法复用。";
-  else if (c.cached) reason += " 同档复用前缀，仅预填充 " + c.prefill + " token。";
-  $("question").textContent = repair ? "重新核对第 3 轮的差额" : turns[c.turn - 1][2];
+  if (repair) reason = "本次抽样触发校正，追加 3,000 个生成 token。";
+  else if (current === trace.scenarios.light_warm) {
+    reason =
+      current.calls[index + 1]?.level === "repair"
+        ? "轻档核查未通过，下一步进行校正。"
+        : "对照方案全程使用轻档。";
+  }
+  if (!repair) {
+    if (cold) reason += " 冷启动，完整预填充。";
+    else if (c.cached) reason += " 命中前缀，仅预填充 " + c.prefill + " token。";
+    else if (index && current.calls[index - 1].level !== c.level) reason += " 模板改变，重新预填充。";
+  }
+  $("question").textContent = repair ? "重新核对第 " + c.turn + " 轮的结果" : turns[c.turn - 1][2];
   $("reason").textContent = reason;
   $("phase").textContent = repair ? "返工" : "第 " + c.turn + " 轮";
   document.querySelector(".detail").style.setProperty("--tone", colors[c.level]);
@@ -271,7 +275,7 @@ function drawTask() {
       node.dataset.status = status;
       node.className = "step " + c.level + " " + status;
       const v = trace.benchmark.answers[c.turn - 1];
-      const value = c.turn === 4 ? (v * 100).toFixed(2) + "%" : fmt(v);
+      const value = example.percent.includes(c.turn) ? (v * 100).toFixed(2) + "%" : fmt(v);
       const invalid = calls[i + 1]?.level === "repair";
       node.querySelector(".answer b").textContent = complete
         ? invalid
@@ -341,21 +345,28 @@ async function loadCluster(startPlaying = playing) {
   playback(false);
   $("error").hidden = true;
   $("cluster").setAttribute("aria-busy", "true");
-  $("rate").textContent = "加载回放…";
+  $("loading").hidden = false;
+  $("info").disabled = true;
   $("play").disabled = $("seek").disabled = $("restart").disabled = true;
   try {
     const data = await cluster.load();
     if (id !== loadId) return;
     cluster.apply(data);
+    $("loading").hidden = true;
     $("cluster").removeAttribute("aria-busy");
     clock.duration = data.horizon;
     controls();
     seek(clock.time, startPlaying && clock.time < clock.duration);
   } catch (e) {
-    if (id === loadId) message(e);
+    if (id === loadId) {
+      cluster.restore();
+      message(e);
+    }
   } finally {
     if (id === loadId) {
+      $("loading").hidden = true;
       $("cluster").removeAttribute("aria-busy");
+      $("info").disabled = false;
       $("play").disabled = $("seek").disabled = $("restart").disabled = false;
     }
   }
@@ -372,6 +383,7 @@ function view(showCluster) {
   clock = showCluster ? clusterClock : taskClock;
   if (showCluster) loadCluster(clock.time < clock.duration);
   else {
+    $("info").disabled = false;
     $("play").disabled = $("seek").disabled = $("restart").disabled = false;
     controls();
     seek(clock.time, clock.time < clock.duration);
@@ -380,7 +392,7 @@ function view(showCluster) {
 
 $("task-tab").onclick = () => view(false);
 $("cluster-tab").onclick = () => view(true);
-$("seek").oninput = (e) => seek((clock.duration * Number(e.target.value)) / 10000);
+$("seek").oninput = (e) => seek(clock.duration * (Number(e.target.value) / 10000));
 $("speed").onchange = (e) => {
   clock.speed = Number(e.target.value);
 };
@@ -394,6 +406,21 @@ $("full").onclick = () =>
   document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
 $("info").onclick = () => {
   playback(false);
+  const isTask = clock === taskClock;
+  $("scope").textContent = isTask ? "单任务 · " + example.company + " / " + trace.id : "集群 · 当前设置";
+  const rows = isTask
+    ? [
+        ["案例来源", trace.benchmark.case],
+        ["输入 / 输出", "原题与历史 / 参考答案 + 思考"],
+        ["样本", trace.cohort_size + " 项 · 种子 " + trace.seed],
+        ["缓存", "热缓存 256 MiB / 卡 · 30 秒 · 16 token 整块 · 同档同副本"],
+        ["错误率 / 检出率", "轻档 40% · 高档 20% / 检出 80%"],
+        ["校正代价", "额外生成 3,000 token"],
+      ]
+    : cluster.details();
+  $("assumptions").innerHTML = rows
+    .map(([label, val]) => "<tr><th>" + label + "</th><td>" + val + "</td></tr>")
+    .join("");
   $("notes").showModal();
 };
 window.addEventListener("resize", draw);
@@ -403,10 +430,15 @@ document.addEventListener("keydown", (e) => {
     $("play").click();
   }
 });
-async function init() {
-  const res = await fetch("/trace.json");
-  if (!res.ok) throw new Error("trace.json");
-  trace = await res.json();
+function showExample(item) {
+  trace = item;
+  example = examples[trace.id];
+  turns = example.turns;
+  $("heading").innerHTML = example.company + " <span>" + example.topic + "</span>";
+  $("year").textContent = trace.benchmark.case.split("/")[1] + " 年报";
+  $("unit").textContent = "点击时间轴定位 · " + example.unit;
+  $("scenarios").replaceChildren();
+  $("lanes").replaceChildren();
   for (const scenario of Object.values(trace.scenarios)) {
     const origin = scenario.calls[0].arrival;
     for (const c of scenario.calls) {
@@ -417,6 +449,46 @@ async function init() {
   longestDuration = Math.max(...Object.values(trace.scenarios).map((s) => s.latency_s));
   timeline();
   select("step_warm", 0, !matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+async function init() {
+  const [items, models] = await Promise.all(
+    ["examples", "models"].map(async (key) => {
+      const response = await fetch("/" + key + ".json");
+      if (!response.ok) throw new Error(key);
+      return response.json();
+    }),
+  );
+  for (const item of items) {
+    const e = examples[item.id];
+    $("case").add(new Option(e.company + " · " + e.topic, item.id));
+  }
+  $("case").onchange = () => showExample(items.find((t) => t.id === $("case").value));
+  $("models").innerHTML = models
+    .map(
+      (m) =>
+        "<tr><th>" +
+        m.name +
+        "</th><td>" +
+        m.cards +
+        " / " +
+        m.replicas +
+        "</td><td>" +
+        fmt(m.prefill) +
+        "</td><td>" +
+        m.decode.map(fmt).join(" / ") +
+        "</td><td>" +
+        m.kv +
+        " GiB</td><td>" +
+        m.low +
+        " / " +
+        m.high +
+        "</td></tr>",
+    )
+    .join("");
+  document
+    .querySelectorAll("dialog .close")
+    .forEach((btn) => (btn.onclick = () => btn.closest("dialog").close()));
+  showExample(items[0]);
   requestAnimationFrame(frame);
 }
 init().catch(message);
