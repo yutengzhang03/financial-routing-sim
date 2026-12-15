@@ -5,25 +5,25 @@ const tiers = [
   { id: "L", name: "Qwen3.5-4B", cards: 4, count: 4, color: "#5de2ca" },
 ];
 const tones = { low: "#5de2ca", high: "#b398ff", repair: "#ffb568", upgrade: "#75baff" };
-const sources = ["首轮提问", "后续追问", "校正返工"];
+const sources = ["首轮提问", "原池续答", "失败重试", "跨池切换"];
 const policies = {
-  task: "按首轮问句定档，整段沿用。",
-  step: "每轮读当前问句，独立选择轻档或高档。",
-  cascade: "先走轻档，检出错误再高档重答，仍错则校正。",
-  light: "全程轻档，检出错误后直接校正。",
+  joint: "按当前问句选择模型与思考档位，重试时升级。",
+  model: "按当前问句换模型，始终使用轻档。",
+  entry: "首问定模型，全程轻档。",
+  entry_step: "首问定模型，每一步独立选档。",
+  fixed: "按参考容量绑定模型，全程轻档。",
+  step: "按参考容量绑定模型，每一步独立选档。",
+  task: "首轮确定模型与思考档位，整段沿用。",
+  cascade: "从小模型轻档开始，检出错误后升一级重试。",
+  random: "每轮随机选择模型与思考档位。",
+  H: "全程大模型高档。",
+  M: "全程中模型高档。",
+  L: "全程小模型高档。",
 };
-const defaults = {
-  rate: null,
-  input: null,
-  visible: null,
-  concurrency: 16,
-  batch: 2048,
-  horizon: 180,
-  detection: 80,
-};
-const field = (k) => $(k === "rate" ? "request-rate" : k);
-const editable = ["rate", "horizon", "input", "visible"];
-
+const loads = { light: 300, near: 900, heavy: 1500 };
+const defaults = { users: 900, input: null, visible: null, horizon: 180, gap: 1, cache: true };
+const field = (k) => $(k === "cache" ? "warm" : k);
+const editable = Object.keys(defaults);
 const baseCards = tiers.map((tier) => tier.cards);
 
 function allocationControl(commit) {
@@ -106,29 +106,24 @@ function allocationControl(commit) {
 
 function unpack(raw) {
   // Timestamps are microseconds. Waiting calls and unfinished calls have open ends.
-  const calls = raw.calls.map(([task, turn, pool, replica, level, arrival, start, done, last]) => {
-    const effort =
-      level === "upgrade"
-        ? "upgrade"
-        : level === "repair"
-          ? "repair"
-          : level === "high" || level === "on_long"
-            ? "high"
-            : "low";
-    return {
+  const calls = raw.calls.map(
+    ([task, turn, pool, replica, high, arrival, start, done, last, correct, retry, switched, cached]) => ({
       task,
       turn,
       pool,
       replica,
-      level,
-      effort,
+      level: (high ? "高档" : "轻档") + (retry ? " · 重试" : "") + (switched ? " · 跨池" : ""),
+      effort: retry ? "repair" : high ? "high" : "low",
+      switched,
+      correct,
+      cached,
       arrival: arrival / 1e6,
       start: start === null ? Infinity : start / 1e6,
       done: done === null ? Infinity : done / 1e6,
       last,
-      source: level === "upgrade" ? 3 : level === "repair" ? 2 : turn === 1 ? 0 : 1,
-    };
-  });
+      source: retry ? 2 : turn === 1 ? 0 : switched ? 3 : 1,
+    }),
+  );
   const first = calls.filter((c) => c.source === 0);
   return { calls, first, cases: raw.cases, rate: raw.rate, deadline: raw.deadline, horizon: raw.horizon };
 }
@@ -210,12 +205,21 @@ function curve(ctx, a, b, color) {
 }
 
 export function createCluster({ surface, particle, stat, fmt, change }) {
-  let load = "heavy",
+  let load = "near",
     data;
   const cache = new Map();
   let settings = { ...defaults };
   const pools = Object.fromEntries(tiers.map((t) => [t.id, makePool(t)]));
-  const metrics = ["累计任务", "已完成", "运行调用", "排队调用", "累计返工", "60 秒按时率"];
+  const metrics = [
+    "累计任务",
+    "已完成",
+    "排队调用",
+    "跨池切换",
+    "重试",
+    "正确任务 / 秒",
+    "模拟准确率",
+    "60 秒按时正确率",
+  ];
   $("metrics").innerHTML = metrics.map((label) => stat(label, "—")).join("");
   $("settings").disabled = true;
   const values = $("metrics").querySelectorAll("b");
@@ -225,7 +229,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     return next.map((n, i) => [n, i === 0 ? n / 4 : n]);
   }
   function updatePools(next) {
-    tiers.forEach((tier, i) => resizePool(pools[tier.id], next[i], settings.concurrency));
+    tiers.forEach((tier, i) => resizePool(pools[tier.id], next[i], 16));
     $("rep-total").textContent = layout(next).reduce((sum, [, count]) => sum + count, 0);
   }
   const setCards = allocationControl((next) => {
@@ -236,125 +240,108 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
   });
 
   let presets;
-  const defaultRisk = 20;
-  let highRisk = defaultRisk;
   let draft, initial;
-  function restoreForm(config, reference, risk) {
-    $("risk").disabled = $("policy").value === "light";
-    $("risk").value = $("risk").disabled ? "off" : String(risk);
+  function restoreForm(config, reference) {
     draft = { ...config };
-    for (const k of editable) field(k).value = draft[k] ?? reference[k];
+    for (const k of editable)
+      field(k).value = k === "cache" ? Number(draft.cache) : (draft[k] ?? reference[k]);
+    $("request-rate").value = (draft.users / 60).toFixed(2);
     initial = Object.fromEntries(editable.map((k) => [k, Number(field(k).value)]));
-    for (const k of ["input", "visible"]) {
+    for (const k of ["input", "visible"])
       $(k + "-mode").textContent = draft[k] === null ? "原题均值" : "固定";
-    }
   }
   function valueFor(k) {
     const value = Number(field(k).value);
+    if (k === "cache") return Boolean(value);
     return draft[k] === null && value === initial[k] ? null : value;
   }
-  for (const k of ["input", "visible"]) {
+  for (const k of ["input", "visible"])
     field(k).oninput = () => {
       $(k + "-mode").textContent = valueFor(k) === null ? "原题均值" : "固定";
     };
-  }
+  $("users").oninput = () => {
+    $("request-rate").value = $("users").value ? ($("users").valueAsNumber / 60).toFixed(2) : "";
+  };
+  $("request-rate").oninput = () => {
+    $("users").value = $("request-rate").value ? Math.round($("request-rate").valueAsNumber * 60) : "";
+  };
+  $("request-rate").onchange = () => {
+    if ($("users").value) $("request-rate").value = ($("users").valueAsNumber / 60).toFixed(2);
+  };
   $("settings").onclick = () => {
-    restoreForm(settings, data.reference, highRisk);
+    restoreForm(settings, data.reference);
     $("config").showModal();
   };
   $("tune").onreset = (e) => {
     e.preventDefault();
-    restoreForm(defaults, presets[load], defaultRisk);
+    restoreForm({ ...defaults, users: loads[load] }, presets[load]);
   };
   $("tune").onsubmit = (e) => {
     e.preventDefault();
     for (const k of editable) settings[k] = valueFor(k);
-    if (!$("risk").disabled) highRisk = Number($("risk").value);
     $("config").close();
     markLoad();
     change();
   };
   function markLoad() {
     for (const b of $("loads").children)
-      b.setAttribute("aria-pressed", settings.rate === null && b.dataset.load === load);
+      b.setAttribute("aria-pressed", settings.users === loads[b.dataset.load]);
   }
-  $("loads")
-    .querySelectorAll("button")
-    .forEach(
-      (btn) =>
-        (btn.onclick = () => {
-          load = btn.dataset.load;
-          settings.rate = null;
-          markLoad();
-          change();
-        }),
-    );
+  for (const btn of $("loads").children)
+    btn.onclick = () => {
+      load = btn.dataset.load;
+      settings.users = loads[load];
+      markLoad();
+      change();
+    };
   $("policy").onchange = () => change();
 
   async function fetchScenario() {
     const policy = $("policy").value;
-    const risk = policy === "light" ? 40 : highRisk;
-    const drop = 40 - risk;
-    const params = { ...settings, load, policy, risk, cards };
+    const params = { ...settings, policy, cards };
     const key = JSON.stringify(params);
     if (cache.has(key)) return cache.get(key);
-    const preset =
-      cards.every((n, i) => n === baseCards[i]) &&
-      Object.keys(defaults).every((k) => params[k] === defaults[k]) &&
-      !(load === "light" && [25, 30].includes(drop));
-    const file = load + "-" + (policy === "light" ? "light" : policy + drop);
-    const res = preset
-      ? await fetch("/" + file + ".json")
-      : await fetch("/simulate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: key,
-        });
-    if (!res.ok) throw new Error(res.status === 400 ? await res.text() : "该配置回放不可用");
-    const raw = await res.json();
-    if (!presets) {
-      const response = await fetch("/defaults.json");
-      if (!response.ok) throw new Error("无法读取负载参数");
-      presets = await response.json();
-    }
-    const reference = { ...presets[params.load], ...raw.reference };
-    const replay = { ...unpack(raw), params, reference };
-    if (cache.size >= 12) cache.delete(cache.keys().next().value);
+    if (!presets) presets = await (await fetch("/defaults.json")).json();
+    const response = await fetch("/simulate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: key,
+    });
+    if (!response.ok) throw new Error(response.status === 400 ? await response.text() : "仿真生成失败");
+    const raw = await response.json();
+    const replay = { ...unpack(raw), params, reference: raw.reference };
+    if (cache.size >= 8) cache.delete(cache.keys().next().value);
     cache.set(key, replay);
     return replay;
   }
-
   function restore() {
     if (!data) return;
-    const { policy, risk, load: active, cards: applied, ...config } = data.params;
+    const { policy, cards: applied, ...config } = data.params;
     cards = applied;
     setCards(cards);
-    load = active;
     settings = config;
     updatePools(cards);
     $("policy").value = policy;
-    if (policy !== "light") highRisk = risk;
     markLoad();
   }
-
   function details() {
     if (!data) return [];
     const cfg = data.params;
     return [
-      ["流量 / 窗口", data.rate.toFixed(2) + " 项/秒 · " + data.horizon + " 秒 · 种子 101"],
+      [
+        "活跃用户 / 任务",
+        fmt(cfg.users) + " 人 · " + data.rate.toFixed(2) + " 项/秒 · " + data.horizon + " 秒",
+      ],
       [
         "每轮输入 / 可见输出",
-        (cfg.input ? fmt(cfg.input) : "均值 " + fmt(data.reference.input)) +
+        (cfg.input ?? "均值 " + fmt(data.reference.input)) +
           " / " +
-          (cfg.visible ? fmt(cfg.visible) : "均值 " + fmt(data.reference.visible)) +
+          (cfg.visible ?? "均值 " + data.reference.visible) +
           " · 另计思考",
       ],
-      ["每副本 / 每步", cfg.concurrency + " 条并发 · " + fmt(cfg.batch) + " token · 冷缓存"],
-      [
-        "轻档 / 高档错误率",
-        "40% / " + (cfg.policy === "light" ? "未启用" : cfg.risk + "%") + " · 检出 " + cfg.detection + "%",
-      ],
-      ["服务期限 / 校正", data.deadline + " 秒 · 3,000 token / 次"],
+      ["组批 / 缓存", "16 条 · 2,048 token · " + (cfg.cache ? "同档同副本 30 秒" : "冷启动")],
+      ["核查 / 重试", "检出 80% · 误报 5% · 每步至多重试 1 次"],
+      ["切换 / 能力差距", "2 ms + 传输 + 完整预填充 · " + cfg.gap + "×"],
     ];
   }
 
@@ -365,7 +352,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     const box = el.getBoundingClientRect();
     const hub = [w * (small ? 0.51 : 0.31), h / 2];
     const radius = Math.min(h * 0.18, small ? 35 : 51);
-    const labels = data.params.policy === "cascade" ? [...sources, "高档重答"] : sources;
+    const labels = sources;
     const origins = labels.map((_, i) => [
       small ? 68 : Math.min(130, w * 0.103),
       h * (0.2 + (0.6 * i) / (labels.length - 1)),
@@ -402,14 +389,15 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
           : [hub, dest[c.pool], (fraction - 0.48) / 0.52];
       const pt = point(a, b, f);
       ctx.globalAlpha = 0.65;
-      ctx.strokeStyle = tones[c.effort];
+      ctx.strokeStyle = c.switched ? tones.upgrade : tones[c.effort];
       ctx.lineWidth = 2.3;
       ctx.beginPath();
       ctx.moveTo(...point(a, b, Math.max(0, f - 0.055)));
       ctx.lineTo(...pt);
       ctx.stroke();
       ctx.globalAlpha = 1;
-      particle(ctx, ...pt, tones[c.effort], c.source === 2 ? 4 : 2.8);
+      if (c.switched) particle(ctx, ...pt, tones.upgrade, 4.4);
+      particle(ctx, ...pt, tones[c.effort], c.source === 2 ? 3.6 : 2.6);
     }
     ctx.save();
     ctx.translate(...hub);
@@ -431,7 +419,15 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     ctx.fillStyle = "#a3fbe9";
     ctx.font = "600 " + (small ? 12 : 15) + 'px -apple-system, "PingFang SC", sans-serif';
     ctx.fillText(
-      { task: "首轮定档", step: "逐步选档", cascade: "级联重答", light: "全程轻档" }[data.params.policy],
+      {
+        joint: "联合路由",
+        model: "模型选择",
+        entry_step: "逐步选档",
+        cascade: "失败级联",
+        random: "随机路由",
+        task: "首轮定档",
+        step: "逐步选档",
+      }[data.params.policy] ?? "固定路由",
       0,
       0,
     );
@@ -448,10 +444,10 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     }
     let entered = 0,
       complete = 0,
-      running = 0,
+      correct = 0,
       queued = 0,
       repairs = 0,
-      upgrades = 0,
+      switches = 0,
       mature = 0,
       met = 0;
     const packets = [];
@@ -466,15 +462,15 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
         if (c.arrival + data.deadline <= t) mature++;
       }
       if (c.source === 2) repairs++;
-      if (c.source === 3) upgrades++;
+      if (c.switched) switches++;
       if (c.done <= t) {
         if (c.last) {
           complete++;
+          correct += c.correct;
           const due = data.first[c.task].arrival + data.deadline;
-          if (due <= t && c.done <= due) met++;
+          if (c.correct && due <= t && c.done <= due) met++;
         }
       } else if (c.start <= t) {
-        running++;
         active[c.pool][c.replica].push({
           id: "T" + c.task + " / " + c.turn,
           level: c.level,
@@ -487,13 +483,20 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       }
     }
     for (const p of Object.values(pools)) renderPool(p, active[p.id], waiting[p.id]);
-    const figures = [entered, complete, running, queued, repairs].map(fmt);
-    if (data.params.policy === "cascade") figures[4] = fmt(upgrades) + " / " + fmt(repairs);
+    const figures = [entered, complete, queued, switches, repairs].map(fmt);
+    figures.push(
+      t ? (correct / t).toFixed(2) : "—",
+      complete ? ((correct / complete) * 100).toFixed(1) + "%" : "—",
+    );
     figures.push(mature ? ((met / mature) * 100).toFixed(1) + "%" : "—");
     figures.forEach((v, i) => {
       if (values[i].textContent !== v) values[i].textContent = v;
     });
-    values[5].title = mature ? "按时完成 " + met + " / 到期 " + mature : "尚无任务到期";
+    values[1].title = entered
+      ? "完成覆盖率 " + ((complete / entered) * 100).toFixed(1) + "%"
+      : "尚无到达任务";
+    values[6].title = "答对 " + correct + " / 已完成 " + complete;
+    values[7].title = mature ? "按时且答对 " + met + " / 到期 " + mature : "尚无任务到期";
     drawNetwork(t, packets);
   }
 
@@ -507,21 +510,17 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       data = raw;
       $("settings").disabled = false;
       const cfg = data.params;
-      const cascade = cfg.policy === "cascade";
-      $("up-key").hidden = !cascade;
-      values[4].previousElementSibling.textContent = cascade ? "高档重答 / 其中再校正" : "累计校正";
-      $("seq-note").textContent = "每列一个副本 · 每副本最多 " + cfg.concurrency + " 条并发";
-      $("policy-note").textContent = policies[cfg.policy] + " 检出率 " + cfg.detection + "%。";
+      $("seq-note").textContent = "每列一个副本 · 每副本最多 16 条并发";
+      $("policy-note").textContent = policies[cfg.policy];
       $("length-note").textContent =
         "输入 " +
-        (cfg.input ? fmt(cfg.input) : "原题") +
+        fmt(cfg.input ?? data.reference.input) +
         " · 可见输出 " +
-        (cfg.visible ? fmt(cfg.visible) : "参考答案") +
-        " · 每步 " +
-        fmt(cfg.batch) +
-        " token";
+        fmt(cfg.visible ?? data.reference.visible) +
+        " · " +
+        (cfg.cache ? "前缀缓存" : "冷启动");
       updatePools(cfg.cards);
-      $("rate").textContent = data.rate.toFixed(2) + " 项任务 / 秒";
+      $("rate").textContent = fmt(cfg.users) + " 人 · " + data.rate.toFixed(2) + " 项 / 秒";
     },
   };
 }

@@ -2,10 +2,12 @@
 
 import argparse
 import json
-from .custom import generate, model_table, preset_defaults
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from .custom import model_table
+from week2.switch.web import generate, defaults, examples
 
 ROOT = Path(__file__).parent
 FILES = {
@@ -14,7 +16,11 @@ FILES = {
     "/replay.js": ("text/javascript; charset=utf-8", ROOT / "static/replay.js"),
     "/cases.js": ("text/javascript; charset=utf-8", ROOT / "static/cases.js"),
     "/cluster.js": ("text/javascript; charset=utf-8", ROOT / "static/cluster.js"),
-    "/examples.json": ("application/json", ROOT / "examples.json"),
+    "/users.png": ("image/png", ROOT.parent / "switch/results/users.png"),
+    "/tradeoff.png": ("image/png", ROOT.parent / "switch/results/tradeoff.png"),
+    "/layouts.png": ("image/png", ROOT.parent / "switch/results/layouts.png"),
+    "/controls.png": ("image/png", ROOT.parent / "switch/results/controls.png"),
+    "/brief.pdf": ("application/pdf", ROOT.parent / "switch/results/brief.pdf"),
     "/trace.json": ("application/json", ROOT.parent / "d5/trace.json"),
 }
 for path in (ROOT / "data").glob("*.json.gz"):
@@ -37,8 +43,11 @@ class ReplayHandler(BaseHTTPRequestHandler):
         self.reply("application/json", body, compressed=True)
 
     def do_GET(self):
+        if self.path == "/examples.json":
+            self.reply("application/json", json.dumps(examples()).encode())
+            return
         if self.path == "/defaults.json":
-            self.reply("application/json", json.dumps(preset_defaults()).encode())
+            self.reply("application/json", json.dumps(defaults()).encode())
             return
         if self.path == "/models.json":
             self.reply("application/json", json.dumps(model_table()).encode())
@@ -66,7 +75,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8950)
+    parser.add_argument("--port", type=int, default=8951)
     with ThreadingHTTPServer(("127.0.0.1", parser.parse_args().port), ReplayHandler) as server:
         print(f"Finroute Studio · W2   http://127.0.0.1:{server.server_port}", flush=True)
         try:

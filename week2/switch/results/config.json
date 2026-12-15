@@ -1,0 +1,145 @@
+{
+  "users": [
+    60,
+    300,
+    450,
+    600,
+    750,
+    900,
+    1050,
+    1200,
+    1500,
+    1800,
+    2400
+  ],
+  "seeds": [
+    101,
+    102,
+    103,
+    104,
+    105
+  ],
+  "policies": {
+    "entry": "首问定模型＋轻档",
+    "entry_step": "首问定模型＋逐步选档",
+    "fixed": "按容量绑定＋轻档",
+    "step": "按容量绑定＋逐步选档",
+    "model": "逐步选模型＋轻档",
+    "joint": "模型与档位联合切换",
+    "task": "首轮定模型与档位",
+    "cascade": "失败级联",
+    "random": "随机路由",
+    "H": "全大模型高档",
+    "M": "全中模型高档",
+    "L": "全小模型高档"
+  },
+  "quality": {
+    "L": [
+      [
+        0.94,
+        0.65,
+        0.3
+      ],
+      [
+        0.98,
+        0.8,
+        0.5
+      ]
+    ],
+    "M": [
+      [
+        0.97,
+        0.82,
+        0.55
+      ],
+      [
+        0.99,
+        0.93,
+        0.8
+      ]
+    ],
+    "H": [
+      [
+        0.98,
+        0.9,
+        0.75
+      ],
+      [
+        0.99,
+        0.97,
+        0.95
+      ]
+    ]
+  },
+  "defaults": {
+    "policy": "joint",
+    "cards": [
+      32,
+      12,
+      4
+    ],
+    "horizon": 180,
+    "deadline": 60,
+    "concurrency": 16,
+    "batch": 2048,
+    "prompt": null,
+    "visible": null,
+    "detection": 0.8,
+    "false_alarm": 0.05,
+    "correlation": 0.5,
+    "gap": 1.0,
+    "cache": true,
+    "transfer_ms": 2.0,
+    "retry": true
+  },
+  "variants": {
+    "cold": {
+      "cache": false
+    },
+    "no_retry": {
+      "retry": false
+    },
+    "narrow_gap": {
+      "gap": 0.5
+    },
+    "wide_gap": {
+      "gap": 1.25
+    },
+    "poor_detection": {
+      "detection": 0.5
+    },
+    "slow_link": {
+      "transfer_ms": 100
+    },
+    "long": {
+      "prompt": 8192
+    },
+    "long_cold": {
+      "prompt": 8192,
+      "cache": false
+    }
+  },
+  "solo": {
+    "H": [
+      48,
+      0,
+      0
+    ],
+    "M": [
+      0,
+      48,
+      0
+    ],
+    "L": [
+      0,
+      0,
+      48
+    ]
+  },
+  "hashes": {
+    "cases.json": "20d9566b9d3f7298b48744ff4d9d1b66a88e290221a1981f877ce2d98de54db5",
+    "workflows.json": "6a51d6cb7f247b5c8515b1fc5505f32738e45ba0195ebc343e81be2df350e13e",
+    "turn_lengths.csv": "74739c1ddb2107a060e92b30b2c0a8600be5f2d69265add88d12d8c4e5eaa23b",
+    "prefixes.csv": "39b0a0ed3177894584869c08f118f936afe0e94d7e28dc5496893578e5092d6c"
+  }
+}

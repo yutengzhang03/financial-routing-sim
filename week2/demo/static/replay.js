@@ -17,6 +17,7 @@ const icons = {
   pause: '<path d="M8 5v14m8-14v14" stroke-width="4"/>',
   restart: '<path d="M4 11a8 8 0 1 1 1 6M4 4v7h7"/>',
   loop: '<path d="m16 2 4 4-4 4M4 11V9a3 3 0 0 1 3-3h13M8 22l-4-4 4-4m12-1v2a3 3 0 0 1-3 3H4"/>',
+  wrong: '<path d="M6 6l12 12M18 6 6 18"/>',
   check: '<path d="m5 12 4 4 10-10"/>',
   file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm0 0v6h6M8 12h8m-8 4h6"/>',
   search: '<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M7 10h6m-3-3v6"/>',
@@ -50,17 +51,14 @@ export function particle(ctx, x, y, tone, r = 3) {
   ctx.restore();
 }
 
-const strategies = {
-  step_warm: "按步升档 · 热缓存",
-  light_warm: "全程轻档 · 热缓存",
-  step_cold: "按步升档 · 冷启动",
-};
+const strategies = { joint: "联合切换", entry_step: "只调思考强度", cascade: "失败级联" };
+const names = { H: "DeepSeek-V4-Flash", M: "Qwen4-35B-A3B", L: "Qwen3.5-4B" };
 let example, turns;
 const colors = { low: "#5de2ca", high: "#b398ff", repair: "#ffb568" };
 const fmt = (n) => n.toLocaleString("en-US");
 const stat = (label, value) => '<div class="stat"><small>' + label + "</small><b>" + value + "</b></div>";
 const taskClock = { time: 0, duration: 0, speed: 0.5, loop: true };
-const clusterClock = { time: 0, duration: 180, speed: 0.5, loop: false };
+const clusterClock = { time: 75, duration: 180, speed: 0.5, loop: false };
 let clock = clusterClock,
   playing = false,
   last = 0,
@@ -91,8 +89,13 @@ function controls() {
   $("loop").setAttribute("aria-pressed", clock.loop);
   $("caption").textContent =
     clock === taskClock
-      ? "ConvFinQA · " + trace.cohort_size.toLocaleString("en-US") + " 项任务 · " + trace.id + " · 参考答案"
-      : "ConvFinQA · 种子 101 · 按时率仅统计已满 60 秒的任务";
+      ? "ConvFinQA · " +
+        trace.cohort_size.toLocaleString("en-US") +
+        " 项任务 · " +
+        "T" +
+        trace.sample +
+        " · 参考答案"
+      : "ConvFinQA · 种子 101 · 按时正确率仅统计已满 60 秒的任务";
 }
 
 function seek(t, play = false) {
@@ -114,10 +117,10 @@ function timeline() {
     const segments = s.calls.map((c) => {
       const start = (100 * c.begin) / longest,
         width = (100 * (c.finish - c.begin)) / longest;
-      const tag = c.level === "repair" ? "<b>返工 · 3,000 token</b>" : "";
+      const tag = width > 7 ? "<b>" + c.model + (c.retry ? " · 重试" : "") + "</b>" : "";
       return (
         '<span class="segment ' +
-        c.level +
+        (c.retry ? "repair" : c.level) +
         '" style="left:' +
         start +
         "%;width:calc(" +
@@ -130,6 +133,7 @@ function timeline() {
     lane.innerHTML =
       "<span>" +
       label +
+      (s.correct ? " ✓" : " ×") +
       '</span><span class="track">' +
       segments.join("") +
       '<i class="cursor"></i></span><span>' +
@@ -158,30 +162,30 @@ function select(key, time, autoplay) {
   current = trace.scenarios[key];
   taskClock.duration = current.latency_s;
   active = -1;
-  $("replica").textContent = "固定副本 M-" + String(current.calls[0].replica).padStart(2, "0");
+
   document
     .querySelectorAll("[data-id]")
     .forEach((el) => el.setAttribute("aria-pressed", el.dataset.id === key));
   nodes = current.calls.map((c) => {
-    const repair = c.level === "repair";
+    const repair = c.retry;
     const el = document.createElement("button");
     const [type, title] = turns[c.turn - 1];
-    el.className = "step " + c.level;
+    el.className = "step " + (c.retry ? "repair" : c.level);
     el.innerHTML =
       '<span class="step-label">' +
-      (repair ? "第 " + c.turn + " 轮校正" : "第 " + c.turn + " 轮") +
+      ("第 " + c.turn + " 轮" + (repair ? "重试" : "")) +
       '<span class="level">' +
-      (repair ? "RETRY" : c.level.toUpperCase()) +
+      (c.model + " · " + (c.level === "high" ? "高" : "轻")) +
       "</span></span>" +
       '<span class="orb">' +
       icon(repair ? "restart" : type) +
       '<span class="tick">' +
-      icon("check") +
+      icon(c.correct ? "check" : "wrong") +
       "</span></span>" +
       '<span class="answer">' +
       (repair ? "重新核对" : title) +
       "<b></b></span>";
-    el.title = "定位到" + (repair ? "返工调用" : "第 " + c.turn + " 轮");
+    el.title = "定位到" + (repair ? "重试调用" : "第 " + c.turn + " 轮");
     el.onclick = () => seek(c.begin + (c.finish - c.begin) * 0.45);
     return el;
   });
@@ -193,30 +197,32 @@ function select(key, time, autoplay) {
 
 function showCall(index) {
   const c = current.calls[index],
-    repair = c.level === "repair";
-  const cold = current === trace.scenarios.step_cold;
-  let reason = turns[c.turn - 1][3];
-  if (repair) reason = "本次抽样触发校正，追加 3,000 个生成 token。";
-  else if (current === trace.scenarios.light_warm) {
-    reason =
-      current.calls[index + 1]?.level === "repair"
-        ? "轻档核查未通过，下一步进行校正。"
-        : "对照方案全程使用轻档。";
-  }
-  if (!repair) {
-    if (cold) reason += " 冷启动，完整预填充。";
-    else if (c.cached) reason += " 命中前缀，仅预填充 " + c.prefill + " token。";
-    else if (index && current.calls[index - 1].level !== c.level) reason += " 模板改变，重新预填充。";
-  }
-  $("question").textContent = repair ? "重新核对第 " + c.turn + " 轮的结果" : turns[c.turn - 1][2];
+    prev = current.calls[index - 1];
+  $("current-model").textContent = names[c.model];
+  $("replica").textContent = c.model + "-" + String(c.replica).padStart(2, "0") + " · " + c.effort;
+  let reason;
+  if (c.retry) reason = prev.correct ? "模拟核查误报，重新执行。" : "核查检出错误，重试一次。";
+  else if (current === trace.scenarios.cascade) reason = "先用小模型轻档，检出错误后再升级。";
+  else if (current === trace.scenarios.entry_step) reason = "首问绑定模型，本轮按问句选择思考档。";
+  else
+    reason = {
+      lookup: "无计算关键词，选小模型轻档。",
+      math: "命中运算词，选中模型高档。",
+      ratio: "命中比例词，选大模型高档。",
+    }[c.signal];
+  if (c.switch) reason += prev.model + " → " + c.model + "，重建 " + fmt(c.prefill) + " token。";
+  else if (c.cached) reason += "命中前缀，仅预填充 " + fmt(c.prefill) + " token。";
+  else if (prev) reason += "完整预填充。";
+  if (c.inherited) reason += "上游错误传入。";
   $("reason").textContent = reason;
-  $("phase").textContent = repair ? "返工" : "第 " + c.turn + " 轮";
-  document.querySelector(".detail").style.setProperty("--tone", colors[c.level]);
+  $("question").textContent = turns[c.turn - 1][2];
+  $("phase").textContent = "第 " + c.turn + " 轮" + (c.retry ? "重试" : "");
+  document.querySelector(".detail").style.setProperty("--tone", colors[c.retry ? "repair" : c.level]);
   $("costs").innerHTML =
     stat("输入 token", fmt(c.input)) +
     stat("缓存命中", fmt(c.cached)) +
     stat("思考 token", fmt(c.thinking)) +
-    stat("可见输出", fmt(c.visible));
+    stat("排队时间", ((c.start - c.arrival) * 1000).toFixed(0) + " ms");
 }
 
 function flow(index) {
@@ -274,21 +280,23 @@ function drawTask() {
     const status = complete ? "done" : i === focus ? "current" : "future";
     if (node.dataset.status !== status) {
       node.dataset.status = status;
-      node.className = "step " + c.level + " " + status;
+      node.className =
+        "step " + (c.retry ? "repair" : c.level) + " " + status + (complete && !c.correct ? " failed" : "");
       const v = trace.benchmark.answers[c.turn - 1];
       const value = example.percent.includes(c.turn) ? (v * 100).toFixed(2) + "%" : fmt(v);
-      const invalid = calls[i + 1]?.level === "repair";
       node.querySelector(".answer b").textContent = complete
-        ? invalid
-          ? "需校正"
-          : value
-        : i === focus
-          ? c.level === "repair"
-            ? "校正中"
-            : "推理中"
-          : "待执行";
+        ? c.correct
+          ? value
+          : calls[i + 1]?.retry
+            ? "检出错误"
+            : "模拟答错"
+        : "待执行";
     }
-    if (i === focus) node.style.setProperty("--arc", (100 * (t - c.begin)) / (c.finish - c.begin) + "%");
+    if (i === focus && !complete) {
+      node.querySelector(".answer b").textContent =
+        t < c.begin ? "传递中" : t < c.start - calls[0].arrival ? "排队中" : c.retry ? "重试中" : "推理中";
+      node.style.setProperty("--arc", Math.max(0, (100 * (t - c.begin)) / (c.finish - c.begin)) + "%");
+    }
   });
   const longest = longestDuration;
   document.querySelectorAll(".lane").forEach((lane) => {
@@ -419,15 +427,15 @@ $("info").onclick = () => {
   document
     .querySelectorAll("#models tr")
     .forEach((tr, i) => (tr.cells[1].textContent = allocation[i].join(" / ")));
-  $("scope").textContent = isTask ? "单任务 · " + example.company + " / " + trace.id : "集群 · 当前设置";
+  $("scope").textContent = isTask ? "单任务 · " + example.company + " / T" + trace.sample : "集群 · 当前设置";
   const rows = isTask
     ? [
         ["案例来源", trace.benchmark.case],
         ["输入 / 输出", "原题与历史 / 参考答案 + 思考"],
         ["样本", trace.cohort_size + " 项 · 种子 " + trace.seed],
         ["缓存", "热缓存 256 MiB / 卡 · 30 秒 · 16 token 整块 · 同档同副本"],
-        ["错误率 / 检出率", "轻档 40% · 高档 20% / 检出 80%"],
-        ["校正代价", "额外生成 3,000 token"],
+        ["错误检出 / 误报", "80% / 5% · 每步最多重试一次"],
+        ["切换代价", "2 ms + 传输 + 目标模型完整预填充"],
       ]
     : cluster.details();
   $("assumptions").innerHTML = rows
@@ -437,7 +445,7 @@ $("info").onclick = () => {
 };
 window.addEventListener("resize", draw);
 document.addEventListener("keydown", (e) => {
-  if (e.code === "Space" && e.target === document.body && !$("notes").open) {
+  if (e.code === "Space" && e.target === document.body && !document.querySelector("dialog[open]")) {
     e.preventDefault();
     $("play").click();
   }
@@ -460,7 +468,7 @@ function showExample(item) {
   }
   longestDuration = Math.max(...Object.values(trace.scenarios).map((s) => s.latency_s));
   timeline();
-  select("step_warm", 0, !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  select("joint", 0, !matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 let baseAllocation;
 async function init() {
@@ -502,6 +510,16 @@ async function init() {
   document
     .querySelectorAll("dialog .close")
     .forEach((btn) => (btn.onclick = () => btn.closest("dialog").close()));
+  for (const tab of $("figure-tabs").children)
+    tab.onclick = () => {
+      for (const b of $("figure-tabs").children) b.setAttribute("aria-pressed", b === tab);
+      $("figure").src = "/" + tab.dataset.fig + ".png";
+    };
+  $("charts").onclick = () => {
+    playback(false);
+    $("figure-tabs").firstElementChild.click();
+    $("results").showModal();
+  };
   showExample(items[0]);
   controls();
   loadCluster(!matchMedia("(prefers-reduced-motion: reduce)").matches);
