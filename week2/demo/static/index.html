@@ -76,7 +76,7 @@
       <section id="cluster">
         <div class="intro">
           <div>
-            <div class="kicker">48 × H100 SXM <em>/</em> <span id="rep-total">24</span> 个副本</div>
+            <div class="kicker">48 × H100 SXM <em>/</em> <span id="rep-total">27</span> 个副本</div>
             <h1>跨模型<span>集群调度</span></h1>
           </div>
           <div class="chooser" id="loads">
@@ -90,10 +90,10 @@
             <div class="allocation" role="group" aria-label="GPU 分配">
               <div class="allocation-line">
                 <span>GPU 分配</span>
-                <span class="h">大 <b id="alloc-h">32</b></span>
-                <span class="m">中 <b id="alloc-m">12</b></span>
+                <span class="h">大 <b id="alloc-h">28</b></span>
+                <span class="m">中 <b id="alloc-m">16</b></span>
                 <span class="l">小 <b id="alloc-l">4</b></span>
-                <button id="reset-allocation" title="恢复 32 / 12 / 4" aria-label="恢复默认 GPU 分配">
+                <button id="reset-allocation" title="恢复 28 / 16 / 4" aria-label="恢复默认 GPU 分配">
                   <i data-icon="restart"></i>
                 </button>
               </div>
@@ -104,7 +104,7 @@
                   min="0"
                   max="48"
                   step="4"
-                  value="32"
+                  value="28"
                   id="hcards"
                   aria-label="大模型卡数"
                 />
@@ -290,13 +290,14 @@
         <button class="close" aria-label="关闭">×</button>
       </div>
       <div id="figure-tabs" class="chooser">
-        <button aria-pressed="true" data-fig="users">负载与服务</button>
-        <button data-fig="controls">策略与部署</button>
-        <button data-fig="tradeoff">质量与时延</button>
-        <button data-fig="layouts">调卡对照</button>
+        <button aria-pressed="true" data-fig="users">用户规模与表现</button>
+        <button data-fig="tradeoff">900 人策略对比</button>
       </div>
       <img id="figure" alt="五个配对种子的用户规模对比图" />
-      <p>固定实验设置 · 五个种子均值 · <a href="/brief.pdf" target="_blank">打开单页汇报 ↗</a></p>
+      <p>
+        固定 28 / 16 / 4 卡 · 五个种子均值 · 全部任务跟踪到完成 ·
+        <a href="/brief.pdf" target="_blank">打开单页汇报 ↗</a>
+      </p>
     </dialog>
     <script type="module" src="/replay.js"></script>
   </body>

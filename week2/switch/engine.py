@@ -41,7 +41,8 @@ class Replica:
 
 
 class Clock:
-    def __init__(self, cfg, span):
+    def __init__(self, cfg, span, finish_all):
+        self.cutoff = math.inf if finish_all else cfg.horizon
         self.cfg = cfg
         self.span = span
         self.events = []
@@ -73,7 +74,7 @@ class Clock:
                 phase["serial"] = self.push(phase["start"] + ticks * phase["tick"], replica)
 
     def schedule(self, r, t):
-        if t >= self.cfg.horizon or not (r.waiting or r.active):
+        if t >= self.cutoff or not (r.waiting or r.active):
             return
         prefill = []
         decode = []
@@ -151,7 +152,7 @@ class Clock:
             self.push(task.arrival, None, calls[0])
         while self.events:
             t, serial, r, c = heapq.heappop(self.events)
-            if t > self.cfg.horizon:
+            if t > self.cutoff:
                 break
             if c is not None:
                 self.submit(t, r, c)
@@ -160,10 +161,10 @@ class Clock:
         for pool in self.pools.values():
             for r in pool:
                 if r.phase:
-                    self.finish(r, self.cfg.horizon, cut=True)
+                    self.finish(r, self.cutoff, cut=True)
 
 
-def simulate(tasks, seed, cfg, *, span=64, trace=False):
+def simulate(tasks, seed, cfg, *, span=64, trace=False, finish_all=False):
     layout = cfg.layout
     if not tasks or not 1 <= cfg.concurrency <= cfg.batch or span < 1:
         raise ValueError("Invalid workload or scheduler limits")
@@ -180,20 +181,16 @@ def simulate(tasks, seed, cfg, *, span=64, trace=False):
             > p["kv_budget_bytes"]
         ):
             raise ValueError("本组参数超出状态显存预算，请降低并发或输入长度")
-    clock = Clock(cfg, span)
+    clock = Clock(cfg, span, finish_all)
     clock.run(plans)
     calls = clock.released
     n = len(tasks)
     finished = [(t, cs[-1]) for t, cs in plans if cs[-1].end is not None]
     latency = [c.end - t.arrival for t, c in finished]
     correct = sum(c.correct for t, c in finished)
-    mature = sum(t.arrival + cfg.deadline <= cfg.horizon for t in tasks)
-    due = [
-        c
-        for t, c in finished
-        if t.arrival + cfg.deadline <= cfg.horizon and c.end <= t.arrival + cfg.deadline
-    ]
-    met = sum(c.correct for c in due)
+    if finish_all:
+        assert len(finished) == n and all(c.generated == c.output for c in calls)
+    elapsed = max([cfg.horizon] + [c.end for _, c in finished])
     waits = [(c.start if c.start is not None else cfg.horizon) - c.arrival for c in calls]
     first = [cs[0].first - t.arrival for t, cs in plans if cs[0].first is not None]
     switches = [c for c in calls if c.switch]
@@ -203,15 +200,10 @@ def simulate(tasks, seed, cfg, *, span=64, trace=False):
         complete=len(finished),
         pending=n - len(finished),
         correct=correct,
-        mature=mature,
-        ontime=len(due),
-        met=met,
         accuracy=correct / len(finished) if finished else None,
         coverage=len(finished) / n,
-        ontime_rate=len(due) / mature if mature else None,
-        good_rate=met / mature if mature else None,
-        throughput=len(finished) / cfg.horizon,
-        goodput=correct / cfg.horizon,
+        throughput=len(finished) / elapsed,
+        goodput=correct / elapsed,
         mean_s=fmean(latency) if latency else None,
         p95_s=percentile(latency, 0.95),
         ttft_p95_s=percentile(first, 0.95),
@@ -231,7 +223,7 @@ def simulate(tasks, seed, cfg, *, span=64, trace=False):
         inherited_errors=sum(c.inherited and c.end is not None for c in calls),
         offered_accuracy=sum(cs[-1].correct for t, cs in plans) / n,
     )
-    assert met <= correct <= len(finished) <= n and met <= len(due) <= mature
+    assert correct <= len(finished) <= n
     assert all(not c.cached for c in switches)
     if trace:
         return result, plans, calls

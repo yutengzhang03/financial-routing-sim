@@ -39,9 +39,8 @@ POLICIES = {
 @dataclass(frozen=True)
 class Config:
     policy: str = "joint"
-    cards: tuple = (32, 12, 4)
+    cards: tuple = (28, 16, 4)
     horizon: int = 180
-    deadline: int = 60
     concurrency: int = 16
     batch: int = 2048
     prompt: int | None = None

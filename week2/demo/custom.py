@@ -116,7 +116,7 @@ def _run(*, load, policy, risk, rate, input, visible, concurrency, batch, horizo
     return pack(tasks, result, load, rate, horizon, concurrency, reference=reference_lengths(tasks))
 
 
-def model_table():
+def model_table(layout=LAYOUT):
     rows = []
     for tier, profile in profiles().items():
         budget = SETTINGS["models"][tier]
@@ -128,8 +128,8 @@ def model_table():
         rows.append(
             dict(
                 name=budget["name"],
-                cards=profile["gpus"] * LAYOUT[tier],
-                replicas=LAYOUT[tier],
+                cards=profile["gpus"] * layout[tier],
+                replicas=layout[tier],
                 prefill=round(profile["prefill_tokens_per_second"]),
                 decode=[round(b / step_time(profile, [], [2048] * b)["decode_s"]) for b in (1, 16)],
                 kv=profile["kv_budget_bytes"] // 2**30,

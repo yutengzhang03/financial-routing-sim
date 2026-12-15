@@ -19,19 +19,15 @@
     104,
     105
   ],
+  "baseline": "H",
   "policies": {
-    "entry": "首问定模型＋轻档",
-    "entry_step": "首问定模型＋逐步选档",
-    "fixed": "按容量绑定＋轻档",
-    "step": "按容量绑定＋逐步选档",
-    "model": "逐步选模型＋轻档",
+    "H": "全大模型高档",
     "joint": "模型与档位联合切换",
+    "model": "逐步选模型＋轻档",
+    "entry_step": "首问定模型＋逐步选档",
     "task": "首轮定模型与档位",
     "cascade": "失败级联",
-    "random": "随机路由",
-    "H": "全大模型高档",
-    "M": "全中模型高档",
-    "L": "全小模型高档"
+    "random": "随机路由"
   },
   "quality": {
     "L": [
@@ -72,14 +68,13 @@
     ]
   },
   "defaults": {
-    "policy": "joint",
+    "policy": "H",
     "cards": [
-      32,
-      12,
+      28,
+      16,
       4
     ],
     "horizon": 180,
-    "deadline": 60,
     "concurrency": 16,
     "batch": 2048,
     "prompt": null,
@@ -92,50 +87,7 @@
     "transfer_ms": 2.0,
     "retry": true
   },
-  "variants": {
-    "cold": {
-      "cache": false
-    },
-    "no_retry": {
-      "retry": false
-    },
-    "narrow_gap": {
-      "gap": 0.5
-    },
-    "wide_gap": {
-      "gap": 1.25
-    },
-    "poor_detection": {
-      "detection": 0.5
-    },
-    "slow_link": {
-      "transfer_ms": 100
-    },
-    "long": {
-      "prompt": 8192
-    },
-    "long_cold": {
-      "prompt": 8192,
-      "cache": false
-    }
-  },
-  "solo": {
-    "H": [
-      48,
-      0,
-      0
-    ],
-    "M": [
-      0,
-      48,
-      0
-    ],
-    "L": [
-      0,
-      0,
-      48
-    ]
-  },
+  "finish_all": true,
   "hashes": {
     "cases.json": "20d9566b9d3f7298b48744ff4d9d1b66a88e290221a1981f877ce2d98de54db5",
     "workflows.json": "6a51d6cb7f247b5c8515b1fc5505f32738e45ba0195ebc343e81be2df350e13e",

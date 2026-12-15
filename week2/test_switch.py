@@ -62,14 +62,13 @@ class SwitchingTests(unittest.TestCase):
     def test_censoring_and_sampling(self):
         tasks = stream(600, 101, 90)
         result, plans, calls = simulate(tasks, 101, Config(horizon=90), trace=True)
-        self.assertEqual(result["mature"], sum(t.arrival <= 30 for t in tasks))
-        self.assertEqual(
-            result["met"],
-            sum(
-                t.arrival <= 30 and cs[-1].end is not None and cs[-1].end <= t.arrival + 60 and cs[-1].correct
-                for t, cs in plans
-            ),
-        )
+        full, cohort, _ = simulate(tasks, 101, Config(horizon=90), trace=True, finish_all=True)
+        self.assertEqual(full["pending"], 0)
+        self.assertEqual(full["complete"], len(tasks))
+        self.assertEqual(full["accuracy"], result["offered_accuracy"])
+        self.assertAlmostEqual(full["mean_s"], sum(cs[-1].end - t.arrival for t, cs in cohort) / len(tasks))
+        self.assertTrue(any(cs[-1].end > 90 for _, cs in cohort))
+        self.assertEqual(Config().layout, {"H": 7, "M": 16, "L": 4})
         self.assertEqual(result["complete"] + result["pending"], len(tasks))
         self.assertEqual(sum(c.generated for c in calls), result["generated"])
         self.assertFalse(any(c.end is not None and c.end > 90 for c in calls))

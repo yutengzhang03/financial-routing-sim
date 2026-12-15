@@ -1,7 +1,7 @@
 const $ = (id) => document.getElementById(id);
 const tiers = [
-  { id: "H", name: "DeepSeek-V4-Flash", cards: 32, count: 8, color: "#b398ff" },
-  { id: "M", name: "Qwen4-35B-A3B", cards: 12, count: 12, color: "#75baff" },
+  { id: "H", name: "DeepSeek-V4-Flash", cards: 28, count: 7, color: "#b398ff" },
+  { id: "M", name: "Qwen4-35B-A3B", cards: 16, count: 16, color: "#75baff" },
   { id: "L", name: "Qwen3.5-4B", cards: 4, count: 4, color: "#5de2ca" },
 ];
 const tones = { low: "#5de2ca", high: "#b398ff", repair: "#ffb568", upgrade: "#75baff" };
@@ -125,7 +125,7 @@ function unpack(raw) {
     }),
   );
   const first = calls.filter((c) => c.source === 0);
-  return { calls, first, cases: raw.cases, rate: raw.rate, deadline: raw.deadline, horizon: raw.horizon };
+  return { calls, first, cases: raw.cases, rate: raw.rate, horizon: raw.horizon };
 }
 
 function makePool(tier) {
@@ -218,7 +218,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     "重试",
     "正确任务 / 秒",
     "模拟准确率",
-    "60 秒按时正确率",
+    "平均耗时",
   ];
   $("metrics").innerHTML = metrics.map((label) => stat(label, "—")).join("");
   $("settings").disabled = true;
@@ -448,8 +448,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       queued = 0,
       repairs = 0,
       switches = 0,
-      mature = 0,
-      met = 0;
+      latency = 0;
     const packets = [];
     for (const c of data.calls) {
       if (c.arrival > t) {
@@ -459,7 +458,6 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       }
       if (c.source === 0) {
         entered++;
-        if (c.arrival + data.deadline <= t) mature++;
       }
       if (c.source === 2) repairs++;
       if (c.switched) switches++;
@@ -467,8 +465,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
         if (c.last) {
           complete++;
           correct += c.correct;
-          const due = data.first[c.task].arrival + data.deadline;
-          if (c.correct && due <= t && c.done <= due) met++;
+          latency += c.done - data.first[c.task].arrival;
         }
       } else if (c.start <= t) {
         active[c.pool][c.replica].push({
@@ -488,7 +485,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       t ? (correct / t).toFixed(2) : "—",
       complete ? ((correct / complete) * 100).toFixed(1) + "%" : "—",
     );
-    figures.push(mature ? ((met / mature) * 100).toFixed(1) + "%" : "—");
+    figures.push(complete ? (latency / complete).toFixed(2) + " s" : "—");
     figures.forEach((v, i) => {
       if (values[i].textContent !== v) values[i].textContent = v;
     });
@@ -496,7 +493,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       ? "完成覆盖率 " + ((complete / entered) * 100).toFixed(1) + "%"
       : "尚无到达任务";
     values[6].title = "答对 " + correct + " / 已完成 " + complete;
-    values[7].title = mature ? "按时且答对 " + met + " / 到期 " + mature : "尚无任务到期";
+    values[7].title = "已完成任务从进入到最终回答的平均耗时，含排队和重试";
     drawNetwork(t, packets);
   }
 

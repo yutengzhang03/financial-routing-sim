@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .custom import model_table
+from week2.switch.policy import Config
 from week2.switch.web import generate, defaults, examples
 
 ROOT = Path(__file__).parent
@@ -18,8 +19,6 @@ FILES = {
     "/cluster.js": ("text/javascript; charset=utf-8", ROOT / "static/cluster.js"),
     "/users.png": ("image/png", ROOT.parent / "switch/results/users.png"),
     "/tradeoff.png": ("image/png", ROOT.parent / "switch/results/tradeoff.png"),
-    "/layouts.png": ("image/png", ROOT.parent / "switch/results/layouts.png"),
-    "/controls.png": ("image/png", ROOT.parent / "switch/results/controls.png"),
     "/brief.pdf": ("application/pdf", ROOT.parent / "switch/results/brief.pdf"),
     "/trace.json": ("application/json", ROOT.parent / "d5/trace.json"),
 }
@@ -50,7 +49,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
             self.reply("application/json", json.dumps(defaults()).encode())
             return
         if self.path == "/models.json":
-            self.reply("application/json", json.dumps(model_table()).encode())
+            self.reply("application/json", json.dumps(model_table(Config().layout)).encode())
             return
         resource = FILES.get(urlsplit(self.path).path)
         if not resource or not resource[1].is_file():

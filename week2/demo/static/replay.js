@@ -95,7 +95,7 @@ function controls() {
         "T" +
         trace.sample +
         " · 参考答案"
-      : "ConvFinQA · 种子 101 · 按时正确率仅统计已满 60 秒的任务";
+      : "ConvFinQA · 种子 101 · 实时耗时和准确率按已完成任务计算";
 }
 
 function seek(t, play = false) {

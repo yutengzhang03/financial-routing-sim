@@ -2,7 +2,7 @@
 
 **当前分支 w2-switch** · [一页汇报](week2/switch/results/brief.pdf) · [实验报告](week2/switch/README.md) · [四周计划](PLAN.md)
 
-在仓库根目录运行 `python3 -m week2.demo`，打开 [本机演示](http://127.0.0.1:8951)。运行只需 Python 3.10+ 标准库。右上角“规模实验”提供四张图。[演示说明](week2/demo/README.md)
+在仓库根目录运行 `python3 -m week2.demo`，打开 [本机演示](http://127.0.0.1:8951)。运行只需 Python 3.10+ 标准库。右上角“规模实验”可查看固定 28/16/4 卡下的平均耗时和模拟准确率。[演示说明](week2/demo/README.md)
 
 **第二周第一阶段**保留同模型多轮基线。[一页简报](week2/d5/week2-brief.pdf) · [三模型服务参数](week2/README.md) · [分池基线](week2/d3/README.md) · [原混跑与速度敏感性](week2/d4/README.md)
 

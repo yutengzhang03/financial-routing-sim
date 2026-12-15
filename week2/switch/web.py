@@ -99,7 +99,6 @@ def replay(users, cfg):
         users=users,
         rate=users / 60,
         horizon=cfg.horizon,
-        deadline=cfg.deadline,
         cases=[t.case for t in tasks],
         calls=events,
         reference=reference(plans),
