@@ -1,0 +1,259 @@
+{
+  "center": {
+    "target": 0.95,
+    "reliability": 0.8,
+    "ideal": false,
+    "predict_queue": true,
+    "predict_cache": true,
+    "router_ms": 8.0,
+    "six_only": false
+  },
+  "config": {
+    "policy": "joint",
+    "cards": [
+      28,
+      16,
+      4
+    ],
+    "horizon": 180,
+    "concurrency": 16,
+    "batch": 2048,
+    "prompt": null,
+    "visible": null,
+    "detection": 0.8,
+    "false_alarm": 0.05,
+    "correlation": 0.5,
+    "gap": 1.0,
+    "cache": true,
+    "transfer_ms": 2.0,
+    "retry": true
+  },
+  "actions": [
+    {
+      "model": "L",
+      "level": "off",
+      "tokens": 0,
+      "success": [
+        0.9,
+        0.55,
+        0.2
+      ]
+    },
+    {
+      "model": "L",
+      "level": "on_short",
+      "tokens": 200,
+      "success": [
+        0.94,
+        0.65,
+        0.3
+      ]
+    },
+    {
+      "model": "L",
+      "level": "on_long",
+      "tokens": 400,
+      "success": [
+        0.98,
+        0.8,
+        0.5
+      ]
+    },
+    {
+      "model": "M",
+      "level": "off",
+      "tokens": 0,
+      "success": [
+        0.94,
+        0.74,
+        0.44
+      ]
+    },
+    {
+      "model": "M",
+      "level": "low",
+      "tokens": 100,
+      "success": [
+        0.97,
+        0.82,
+        0.55
+      ]
+    },
+    {
+      "model": "M",
+      "level": "high",
+      "tokens": 400,
+      "success": [
+        0.99,
+        0.93,
+        0.8
+      ]
+    },
+    {
+      "model": "M",
+      "level": "xhigh",
+      "tokens": 800,
+      "success": [
+        0.995,
+        0.95,
+        0.85
+      ]
+    },
+    {
+      "model": "H",
+      "level": "off",
+      "tokens": 0,
+      "success": [
+        0.98,
+        0.9,
+        0.75
+      ]
+    },
+    {
+      "model": "H",
+      "level": "high",
+      "tokens": 400,
+      "success": [
+        0.99,
+        0.97,
+        0.95
+      ]
+    },
+    {
+      "model": "H",
+      "level": "max",
+      "tokens": 800,
+      "success": [
+        0.995,
+        0.985,
+        0.975
+      ]
+    }
+  ],
+  "variants": {
+    "six": {
+      "target": 0.95,
+      "reliability": 0.8,
+      "ideal": false,
+      "predict_queue": true,
+      "predict_cache": true,
+      "router_ms": 8.0,
+      "six_only": true
+    },
+    "no_cache_prediction": {
+      "target": 0.95,
+      "reliability": 0.8,
+      "ideal": false,
+      "predict_queue": true,
+      "predict_cache": false,
+      "router_ms": 8.0,
+      "six_only": false
+    },
+    "no_queue_prediction": {
+      "target": 0.95,
+      "reliability": 0.8,
+      "ideal": false,
+      "predict_queue": false,
+      "predict_cache": true,
+      "router_ms": 8.0,
+      "six_only": false
+    },
+    "noisy": {
+      "target": 0.95,
+      "reliability": 0.6,
+      "ideal": false,
+      "predict_queue": true,
+      "predict_cache": true,
+      "router_ms": 8.0,
+      "six_only": false
+    },
+    "more_precise": {
+      "target": 0.95,
+      "reliability": 0.95,
+      "ideal": false,
+      "predict_queue": true,
+      "predict_cache": true,
+      "router_ms": 8.0,
+      "six_only": false
+    },
+    "long": {
+      "target": 0.95,
+      "reliability": 0.8,
+      "ideal": false,
+      "predict_queue": true,
+      "predict_cache": true,
+      "router_ms": 8.0,
+      "six_only": false
+    },
+    "long_blind": {
+      "target": 0.95,
+      "reliability": 0.8,
+      "ideal": false,
+      "predict_queue": true,
+      "predict_cache": false,
+      "router_ms": 8.0,
+      "six_only": false
+    }
+  },
+  "prior": {
+    "lookup": [
+      81,
+      19,
+      9
+    ],
+    "math": [
+      23,
+      81,
+      47
+    ],
+    "ratio": [
+      1,
+      20,
+      50
+    ]
+  },
+  "targets": [
+    0.9,
+    0.91,
+    0.92,
+    0.93,
+    0.94,
+    0.945,
+    0.95,
+    0.955,
+    0.96,
+    0.965,
+    0.97,
+    0.975,
+    0.98,
+    0.99
+  ],
+  "users": [
+    60,
+    300,
+    450,
+    600,
+    750,
+    900,
+    1050,
+    1200,
+    1500,
+    1800,
+    2400
+  ],
+  "seeds": [
+    101,
+    102,
+    103,
+    104,
+    105
+  ],
+  "baseline_commit": "0d2a15b",
+  "hashes": {
+    "cases.json": "20d9566b9d3f7298b48744ff4d9d1b66a88e290221a1981f877ce2d98de54db5",
+    "runs.csv": "0e4b9102b1793b5547afc0bd10c933cb5e97bbd9c82c7e80c8dcc221c929762c",
+    "workflows.json": "6a51d6cb7f247b5c8515b1fc5505f32738e45ba0195ebc343e81be2df350e13e",
+    "turn_lengths.csv": "74739c1ddb2107a060e92b30b2c0a8600be5f2d69265add88d12d8c4e5eaa23b",
+    "prefixes.csv": "39b0a0ed3177894584869c08f118f936afe0e94d7e28dc5496893578e5092d6c"
+  }
+}

@@ -6,7 +6,10 @@ const tiers = [
 ];
 const tones = { low: "#5de2ca", high: "#b398ff", repair: "#ffb568", upgrade: "#75baff" };
 const sources = ["首轮提问", "原池续答", "失败重试", "跨池切换"];
+const predictive = (policy) => ["predict", "ideal"].includes(policy);
 const policies = {
+  predict: "模拟难度信号，按质量约束选择期望耗时最短的方案。",
+  ideal: "已知模拟成功概率，按当前快照逐步求解。",
   joint: "按当前问句选择模型与思考档位，重试时升级。",
   model: "按当前问句换模型，始终使用轻档。",
   entry: "首问定模型，全程轻档。",
@@ -21,7 +24,7 @@ const policies = {
   L: "全程小模型高档。",
 };
 const loads = { light: 300, near: 900, heavy: 1500 };
-const defaults = { users: 900, input: null, visible: null, horizon: 180, gap: 1, cache: true };
+const defaults = { users: 900, input: null, visible: null, horizon: 180, gap: 1, cache: true, target: 95 };
 const field = (k) => $(k === "cache" ? "warm" : k);
 const editable = Object.keys(defaults);
 const baseCards = tiers.map((tier) => tier.cards);
@@ -107,12 +110,27 @@ function allocationControl(commit) {
 function unpack(raw) {
   // Timestamps are microseconds. Waiting calls and unfinished calls have open ends.
   const calls = raw.calls.map(
-    ([task, turn, pool, replica, high, arrival, start, done, last, correct, retry, switched, cached]) => ({
+    ([
       task,
       turn,
       pool,
       replica,
-      level: (high ? "高档" : "轻档") + (retry ? " · 重试" : "") + (switched ? " · 跨池" : ""),
+      high,
+      arrival,
+      start,
+      done,
+      last,
+      correct,
+      retry,
+      switched,
+      cached,
+      level,
+    ]) => ({
+      task,
+      turn,
+      pool,
+      replica,
+      level: (level ?? (high ? "高档" : "轻档")) + (retry ? " · 重试" : "") + (switched ? " · 跨池" : ""),
       effort: retry ? "repair" : high ? "high" : "low",
       switched,
       correct,
@@ -124,7 +142,9 @@ function unpack(raw) {
       source: retry ? 2 : turn === 1 ? 0 : switched ? 3 : 1,
     }),
   );
-  const first = calls.filter((c) => c.source === 0);
+  const first = raw.arrivals
+    ? raw.arrivals.map((t) => ({ arrival: t / 1e6 }))
+    : calls.filter((c) => c.source === 0);
   return { calls, first, cases: raw.cases, rate: raw.rate, horizon: raw.horizon };
 }
 
@@ -243,6 +263,9 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
   let draft, initial;
   function restoreForm(config, reference) {
     draft = { ...config };
+    const smart = predictive($("policy").value);
+    $("target-field").hidden = !smart;
+    $("gap").parentElement.hidden = smart;
     for (const k of editable)
       field(k).value = k === "cache" ? Number(draft.cache) : (draft[k] ?? reference[k]);
     $("request-rate").value = (draft.users / 60).toFixed(2);
@@ -302,10 +325,13 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     const key = JSON.stringify(params);
     if (cache.has(key)) return cache.get(key);
     if (!presets) presets = await (await fetch("/defaults.json")).json();
-    const response = await fetch("/simulate", {
+    const request = { ...params };
+    if (predictive(policy)) request.gap = 1;
+    else delete request.target;
+    const response = await fetch(predictive(policy) ? "/predict" : "/simulate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: key,
+      body: JSON.stringify(request),
     });
     if (!response.ok) throw new Error(response.status === 400 ? await response.text() : "仿真生成失败");
     const raw = await response.json();
@@ -341,7 +367,9 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       ],
       ["组批 / 缓存", "16 条 · 2,048 token · " + (cfg.cache ? "同档同副本 30 秒" : "冷启动")],
       ["核查 / 重试", "检出 80% · 误报 5% · 每步至多重试 1 次"],
-      ["切换 / 能力差距", "2 ms + 传输 + 完整预填充 · " + cfg.gap + "×"],
+      predictive(cfg.policy)
+        ? ["预测门槛 / 决策", cfg.target + "% · 8 ms / 次 · 最多 100 种方案"]
+        : ["切换 / 能力差距", "2 ms + 传输 + 完整预填充 · " + cfg.gap + "×"],
     ];
   }
 
@@ -420,6 +448,8 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     ctx.font = "600 " + (small ? 12 : 15) + 'px -apple-system, "PingFang SC", sans-serif';
     ctx.fillText(
       {
+        predict: "概率路由",
+        ideal: "理想概率",
         joint: "联合路由",
         model: "模型选择",
         entry_step: "逐步选档",
@@ -449,6 +479,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       repairs = 0,
       switches = 0,
       latency = 0;
+    while (entered < data.first.length && data.first[entered].arrival <= t) entered++;
     const packets = [];
     for (const c of data.calls) {
       if (c.arrival > t) {
@@ -456,9 +487,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
         packets.push(c);
         continue;
       }
-      if (c.source === 0) {
-        entered++;
-      }
+
       if (c.source === 2) repairs++;
       if (c.switched) switches++;
       if (c.done <= t) {
@@ -508,7 +537,8 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       $("settings").disabled = false;
       const cfg = data.params;
       $("seq-note").textContent = "每列一个副本 · 每副本最多 16 条并发";
-      $("policy-note").textContent = policies[cfg.policy];
+      $("policy-note").textContent =
+        (predictive(cfg.policy) ? cfg.target + "% 门槛 · " : "") + policies[cfg.policy];
       $("length-note").textContent =
         "输入 " +
         fmt(cfg.input ?? data.reference.input) +

@@ -51,8 +51,10 @@ export function particle(ctx, x, y, tone, r = 3) {
   ctx.restore();
 }
 
-const strategies = { joint: "联合切换", entry_step: "只调思考强度", cascade: "失败级联" };
+const rules = { joint: "联合切换", entry_step: "只调思考强度", cascade: "失败级联" };
 const names = { H: "DeepSeek-V4-Flash", M: "Qwen4-35B-A3B", L: "Qwen3.5-4B" };
+const predictive = { predict: "模拟概率", ideal: "理想概率", joint: "规则联合" };
+let strategies = predictive;
 let example, turns;
 const colors = { low: "#5de2ca", high: "#b398ff", repair: "#ffb568" };
 const fmt = (n) => n.toLocaleString("en-US");
@@ -175,7 +177,7 @@ function select(key, time, autoplay) {
       '<span class="step-label">' +
       ("第 " + c.turn + " 轮" + (repair ? "重试" : "")) +
       '<span class="level">' +
-      (c.model + " · " + (c.level === "high" ? "高" : "轻")) +
+      (c.model + " · " + c.effort.replace("on_", "")) +
       "</span></span>" +
       '<span class="orb">' +
       icon(repair ? "restart" : type) +
@@ -201,7 +203,15 @@ function showCall(index) {
   $("current-model").textContent = names[c.model];
   $("replica").textContent = c.model + "-" + String(c.replica).padStart(2, "0") + " · " + c.effort;
   let reason;
-  if (c.retry) reason = prev.correct ? "模拟核查误报，重新执行。" : "核查检出错误，重试一次。";
+  $("decision").hidden = !(c.decision || (c.retry && prev?.decision));
+  if (c.decision) {
+    const d = c.decision;
+    reason =
+      d.p_final + 1e-12 < d.target
+        ? "无达标方案，优先最高成功率。"
+        : "预计成功 " + (100 * d.p_final).toFixed(1) + "% · " + d.expected_s.toFixed(2) + " 秒。";
+    if (d.backup) reason += "检出异常后用 " + d.backup + "。";
+  } else if (c.retry) reason = prev.correct ? "模拟核查误报，重新执行。" : "核查检出错误，重试一次。";
   else if (current === trace.scenarios.cascade) reason = "先用小模型轻档，检出错误后再升级。";
   else if (current === trace.scenarios.entry_step) reason = "首问绑定模型，本轮按问句选择思考档。";
   else
@@ -225,6 +235,65 @@ function showCall(index) {
     stat("排队时间", ((c.start - c.arrival) * 1000).toFixed(0) + " ms");
 }
 
+$("decision").onclick = () => {
+  playback(false);
+  const call = current.calls[active];
+  const d = call.decision || current.calls[active - 1].decision;
+  const pct = (x) => (100 * x).toFixed(2) + "%";
+  const sec = (x) => x.toFixed(3) + "s";
+  $("decision-title").textContent =
+    "第 " + call.turn + " 轮 · " + (current === trace.scenarios.ideal ? "理想概率" : "模拟概率");
+  $("decision-meta").textContent =
+    "单步门槛 " +
+    pct(d.target) +
+    " · 难度分类置信度 " +
+    pct(d.confidence) +
+    " · " +
+    d.options +
+    " 种执行方案";
+  let stay = "";
+  if (d.previous) {
+    if (d.stay_s === null)
+      stay = d.p_final + 1e-12 < d.target ? "无方案达标，按最高成功率回退" : "沿用原模型无法达标";
+    else if (d.previous[0] !== d.action[0])
+      stay = "比留在 " + d.previous[0] + " 池预计节省 " + sec(d.switch_gain_s);
+    else stay = "当前模型仍是最优选择";
+  }
+  $("decision-result").textContent =
+    d.action + " · " + pct(d.p_final) + " · " + sec(d.expected_s) + (stay ? "　" + stay : "");
+  $("candidates").innerHTML = d.candidates
+    .map((r) => {
+      const cls = r.action === d.action ? "chosen" : r.p_final + 1e-12 < d.target ? "below" : "";
+      return (
+        '<tr class="' +
+        cls +
+        '">' +
+        [
+          r.action,
+          pct(r.p_first),
+          r.backup || "—",
+          pct(r.p_final),
+          sec(r.wait_s),
+          fmt(r.input - r.cache),
+          sec(r.expected_s),
+        ]
+          .map((v) => "<td>" + v + "</td>")
+          .join("") +
+        "</tr>"
+      );
+    })
+    .join("");
+  $("decision-cost").textContent =
+    "预计首答 " +
+    sec(d.first_s) +
+    " · 其中预填充 " +
+    sec(d.prefill_s) +
+    " · 命中 " +
+    fmt(d.cache) +
+    " token" +
+    (d.backup ? " · 重试 " + pct(d.trigger) + " × " + sec(d.backup_s) : " · 无重试");
+  $("explanation").showModal();
+};
 function flow(index) {
   const { ctx, w, h } = surface($("flow"));
   const tiny = matchMedia("(max-width:660px)").matches;
@@ -294,7 +363,13 @@ function drawTask() {
     }
     if (i === focus && !complete) {
       node.querySelector(".answer b").textContent =
-        t < c.begin ? "传递中" : t < c.start - calls[0].arrival ? "排队中" : c.retry ? "重试中" : "推理中";
+        t < c.begin
+          ? "传递中"
+          : t < c.start - (current.origin ?? calls[0].arrival)
+            ? "排队中"
+            : c.retry
+              ? "重试中"
+              : "推理中";
       node.style.setProperty("--arc", Math.max(0, (100 * (t - c.begin)) / (c.finish - c.begin)) + "%");
     }
   });
@@ -459,31 +534,33 @@ function showExample(item) {
   $("unit").textContent = "点击时间轴定位 · " + example.unit;
   $("scenarios").replaceChildren();
   $("lanes").replaceChildren();
+  strategies = $("series").value === "predict" ? predictive : rules;
   for (const scenario of Object.values(trace.scenarios)) {
-    const origin = scenario.calls[0].arrival;
+    const origin = scenario.origin ?? scenario.calls[0].arrival;
     for (const c of scenario.calls) {
       c.begin = c.arrival - origin;
       c.finish = c.done - origin;
     }
   }
-  longestDuration = Math.max(...Object.values(trace.scenarios).map((s) => s.latency_s));
+  longestDuration = Math.max(...Object.keys(strategies).map((k) => trace.scenarios[k].latency_s));
   timeline();
-  select("joint", 0, !matchMedia("(prefers-reduced-motion: reduce)").matches);
+  select(Object.keys(strategies)[0], 0, !matchMedia("(prefers-reduced-motion: reduce)").matches);
 }
 let baseAllocation;
 async function init() {
-  const [items, models] = await Promise.all(
-    ["examples", "models"].map(async (key) => {
+  const [items, models, decisions] = await Promise.all(
+    ["examples", "models", "decisions"].map(async (key) => {
       const response = await fetch("/" + key + ".json");
       if (!response.ok) throw new Error(key);
       return response.json();
     }),
   );
   for (const item of items) {
+    Object.assign(item.scenarios, decisions[item.id]);
     const e = examples[item.id];
     $("case").add(new Option(e.company + " · " + e.topic, item.id));
   }
-  $("case").onchange = () => showExample(items.find((t) => t.id === $("case").value));
+  $("series").onchange = $("case").onchange = () => showExample(items.find((t) => t.id === $("case").value));
   baseAllocation = models.map((m) => [m.cards, m.replicas]);
   $("models").innerHTML = models
     .map(

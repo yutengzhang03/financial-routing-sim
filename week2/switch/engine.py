@@ -116,6 +116,9 @@ class Clock:
             serial=self.push(t + tick * span, r),
         )
 
+    def successor(self, call, now):
+        return call.next
+
     def finish(self, r, t, cut=False):
         p = r.phase
         elapsed = t - p["start"]
@@ -137,14 +140,14 @@ class Clock:
                 continue
             c.end = t
             r.active.remove(c)
-            child = c.next
+            child = self.successor(c, t)
             if not child:
                 continue
             if child.shared:
                 length = min(c.prompt, child.prompt - 1, child.shared) // 16 * 16
                 if length and state_bytes(r.profile, length, 16) <= PREFIX_SLOT:
                     r.cache = (child, t, length)
-            self.push(t + child.transfer, None if child.switch else r, child)
+            self.push(t + child.transfer + getattr(child, "routing_s", 0.), None if child.switch else r, child)
         self.schedule(r, t)
 
     def run(self, plans):

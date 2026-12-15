@@ -7,11 +7,17 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .custom import model_table
+from week2.predict.web import generate as predict
 from week2.switch.policy import Config
 from week2.switch.web import generate, defaults, examples
 
 ROOT = Path(__file__).parent
+PREDICT = ROOT.parent / "predict/results"
 FILES = {
+    "/decisions.json": ("application/json", PREDICT / "examples.json"),
+    "/prediction.png": ("image/png", PREDICT / "prediction.png"),
+    "/frontier.png": ("image/png", PREDICT / "frontier.png"),
+    "/combined.pdf": ("application/pdf", PREDICT / "week2.pdf"),
     "/": ("text/html; charset=utf-8", ROOT / "static/index.html"),
     "/style.css": ("text/css; charset=utf-8", ROOT / "static/style.css"),
     "/replay.js": ("text/javascript; charset=utf-8", ROOT / "static/replay.js"),
@@ -28,14 +34,15 @@ for path in (ROOT / "data").glob("*.json.gz"):
 
 class ReplayHandler(BaseHTTPRequestHandler):
     def do_POST(self):
-        if self.path != "/simulate":
+        if self.path not in ("/simulate", "/predict"):
             self.send_error(404)
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
             if self.headers.get_content_type() != "application/json" or not 0 < size <= 2048:
                 raise ValueError("参数格式错误。")
-            body = generate(json.loads(self.rfile.read(size)))
+            run = predict if self.path == "/predict" else generate
+            body = run(json.loads(self.rfile.read(size)))
         except ValueError as e:
             self.reply("text/plain; charset=utf-8", str(e).encode(), status=400)
             return
@@ -74,7 +81,7 @@ class ReplayHandler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8951)
+    parser.add_argument("--port", type=int, default=8952)
     with ThreadingHTTPServer(("127.0.0.1", parser.parse_args().port), ReplayHandler) as server:
         print(f"Finroute Studio · W2   http://127.0.0.1:{server.server_port}", flush=True)
         try:

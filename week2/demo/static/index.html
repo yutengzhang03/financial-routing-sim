@@ -36,13 +36,19 @@
               ></label>
             </div>
           </div>
-          <div class="chooser" id="scenarios" aria-label="回放方案"></div>
+          <div class="scenario-controls">
+            <select id="series" aria-label="案例对照组">
+              <option value="predict">预测路由</option>
+              <option value="rules">原规则组</option>
+            </select>
+            <div class="chooser" id="scenarios" aria-label="回放方案"></div>
+          </div>
         </div>
         <article class="stage">
           <div class="bar">
             <div class="bind">
               <i data-icon="chip"></i> <span id="current-model"></span> <span class="sep"></span
-              ><span id="replica"></span>
+              ><span id="replica"></span><button id="decision" hidden>查看决策 ↗</button>
             </div>
             <div class="key">
               <span class="low"><i></i>轻思考</span><span class="high"><i></i>高思考</span
@@ -123,11 +129,15 @@
             </div>
             <label
               >路由策略<select id="policy">
-                <optgroup label="同首问 · 2 × 2 对照">
+                <optgroup label="质量约束 · 十档">
+                  <option value="predict" selected>模拟概率路由</option>
+                  <option value="ideal">理想概率路由</option>
+                </optgroup>
+                <optgroup label="固定规则">
                   <option value="entry">固定模型与轻档</option>
                   <option value="entry_step">只调思考强度</option>
                   <option value="model">只换模型</option>
-                  <option value="joint" selected>联合切换</option>
+                  <option value="joint">规则联合切换</option>
                 </optgroup>
                 <optgroup label="其他规则">
                   <option value="task">任务级路由</option>
@@ -210,6 +220,18 @@
             </select></label
           >
         </div>
+        <label class="risk-setting" id="target-field"
+          >单步成功率门槛（%）
+          <select id="target">
+            <option>90</option>
+            <option>93</option>
+            <option selected>95</option>
+            <option>96</option>
+            <option>97</option>
+            <option>98</option>
+            <option>99</option>
+          </select></label
+        >
         <label class="risk-setting"
           >持续时长<select id="horizon">
             <option value="90">90 秒</option>
@@ -249,7 +271,7 @@
       <table>
         <tbody id="assumptions"></tbody>
       </table>
-      <h3>单步正确率假设 · 基准情景</h3>
+      <h3>原六档正确率假设 · 基准情景</h3>
       <table>
         <thead>
           <tr>
@@ -281,8 +303,35 @@
         </tbody>
       </table>
       <p>
-        ConvFinQA 120 段、427 轮。公开题目与分词长度，质量和时延采用理论仿真。每步最多重试一次，跨池重建前缀。
+        新增 L/off、M/off、M/xhigh、H/max，详见合并汇报与实验报告。ConvFinQA 120 段、427
+        轮。质量和时延为仿真假设。
       </p>
+    </dialog>
+    <dialog id="explanation">
+      <div class="dialog-heading">
+        <h2 id="decision-title">十档决策</h2>
+        <button class="close" aria-label="关闭">×</button>
+      </div>
+      <p id="decision-meta"></p>
+      <div id="decision-result"></div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>首选模型 / 档位</th>
+              <th>首次成功</th>
+              <th>备选重试</th>
+              <th>综合成功</th>
+              <th>预计排队</th>
+              <th>需预填充</th>
+              <th>期望耗时</th>
+            </tr>
+          </thead>
+          <tbody id="candidates"></tbody>
+        </table>
+      </div>
+      <p id="decision-cost"></p>
+      <p>每行保留该首选下的最佳方案。质量门槛约束当前一步，时间包含路由判断和可能的重试。灰色行低于门槛。</p>
     </dialog>
     <dialog id="results">
       <div class="dialog-heading">
@@ -290,13 +339,15 @@
         <button class="close" aria-label="关闭">×</button>
       </div>
       <div id="figure-tabs" class="chooser">
-        <button aria-pressed="true" data-fig="users">用户规模与表现</button>
-        <button data-fig="tradeoff">900 人策略对比</button>
+        <button aria-pressed="true" data-fig="prediction">预测路由</button>
+        <button data-fig="frontier">质量门槛</button>
+        <button data-fig="users">规则基线</button><button data-fig="tradeoff">七种对照</button>
       </div>
       <img id="figure" alt="五个配对种子的用户规模对比图" />
       <p>
         固定 28 / 16 / 4 卡 · 五个种子均值 · 全部任务跟踪到完成 ·
-        <a href="/brief.pdf" target="_blank">打开单页汇报 ↗</a>
+        <a href="/combined.pdf" target="_blank">两阶段汇报 ↗</a> ·
+        <a href="/brief.pdf" target="_blank">原简报 ↗</a>
       </p>
     </dialog>
     <script type="module" src="/replay.js"></script>
