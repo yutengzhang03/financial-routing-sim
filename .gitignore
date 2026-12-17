@@ -20,5 +20,5 @@ outputs/
 # Disposable smoke outputs; full synthetic week1/results are versioned.
 week1/results-quick/
 
-week1_batch/results-quick/
-week1_batch/results/checkpoint.jsonl
+week1/batch/results-quick/
+week1/batch/results/checkpoint.jsonl

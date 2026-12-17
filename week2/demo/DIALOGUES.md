@@ -1,6 +1,6 @@
 # 模拟多轮金融问答
 
-[抽样与分类图](results/dialogues.png) · [25 次回放明细](results/dialogues.csv) · [切换前备份](../../archive/W2-before-user-dialogues.zip)
+[抽样与分类图](results/dialogues.png) · [25 次回放明细](results/dialogues.csv)
 
 ## 怎样看回放
 

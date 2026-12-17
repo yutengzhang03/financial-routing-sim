@@ -1,5 +1,9 @@
 # 第一周：48×H100 单轮金融请求仿真
 
+[动态演示](demo/README.md) · [连续组批](batch/README.md) · [三模型调研](../docs/THREE_TIER.md)
+
+## 单轮基线
+
 **先看 [结果报告](results/REPORT.md) 或本地打开 [交互报告](results/report.html)。** 所有系统指标均为仿真；没有执行模型、租GPU或生成正确率标签。
 
 ## 复现

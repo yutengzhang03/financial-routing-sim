@@ -5,8 +5,8 @@ from functools import lru_cache
 from random import Random
 from threading import Lock
 
-from week2.day4 import BASE_ERROR, CASES, FACTORS, LAYOUT, RATES, SETTINGS, Scenario, cohort, execute
-from week2.replay import profiles
+from week2.baseline.day4 import BASE_ERROR, CASES, FACTORS, LAYOUT, RATES, SETTINGS, Scenario, cohort, execute
+from week2.baseline.replay import profiles
 from week2.batching import DEFAULT_CAPS, REFERENCE_CONTEXT, RESERVE_CONTEXT, STEP_SECONDS, decode_time, memory_limit
 
 from .build import SEED, pack

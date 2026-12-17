@@ -2,11 +2,11 @@
 
 from functools import lru_cache
 
-from demo.three_tier import step_time
+from week1.demo.three_tier import step_time
 from week1.profiles import decode_tps
-from week1_batch.service import state_bytes
-from week2.day4 import PREFIX_SLOT
-from week2.replay import profiles
+from week1.batch.service import state_bytes
+from week2.baseline.day4 import PREFIX_SLOT
+from week2.baseline.replay import profiles
 
 PROFILES = profiles()
 # Conservative memory envelope vs. typical short-context decode service.

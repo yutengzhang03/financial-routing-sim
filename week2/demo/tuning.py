@@ -9,7 +9,7 @@ from week2.switch.mix import CARDS, DEFAULT_MIX, workload
 from week2.switch.policy import Config, stream
 from week2.predict.engine import Options, simulate
 from week2.switch.pressure import pressure
-from week2.allocation.scan import slope
+from week2.studies.allocation.scan import slope
 from itertools import accumulate
 from math import ceil
 from week2.demo.verification import DEFAULT_PERCENT

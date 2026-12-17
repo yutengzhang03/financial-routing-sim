@@ -1,0 +1,25 @@
+{
+  "report_source_sha256": "61940c6371f5d2fbc8cd984e9dda3db884233547ece5dec2b4d73b27b2ddbff2",
+  "numeric_results_modified": false,
+  "input_sha256": {
+    "summary.json": "10399ba8e28f4e1ed2a8ed80a04205bf9158bfbb9e797fd1785d4df447364ae2",
+    "runs.json": "e31eec2e0a9d21bbca962645245815e3958dbbe95b124b97d1cd8f74f42bdfe7",
+    "config_snapshot.json": "887a86fce91daf4c16498a24edcb57dbe24616fce64d9b51247db79f2be619e1"
+  },
+  "artifact_sha256": {
+    "report.html": "48d745fe47c248325edf6adfd21982530dbf1a9d6737849861775fc3e465a633",
+    "REPORT.md": "5c78754d57a2fbc420a05bf495fdd7c608f1f6b6d074c2de86328f1b49c40815",
+    "figures/batch_wait.png": "19d1451b99992c5f81d357811f00a833c131f0ae001088af1202644fc0b3ba73",
+    "figures/batch_wait.svg": "a4a938af5e9a7927a8c804b56abe910ad85df4b544b430436ea890bcd9e1b0ca",
+    "figures/comparison.png": "3af5c78a92335a4b1b96c13803769b283c92ffba545ddd558caa0d28202efa6b",
+    "figures/comparison.svg": "3aa6e65ab21a870b2311eb7b49f6981c392e3a192587dc799e889b56169e5f7a",
+    "figures/latency.png": "2707664c885ec4b845894be5f3fb2363c0d6a1b63592ac687d94105289a28cba",
+    "figures/latency.svg": "9029c65b13c621a6dff477f2bbaebeafe9c8b26890efc3e7f5670c28805f3748",
+    "figures/scheduler_limits.png": "41e436aa776742875fc877a4a58902d4c2d8e684482bc257157fb1b98d4169c8",
+    "figures/scheduler_limits.svg": "1b8d453104bda051828bcb3640e0e4593f6103094d81195e1c16c47c9ec398cf",
+    "figures/state_service.png": "e2c376faf908c38f7487a1c9fa4957021e5bbac4744373caffea559c223e77ad",
+    "figures/state_service.svg": "df997aaea897b58f1c23e7d12058d8ac4c81ba5138aa9f1edd556948fddab230",
+    "figures/throughput.png": "3c7a8d143ac431eb8cd66f03f4eb58e941ff6295651ad30bbae71539c1028974",
+    "figures/throughput.svg": "f974d63d8aaa38c907508c8adaf79b35951e2ba86edf28a6e4f4c2be43e5d42d"
+  }
+}

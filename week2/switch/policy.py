@@ -6,11 +6,11 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
-from week2.day3 import SETTINGS
+from week2.baseline.day3 import SETTINGS
 from week2.batching import DEFAULT_CAPS
 from week2.lengths import sample, prompt_length, prefix_length, budget_key
-from week2.day4 import PREFIXES, RATES
-from week2.replay import Task
+from week2.baseline.day4 import PREFIXES, RATES
+from week2.baseline.replay import Task
 
 ROOT = Path(__file__).parent
 BANK = json.loads((ROOT / "cases.json").read_text())

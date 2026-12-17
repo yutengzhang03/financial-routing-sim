@@ -11,7 +11,7 @@ from week2.switch.policy import Config, steps_for, stream
 from week2.switch.mix import CARDS, DEFAULT_MIX
 from week2.switch.conversation import MIX, RELIABILITY, incoming
 from week2.predict.engine import simulate, Options
-from week2.allocation.scan import slope
+from week2.studies.allocation.scan import slope
 from .verification import DEFAULT_TARGET, DEFAULT_PERCENT
 
 

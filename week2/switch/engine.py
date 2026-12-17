@@ -8,8 +8,8 @@ from statistics import fmean
 
 from week2.batching import PROFILES, decode_time
 from week1.engine import percentile
-from week1_batch.service import state_bytes
-from week2.day4 import PREFIX_SLOT, TTL
+from week1.batch.service import state_bytes
+from week2.baseline.day4 import PREFIX_SLOT, TTL
 from .policy import chain
 
 class Replica:

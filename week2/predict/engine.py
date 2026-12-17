@@ -6,8 +6,8 @@ from functools import lru_cache
 from random import Random
 from statistics import fmean
 
-from week1_batch.service import state_bytes
-from week2.day4 import PREFIXES, PREFIX_SLOT, TTL
+from week1.batch.service import state_bytes
+from week2.baseline.day4 import PREFIXES, PREFIX_SLOT, TTL
 from week2.lengths import (
     HIGH,
     max_context,

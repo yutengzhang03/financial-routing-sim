@@ -1,0 +1,9 @@
+{
+  "elapsed_seconds_this_invocation": 307.88,
+  "last_scenario": "comparison__legacy=continuous_reserved__doc_heavy__rps=10",
+  "last_seed": 1103,
+  "policy_runs_completed": 501,
+  "policy_runs_total": 501,
+  "seed_scenarios_completed": 141,
+  "seed_scenarios_total": 141
+}

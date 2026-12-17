@@ -8,7 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 from zipfile import ZipFile
 
-from week2.day3 import digest, split_cases
+from week2.baseline.day3 import digest, split_cases
 from week2.demo.examples import EXAMPLES
 
 ROOT = Path(__file__).parent

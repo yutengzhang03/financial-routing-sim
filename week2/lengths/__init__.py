@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 from random import Random
-from week2.day3 import CASES
+from week2.baseline.day3 import CASES
 
 # Token counts from anchors.py (illustrative user-facing answers in Chinese).
 VISIBLE_SAMPLES = ((31, 37, 46), (62, 62, 76), (74, 112, 120))

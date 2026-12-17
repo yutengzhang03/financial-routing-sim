@@ -6,7 +6,7 @@ import json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from week2.day4 import CASES, DEADLINE, FACTORS, HORIZON, RATES, ROOT, Scenario, cohort, execute
+from week2.baseline.day4 import CASES, DEADLINE, FACTORS, HORIZON, RATES, ROOT, Scenario, cohort, execute
 
 DATA = Path(__file__).with_name("data")
 SEED = 101

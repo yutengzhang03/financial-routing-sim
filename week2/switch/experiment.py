@@ -9,9 +9,9 @@ from dataclasses import asdict, astuple
 from itertools import product
 from statistics import mean
 
-from week2.day3 import SEEDS, csv_write, digest
-from week2.day3_report import interval
-from week2.replay import CONFIG, SOURCE
+from week2.baseline.day3 import SEEDS, csv_write, digest
+from week2.baseline.day3_report import interval
+from week2.baseline.replay import CONFIG, SOURCE
 from .engine import simulate
 from .policy import Config, POLICIES, ROOT, QUALITY, stream
 
@@ -93,7 +93,7 @@ def main():
         length_model=hashlib.sha256((Path(__file__).parents[1]/"lengths/__init__.py").read_bytes()).hexdigest(),
         hashes={
             p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in (ROOT / "cases.json", CONFIG, SOURCE, ROOT.parent / "d4/prefixes.csv")
+            for p in (ROOT / "cases.json", CONFIG, SOURCE, ROOT.parent / "baseline/d4/prefixes.csv")
         },
     )
     (OUT / "config.json").write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n")

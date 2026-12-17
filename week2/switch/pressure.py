@@ -1,7 +1,7 @@
 """Closed-loop stress test. No queue feedback is passed to the workload sampler."""
 
 from random import Random
-from week2.replay import Task
+from week2.baseline.replay import Task
 from .engine import Clock
 from .policy import chain
 from .mix import GROUPS, validate

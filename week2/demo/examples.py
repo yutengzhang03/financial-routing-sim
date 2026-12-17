@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from week2.day5 import LOAD, MODES, SEED, annotation, cohort, execute, extract
+from week2.baseline.day5 import LOAD, MODES, SEED, annotation, cohort, execute, extract
 
 EXAMPLES = {
     "t00097": "Single_MRO/2009/page_139.pdf-1",
@@ -25,7 +25,7 @@ def build(archive):
         record["benchmark"] = annotation(archive, case)
         examples.append(record)
     assert json.loads(json.dumps(examples[0])) == json.loads(
-        (Path(__file__).parents[1] / "d5/trace.json").read_text()
+        (Path(__file__).parents[1] / "baseline/d5/trace.json").read_text()
     )
     Path(__file__).with_name("examples.json").write_text(json.dumps(examples, indent=2) + "\n")
 

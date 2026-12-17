@@ -10,7 +10,7 @@ from week2.switch.policy import Config, stream
 from week2.switch.mix import CARDS
 from week2.switch.conversation import incoming, MIX, RELIABILITY
 from week2.predict.engine import simulate, Options
-from week2.allocation.scan import slope
+from week2.studies.allocation.scan import slope
 from .verification import DEFAULT_TARGET, DEFAULT_PERCENT
 
 OUT = Path(__file__).with_name("results")

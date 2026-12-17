@@ -2,7 +2,7 @@
 
 # 期望耗时路由的质量门槛与解题率
 
-[联合对照图](results/tuning.png) · [90 次配对回放](results/tuning.csv) · [调整前备份](../../archive/W2-before-joint-tuning.zip)
+[联合对照图](results/tuning.png) · [90 次配对回放](results/tuning.csv)
 
 ## 演示方式
 

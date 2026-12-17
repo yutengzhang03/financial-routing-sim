@@ -22,7 +22,7 @@ FILES = {
     "/dialogues.png": ("image/png", ROOT / "results/dialogues.png"),
     "/refinement.png": ("image/png", ROOT / "results/refinement.png"),
     "/tuning.png": ("image/png", ROOT / "results/tuning.png"),
-    "/mix.png": ("image/png", ROOT.parent / "answer_mix/results/comparison.png"),
+    "/mix.png": ("image/png", ROOT.parent / "studies/answer_mix/results/comparison.png"),
     "/prediction.png": ("image/png", PREDICT / "prediction.png"),
     "/frontier.png": ("image/png", PREDICT / "frontier.png"),
     "/combined.pdf": ("application/pdf", PREDICT / "week2.pdf"),

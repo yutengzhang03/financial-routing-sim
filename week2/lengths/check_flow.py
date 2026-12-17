@@ -5,7 +5,7 @@ from itertools import accumulate, product
 from math import ceil
 from pathlib import Path
 from statistics import mean
-from week2.day3 import csv_write
+from week2.baseline.day3 import csv_write
 from week2.predict.engine import simulate, Options
 from week2.switch.policy import stream, Config
 

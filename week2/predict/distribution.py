@@ -4,7 +4,7 @@ from concurrent.futures import ProcessPoolExecutor
 from itertools import product
 from statistics import mean
 
-from week2.allocation.scan import test as load_test
+from week2.studies.allocation.scan import test as load_test
 from week2.switch.policy import Config, BANK, stream
 from .engine import simulate
 from .solver import ACTIONS

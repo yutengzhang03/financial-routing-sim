@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from random import Random
 import re
 
-from week2.replay import Task
+from week2.baseline.replay import Task
 from .policy import BANK, stream
 from .mix import CLASS, DEFAULT_MIX, workload, validate
 

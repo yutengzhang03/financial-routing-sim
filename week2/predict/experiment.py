@@ -11,11 +11,11 @@ from itertools import product
 from pathlib import Path
 from statistics import mean
 
-from week2.day3 import SEEDS, csv_write, digest
-from week2.day3_report import interval
+from week2.baseline.day3 import SEEDS, csv_write, digest
+from week2.baseline.day3_report import interval
 from week2.switch.experiment import USERS, OUT as RULES
 from week2.switch.policy import Config, stream, ROOT as SWITCH
-from week2.replay import CONFIG, SOURCE
+from week2.baseline.replay import CONFIG, SOURCE
 from .solver import ACTIONS, PRIOR
 from .engine import Options, simulate
 
@@ -174,7 +174,7 @@ def main():
                 RULES / "runs.csv",
                 CONFIG,
                 SOURCE,
-                SWITCH.parent / "d4/prefixes.csv",
+                SWITCH.parent / "baseline/d4/prefixes.csv",
             )
         },
     )

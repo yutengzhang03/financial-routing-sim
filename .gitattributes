@@ -4,7 +4,7 @@ week1/results/figures/*.svg -whitespace
 week1/results/report.html -whitespace
 week1/results/*.csv whitespace=cr-at-eol
 
-week1_batch/results/** -text linguist-generated=true
-week1_batch/results/figures/*.svg -whitespace
-week1_batch/results/report.html -whitespace
-week1_batch/results/*.csv whitespace=cr-at-eol
+week1/batch/results/** -text linguist-generated=true
+week1/batch/results/figures/*.svg -whitespace
+week1/batch/results/report.html -whitespace
+week1/batch/results/*.csv whitespace=cr-at-eol

@@ -13,7 +13,7 @@
 | 长上下文 | 超过2,048的上下文按额外KV读取估时，带宽取H100 SXM标称3.35 TB/s的25%。带宽利用率、并发放缩、长文档prefill是外推的不确定来源。 |
 | 状态内存 | 每4层1层全注意力，共8层。按4个KV heads、head dim 256、BF16估得8×2×4×256×2＝32 KiB/token。另取64 MiB/请求覆盖循环状态，状态池32 GiB/卡。4B语言权重量级约8 GB，运行时、视觉模块等仍需余量，仿真只服务文本。 |
 
-来源为[模型官方配置](https://huggingface.co/Qwen/Qwen3.5-4B/blob/main/config.json)及[H100规格](https://www.nvidia.com/en-us/data-center/h100/)。目前只有单请求测点直接匹配，实际混合batch和长上下文性能仍待校准。代码见[三档服务参数](../demo/three_tier.py)。
+来源为[模型官方配置](https://huggingface.co/Qwen/Qwen3.5-4B/blob/main/config.json)及[H100规格](https://www.nvidia.com/en-us/data-center/h100/)。目前只有单请求测点直接匹配，实际混合batch和长上下文性能仍待校准。代码见[三档服务参数](../week1/demo/three_tier.py)。
 
 ## 实验与结果
 
@@ -31,4 +31,4 @@
 
 **结论受4B实际速度影响。** 每秒12条时，把4B速度减半，难度优先的三池吞吐降到10.49，低于双池10.64；加倍时为10.78。基线三池的10.74只比双池高约0.10。现阶段可以说明引入4B有承担内部问答的容量空间，系统收益取决于任务构成和实际服务速度。质量与权限以场景前提处理。
 
-运行 `python3 -m demo.experiment_three` 可复现[逐次结果](three_tier_runs.csv)。CSV包含请求流哈希、三池调用数、完成吞吐、期末排队/运行/未完成及仅完成子集的P95。
+运行 `python3 -m week1.demo.experiment_three` 可复现[逐次结果](three_tier_runs.csv)。CSV包含请求流哈希、三池调用数、完成吞吐、期末排队/运行/未完成及仅完成子集的P95。
