@@ -70,16 +70,29 @@ class PilotTests(unittest.TestCase):
                 historical=True,
                 fixed=fixed,
             )
+            # Archived pilot data remains auditable but cannot drive a full replay.
             for m in menu():
+                with self.assertRaises(ValueError):
+                    generate(dict(base, router=m))
+            for m in (
+                "jev",
+                "routefm",
+                "joey",
+                "drex",
+                "decider12",
+                "flash12",
+                "nemotron",
+            ):
                 data = json.loads(gzip.decompress(generate(dict(base, router=m))))
-                self.assertEqual(set(data["cases"]), set(cases))
-                self.assertEqual(data["router_ms"], latency(m, True))
                 self.assertEqual(data["router"], m)
+                self.assertEqual(data["router_ms"], latency(m, True))
+                self.assertTrue(set(data["cases"]) - set(cases))
+                self.assertTrue(set(data["cases"]) <= set(BANK))
                 with self.assertRaises(ValueError):
                     generate(dict(base, router=m, synthetic=True))
 
     def test_report(self):
-        self.assertTrue(FILES["/pilot.png"][1].is_file())
+        self.assertNotIn("/pilot.png", FILES)
         with (OUT / "pilot_runs.csv").open() as f:
             rows = list(csv.DictReader(f))
         self.assertEqual(len(rows), len(menu()) * 10)

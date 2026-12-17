@@ -26,11 +26,8 @@ export function setupDistribution(actions, cluster) {
       number(totals.reduce((a,b)=>a+b)) + " 次" + (kind ? "重新生成" : "首答")].join("   ·   ");
     const replay = cluster.summary();
     const dialogues = replay.dialogues?.filter((_, i) => replay.first[i].arrival >= params.warmup);
-    const pilot = params.policy === "predict" && params.router.startsWith("pilot-");
     const total = totals.reduce((n,x)=>n+x,0);
-    $("distribution").querySelector("p").textContent = pilot
-      ? "4 份财报、12 个问题循环回放。表内按每轮实际运算数分组，次数包含重复任务。"
-      : dialogues
+    $("distribution").querySelector("p").textContent = dialogues
       ? `${number(dialogues.length)} 段新模拟对话 · 计划平均 ${(dialogues.reduce((n,c)=>n+c.length,0)/Math.max(1,dialogues.length)).toFixed(2)} 轮 · 本表已入队简 / 中 / 难占比 ${totals.map(n=>percent(n,total)).join(" / ")}`
       : `全程（含预热）整题简 / 中 / 难共 ${taskCounts.join(" / ")} 项。表内按步骤难度统计回放期入队调用，各列独立计算。`;
     let grid = '<div class="dist-header">模型与思考档位</div>';

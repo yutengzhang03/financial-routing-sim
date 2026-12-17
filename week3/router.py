@@ -10,7 +10,7 @@ from week2.switch.policy import BANK
 
 from . import pilot
 
-EXPANDED = ("drex", "joey")
+EXPANDED = ("drex", "joey", "decider12", "flash12", "nemotron")
 MODES = ("simulated", "keyword", "jev", "routefm", *EXPANDED)
 PATH = Path(__file__).with_name("fixtures") / "router.json"
 
@@ -115,3 +115,13 @@ def forecast(name, case, turn, signal):
     # For RouteFM only length estimation needs a prior. Success uses ten scores.
     prior = normalized(data["calibration_counts"][signal])
     return prior, tuple(scores) if name == "routefm" else None
+
+
+def full_menu():
+    """Expose only routers that cover all questions, with measured latency."""
+    labels = {"jev": ("Jev", "jev-1.14.0"), "routefm": ("RouteFM", "RouteFM-BGE")}
+    labels.update({k: (v["label"], v["version"]) for k, v in expanded().items()})
+    return {
+        name: dict(label=label, version=version, ms=latency(name, True))
+        for name, (label, version) in labels.items()
+    }

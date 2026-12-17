@@ -4,7 +4,14 @@ from copy import deepcopy
 from decimal import Decimal
 
 from week3.pilot import load as pilot
-from week3.router import EXPANDED, expanded, validate_expanded, forecast, latency
+from week3.router import (
+    full_menu,
+    EXPANDED,
+    expanded,
+    validate_expanded,
+    forecast,
+    latency,
+)
 from week3.study import OUT, run
 from week2.switch.policy import BANK
 
@@ -15,14 +22,19 @@ class ExpansionTests(unittest.TestCase):
             self.assertEqual(latency(m, False), 8)
             self.assertEqual(latency(m, True), expanded()[m]["ms"])
             self.assertEqual(sum(map(len, expanded()[m]["cases"].values())), 427)
+            if m in ("decider12", "flash12"):
+                self.assertIn("v1.2-", expanded()[m]["version"])
+                continue
             for case in pilot()["cases"]:
                 for t, step in enumerate(BANK[case]):
                     self.assertEqual(
                         forecast("pilot-" + m, case, t, step["signal"]),
                         forecast(m, case, t, step["signal"]),
                     )
-        with self.assertRaises(ValueError):
-            latency("nemotron", True)
+        self.assertEqual(set(full_menu()), {"jev", "routefm", *EXPANDED})
+        for m in ("lingdt", "flash", "decider", "pilot-unknown"):
+            with self.assertRaises(ValueError):
+                latency(m, True)
 
     def test_strict_coverage(self):
         a = deepcopy(expanded())
@@ -38,7 +50,16 @@ class ExpansionTests(unittest.TestCase):
         with (OUT / "api_summary.csv").open() as f:
             records = list(csv.DictReader(f))
         self.assertEqual({r["model"] for r in records}, set(EXPANDED))
-        self.assertEqual(sum(Decimal(r["usd"]) for r in records), Decimal("0.04468471"))
+        self.assertEqual(
+            sum(Decimal(r["usd"]) for r in records if r["model"] in ("drex", "joey")),
+            Decimal("0.04468471"),
+        )
+        self.assertLessEqual(
+            sum(
+                Decimal(r["usd"]) for r in records if r["model"] not in ("drex", "joey")
+            ),
+            Decimal(".12"),
+        )
         for r in records:
             self.assertEqual(int(r["turns"]), 427)
             self.assertEqual(
@@ -50,7 +71,7 @@ class ExpansionTests(unittest.TestCase):
             )
         with (OUT / "runs.csv").open() as f:
             rows = [r for r in csv.DictReader(f) if r["method"] in EXPANDED]
-        self.assertEqual(len(rows), 130)
+        self.assertEqual(len(rows), len(EXPANDED) * 65)
         for method in EXPANDED:
             fresh = run((450, 101, method, 94, False))
             ref = next(

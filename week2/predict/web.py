@@ -73,9 +73,11 @@ def generate(params):
         prompt=params["input"],
         visible=params["visible"],
     )
-    from week3.router import latency
+    from week3.router import MODES, latency
 
     router = params.get("router", "simulated")
+    if router not in MODES:
+        raise ValueError("演示仅支持覆盖全量题目的路由器")
     opt = Options(
         router=router,
         router_ms=latency(router, params.get("historical", False)),
@@ -99,12 +101,7 @@ def replay(users, cfg, opt, mix=DEFAULT_MIX, fixed=False, seed=SEED, warmup=0):
     if fixed:
         tasks, _, calls, metrics = replay_data(cfg, users, seed, mix, opt)
     else:
-        if opt.router.startswith("pilot-"):
-            from week3.pilot import workload as matched
-
-            tasks = matched(users, seed, cfg.horizon)
-        else:
-            tasks = incoming(users, seed, cfg.horizon, mix, cfg.synthetic)
+        tasks = incoming(users, seed, cfg.horizon, mix, cfg.synthetic)
         metrics, _, calls = simulate(tasks, seed, opt, cfg, finish_all=False)
         metrics["waiting"] = sum(c.start is None for c in calls)
 

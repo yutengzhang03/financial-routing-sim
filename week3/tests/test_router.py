@@ -10,7 +10,7 @@ from week2.predict.web import generate
 from week2.switch.mix import CARDS, DEFAULT_MIX, workload
 from week2.switch.policy import Config, BANK
 from week2.demo.__main__ import FILES
-from week3.router import load, forecast, latency, validate
+from week3.router import EXPANDED, load, forecast, latency, validate
 from week3.prepare import partition, report
 from week3.study import OUT, SEEDS
 
@@ -33,7 +33,7 @@ class RouterTests(unittest.TestCase):
         self.assertFalse((prof | cal) & set(map(report, BANK)))
         for k, steps in BANK.items():
             for t, s in enumerate(steps):
-                for name in ("keyword", "jev", "routefm", "drex", "joey"):
+                for name in ("keyword", "jev", "routefm", *EXPANDED):
                     probs, scores = forecast(name, k, t, s["signal"])
                     self.assertAlmostEqual(sum(probs), 1)
                     self.assertEqual(scores is not None, name == "routefm")
@@ -69,7 +69,7 @@ class RouterTests(unittest.TestCase):
             "week2.predict.engine.posterior",
             side_effect=AssertionError("used oracle sensor"),
         ):
-            for model in ["jev", "routefm", "keyword", "joey", "drex"]:
+            for model in ["jev", "routefm", "keyword", *EXPANDED]:
                 stats, _, calls = simulate(
                     tasks,
                     101,
@@ -148,11 +148,11 @@ class RouterTests(unittest.TestCase):
                 fetch(router="routefm", **bad)
 
     def test_paired_coverage(self):
-        for name in ("routers", "overhead", "thresholds", "window"):
+        for name in ("routers", "overhead", "thresholds", "window", "diagnostics"):
             self.assertTrue(FILES["/" + name + ".png"][1].is_file())
         with (OUT / "runs.csv").open() as f:
             rows = list(csv.DictReader(f))
-        self.assertEqual(len(rows), 365)
+        self.assertEqual(len(rows), 235 + 65 * len(EXPANDED))
         self.assertEqual(
             len(
                 {
@@ -163,7 +163,7 @@ class RouterTests(unittest.TestCase):
                     for r in rows
                 }
             ),
-            365,
+            235 + 65 * len(EXPANDED),
         )
         for rate in (450, 650, 800, 900):
             for seed in SEEDS:
@@ -178,4 +178,4 @@ class RouterTests(unittest.TestCase):
                 )
                 self.assertTrue(all(int(r["unique_cases"]) == 120 for r in group))
         with (OUT / "window.csv").open() as f:
-            self.assertEqual(len(list(csv.DictReader(f))), 25)
+            self.assertEqual(len(list(csv.DictReader(f))), 15 + 5 * len(EXPANDED))

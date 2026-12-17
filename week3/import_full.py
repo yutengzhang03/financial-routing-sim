@@ -26,6 +26,8 @@ def build(runs):
     for prefix, label, ident in [
         ("Drex", "Drex Finance", "nace-ai/drex-max-finance"),
         ("Joey", "Joey 1", "baseten/joey-1"),
+        ("Decider12", "Decider 1.2", "perplexity/pplx-decider-v1.2"),
+        ("Flash12", "Flash 1.2", "perplexity/pplx-decider-flash-v1.2"),
         ("Nemotron", "Nemotron 8B", "nvidia/nemotron-3.5-decision-8b"),
     ]:
         versions = set()
@@ -36,11 +38,11 @@ def build(runs):
         cost = Decimal(0)
         pending = []
         for i, row in enumerate(rows):
-            path = (
-                d
-                / ("matched12" if i in sample else "full427")
-                / f"{prefix}-{i:03}.json"
-            )
+            # No v1.3 decisions enter the v1.2 runs. Only identical model versions can reuse a sample.
+            folder = "full427" if prefix in ("Drex", "Joey") else "complete-v12"
+            if i in sample and prefix in ("Drex", "Joey", "Nemotron"):
+                folder = "matched12"
+            path = d / folder / f"{prefix}-{i:03}.json"
             if not path.exists():
                 pending.append(i)
                 continue
@@ -74,6 +76,8 @@ def build(runs):
             p = [a["probabilities"][k] for k in ("lookup", "single", "multi")]
             if not all(0 <= v <= 1 for v in p) or abs(sum(p) - 1) > 0.061:
                 raise ValueError("invalid probabilities")
+            if t != len(turns[case]) or not response["model"].startswith(ident + "-"):
+                raise ValueError("Unexpected revision or turn order")
             turns[case].append(p)
             direct.append(answers["route"]["choice"].replace("_", "/", 1))
             timing.append(rec["wall_ms"])
@@ -126,6 +130,33 @@ def build(runs):
         json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n"
     )
     write("api_summary.csv", audits)
+    measured = []
+    for method in ["jev"] + [r["model"] for r in audits]:
+        if method == "jev":
+            hits = [
+                sum(r["predicted"] == r["label"] == level for r in rows)
+                for level in ("lookup", "single", "multi")
+            ]
+        else:
+            r = next(r for r in audits if r["model"] == method)
+            hits = [r[k] for k in ("lookup_hits", "single_hits", "multi_hits")]
+        totals = Counter(
+            step["difficulty"] for turns in BANK.values() for step in turns
+        )
+        measured.append(
+            dict(
+                model=method,
+                lookup=hits[0],
+                single=hits[1],
+                multi=hits[2],
+                hits=sum(hits),
+                n_lookup=totals[0],
+                n_single=totals[1],
+                n_multi=totals[2],
+                n=sum(totals.values()),
+            )
+        )
+    write("classification.csv", measured)
 
 
 if __name__ == "__main__":

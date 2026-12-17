@@ -1,6 +1,6 @@
 # W3 · 八个 Router 的共同样本
 
-运行 `python3 -m week3`，选择「期望耗时路由」，在 Router 下拉框的「共同样本 · 12 轮」分组切换模型。右上角「分流与实验」可看静态对照。[演示截图](results/pilot_demo.png) · [汇总](results/pilot_summary.csv) · [逐次仿真](results/pilot_runs.csv)
+历史记录，已从 Demo 移除。当前结果见[七模型完整对照](README.md)。[演示截图](results/pilot_demo.png) · [汇总](results/pilot_summary.csv) · [逐次仿真](results/pilot_runs.csv)
 
 ![八种路由预测的真实判断和仿真结果](results/pilot.png)
 
@@ -8,7 +8,7 @@
 
 - Decider 与 Nemotron 8B 都正确判断 10/12 轮的运算类别。直接推荐模型时，Decider 有 8 次选小模型关闭思考，Nemotron 12 次都选了这一档。值得进一步比较“直接选档”和“预测难度后由调度器选档”。
 - 以难度分布或逐档预测为输入，统一每次 8 ms 的调度开销，Decider 和 Nemotron 的整段模拟准确率相差不到 0.1 个百分点。四段对话无法据此判断哪种 Router 更好。换用历史路由中位耗时后，两者的任务平均耗时为 17.70 秒和 17.38 秒。
-- 427 轮完整回放包括 Jev、RouteFM、Drex Max Finance、Joey 1。选择不同样本组会改变问题、长度与难度分布。跨组的耗时和准确率不能直接比较。
+- 该阶段的 427 轮完整回放包括 Jev、RouteFM、Drex Max Finance、Joey 1。选择不同样本组会改变问题、长度与难度分布。跨组的耗时和准确率不能直接比较。
 
 ## 样本与方法
 
@@ -31,7 +31,7 @@ Jev 1.14 复用此前的两项选择题结果，原调用还包含十个可解�
 
 ## 扩测
 
-充值前的 Drex 试跑返回 402。充值后 Drex 和 Joey 已补测成功并扩展到 427 轮。Nemotron 付费端点繁忙，仅使用已验证的免费样本。详见[扩测报告](README.md)。
+充值前的 Drex 试跑返回 402。充值后 Drex 和 Joey 已补测成功并扩展到 427 轮。当时 Nemotron 付费端点繁忙，后续已补齐同版本 427 轮。详见[扩测报告](README.md)。
 
 ## 离线复现
 

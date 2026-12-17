@@ -21,7 +21,7 @@ W3_RESULTS = ROOT.parents[1] / "week3/results"
 FILES = {
     **{
         f"/{key}.png": ("image/png", W3_RESULTS / f"{key}.png")
-        for key in ("routers", "overhead", "thresholds", "window", "pilot")
+        for key in ("routers", "overhead", "thresholds", "window", "diagnostics")
     },
     "/effort.png": ("image/png", ROOT / "results/effort.png"),
     "/dialogues.png": ("image/png", ROOT / "results/dialogues.png"),
@@ -76,10 +76,10 @@ class ReplayHandler(BaseHTTPRequestHandler):
         self.reply("application/json", body, compressed=True)
 
     def do_GET(self):
-        if self.path == "/pilot-menu.json":
-            from week3.pilot import menu
+        if self.path == "/router-menu.json":
+            from week3.router import full_menu
 
-            self.reply("application/json", json.dumps(menu()).encode())
+            self.reply("application/json", json.dumps(full_menu()).encode())
             return
         if self.path == "/quality-high.json":
             self.reply(

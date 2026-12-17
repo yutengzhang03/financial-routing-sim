@@ -217,9 +217,9 @@ async function init() {
     }),
   );
   qualityTables = [previous,actions,refined,optimized];
-  const pilotResponse = await fetch("/pilot-menu.json");
-  if (!pilotResponse.ok) throw new Error("小样本目录加载失败");
-  cluster.configure(verification, models, await pilotResponse.json());
+  const routerResponse = await fetch("/router-menu.json");
+  if (!routerResponse.ok) throw new Error("路由器目录加载失败");
+  cluster.configure(verification, models, await routerResponse.json());
   const legacy = models.some(m => m.limit == null);
   if (legacy) {
     $("seq-note").title = "请重新启动服务以使用分模型上限";
@@ -256,7 +256,7 @@ async function init() {
     .forEach((btn) => (btn.onclick = () => btn.closest("dialog").close()));
   const breakdown = setupDistribution(actions, cluster);
   const figures = {
-    pilot: "共同样本 · 4 份财报 / 12 轮 · 与完整对比分开统计",
+    diagnostics: "ConvFinQA · 427 轮 · 按原始程序运算数分组",
     routers: "W3 · 427 轮 · 36 / 10 / 2 卡 · 每档 5 个种子",
     overhead: "W3 · 同一任务流 · 历史延迟仅作敏感性分析",
     thresholds: "W3 · 每秒 13.33 项任务 · 6 档质量门槛",
