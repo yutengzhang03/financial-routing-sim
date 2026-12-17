@@ -39,6 +39,9 @@ class Options:
     # Optional online wait estimator (pool, load, capacity, original seconds).
     wait_predictor: Callable[[str, int, int, float], float] | None = None
 
+    # Optional cost-only transform: action, batch, visible, thinking, raw seconds.
+    decode_predictor: Callable[[int, int, int, int, float], float] | None = None
+
     # Regeneration reuses the first decision, so it only incurs W2 dispatch.
     @property
     def repeat_ms(self):
@@ -52,6 +55,8 @@ class Routed(Call):
     decision: dict | None = None
     estimated_tokens: int = 0
     wait_snapshot: tuple[int, int, float, float] | None = None
+    decode_snapshot: tuple[int, int, int, float, float] | None = None
+    peer_prefill_s: float = 0.0
     observed: int | None = None
     # In the human loop, a follow-up is decided later than its predecessor.
     reuse_age: float = 0.0
@@ -176,13 +181,19 @@ def costs(
         send = transfer(cfg, prompt) if switch else 0.0
         prefill = (prompt - cached) / speed
         decode = service(i, prompt, visible + thinking, batch)
+        if opt.decode_predictor is not None:
+            raw = decode
+            decode = opt.decode_predictor(i, batch, visible, thinking, raw)
+            if not 0 <= decode < float("inf"):
+                raise ValueError("Invalid decode forecast")
+            detail["decode", i] = (batch, visible, thinking, raw, decode)
         first[i] = dispatch + wait + send + prefill + decode
         retry_prompt = prompt + (16 if cfg.regenerate is None else 0)
         retry[i] = (
             opt.repeat_ms / 1000
             + wait
             + retry_prompt / speed
-            + service(i, retry_prompt, visible + thinking, batch)
+            + (decode if retry_prompt == prompt else service(i, retry_prompt, visible + thinking, batch))
         )
         detail[i] = (prompt, cached, wait, send, prefill, decode)
         if opt.external_weight:
@@ -246,6 +257,8 @@ class OnlineClock(Clock):
             raise ValueError(
                 "Cluster cost needs queue prediction and user regeneration mode"
             )
+        if opt.decode_predictor is not None and cfg.regenerate is None:
+            raise ValueError("Decode calibration requires user regeneration mode")
         if opt.calibrate:
             from week3.study import MEASURED
 
@@ -254,6 +267,17 @@ class OnlineClock(Clock):
                     "Calibration requires a measured router, local scores and benchmark tasks"
                 )
         self.counters = Counter()
+
+    def finish(self, r, t, cut=False):
+        # Diagnostic accounting only. Never feed realized times back into costs.
+        if self.opt.decode_predictor is not None and not cut:
+            phase = r.phase
+            if phase["prefill"] and phase["decode"]:
+                tokens = sum(n for _, n in phase["prefill"])
+                seconds = tokens / r.profile["prefill_tokens_per_second"]
+                for c in phase["decode"]:
+                    c.peer_prefill_s += seconds
+        super().finish(r, t, cut)
 
     def submit(self, t, replica, item):
         if isinstance(item, Routed):
@@ -449,6 +473,7 @@ class OnlineClock(Clock):
                 state.next_risk = 1 - plan.p_first
         call = self.make_call(state, prev, turn, i, False, correct, inherited)
         call.wait_snapshot = detail.get(("wait", call.model))
+        call.decode_snapshot = detail.get(("decode", i))
         call.observed = difficulty if opt.ideal else observed
         counts = self.counters
         counts["steps"] += 1

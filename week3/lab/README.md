@@ -1,6 +1,6 @@
 # 独立校准、集群调度与用户交互
 
-[排队预测校准与权重对照](QUEUE.md) · [交互汇报（可直接用浏览器打开）](results/index.html) · [四策略均值](results/macro.csv) · [各 Router 对照](results/summary.csv) · [人数与流量](results/people_summary.csv)
+[Decode 预测校准与对照](DECODE.md) · [排队预测校准与权重对照](QUEUE.md) · [交互汇报（可直接用浏览器打开）](results/index.html) · [四策略均值](results/macro.csv) · [各 Router 对照](results/summary.csv) · [人数与流量](results/people_summary.csv)
 
 主结果使用 W3 当前的 8 个真实 Router、120 段 ConvFinQA 对话、427 轮问答。使用预存预测，全程离线。下游答题、用户节奏和集群速度均为假设，未使用生产流量。本文记录复现参数，展示页面只比较策略与结果。
 
