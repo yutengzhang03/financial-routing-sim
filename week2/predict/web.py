@@ -21,7 +21,17 @@ TARGETS = tuple(range(90, 100))
 
 def generate(params):
     if not isinstance(params, dict) or set(params).difference(
-        RATE_FIELDS, {"mix", "fixed", "seed", "synthetic", "warmup", "optimized"}
+        RATE_FIELDS,
+        {
+            "mix",
+            "fixed",
+            "seed",
+            "synthetic",
+            "warmup",
+            "optimized",
+            "router",
+            "historical",
+        },
     ) != {
         "users",
         "policy",
@@ -63,7 +73,12 @@ def generate(params):
         prompt=params["input"],
         visible=params["visible"],
     )
+    from week3.router import latency
+
+    router = params.get("router", "simulated")
     opt = Options(
+        router=router,
+        router_ms=latency(router, params.get("historical", False)),
         target=params["target"] / 100,
         ideal=params["policy"] == "ideal",
         reliability=RELIABILITY,
@@ -134,6 +149,8 @@ def replay(users, cfg, opt, mix=DEFAULT_MIX, fixed=False, seed=SEED, warmup=0):
         reference=reference,
         stats=metrics,
         reliability=opt.reliability,
+        router_ms=opt.router_ms,
+        router=opt.router,
         arrivals=[micros(t.arrival) for t in tasks],
     )
     return gzip.compress(

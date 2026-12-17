@@ -1,4 +1,4 @@
-"""Serve the W2 replay and its verified local datasets on loopback."""
+"""Serve the W3 router replay and its verified local datasets on loopback."""
 
 import argparse
 import json
@@ -17,12 +17,20 @@ from week2.switch.web import generate, defaults
 
 ROOT = Path(__file__).parent
 PREDICT = ROOT.parent / "predict/results"
+W3_RESULTS = ROOT.parents[1] / "week3/results"
 FILES = {
+    **{
+        f"/{key}.png": ("image/png", W3_RESULTS / f"{key}.png")
+        for key in ("routers", "overhead", "thresholds", "window")
+    },
     "/effort.png": ("image/png", ROOT / "results/effort.png"),
     "/dialogues.png": ("image/png", ROOT / "results/dialogues.png"),
     "/refinement.png": ("image/png", ROOT / "results/refinement.png"),
     "/tuning.png": ("image/png", ROOT / "results/tuning.png"),
-    "/mix.png": ("image/png", ROOT.parent / "studies/answer_mix/results/comparison.png"),
+    "/mix.png": (
+        "image/png",
+        ROOT.parent / "studies/answer_mix/results/comparison.png",
+    ),
     "/prediction.png": ("image/png", PREDICT / "prediction.png"),
     "/frontier.png": ("image/png", PREDICT / "frontier.png"),
     "/combined.pdf": ("application/pdf", PREDICT / "week2.pdf"),
@@ -145,16 +153,20 @@ class ReplayHandler(BaseHTTPRequestHandler):
             pass
 
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8954)
     with ThreadingHTTPServer(
         ("127.0.0.1", parser.parse_args().port), ReplayHandler
     ) as server:
         print(
-            f"Finroute Studio · W2   http://127.0.0.1:{server.server_port}", flush=True
+            f"Finroute Studio · W3   http://127.0.0.1:{server.server_port}", flush=True
         )
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+
+
+if __name__ == "__main__":
+    main()

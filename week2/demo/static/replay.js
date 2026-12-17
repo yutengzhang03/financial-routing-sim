@@ -253,18 +253,33 @@ async function init() {
     .querySelectorAll("dialog .close")
     .forEach((btn) => (btn.onclick = () => btn.closest("dialog").close()));
   const breakdown = setupDistribution(actions, cluster);
-  for (const tab of $("figure-tabs").children)
-    tab.onclick = () => {
-      for (const b of $("figure-tabs").children) b.setAttribute("aria-pressed", b === tab);
-      const local = tab.dataset.fig === "distribution";
-      $("figure").hidden = $("report-footer").hidden = local;
-      $("distribution").hidden = !local;
-      if (local) breakdown();
-      else {
-        $("report-type").textContent = tab.dataset.fig === "effort" ? "高流量（13.33 项/秒） · 3 个种子 · 一小时" : tab.dataset.fig === "dialogues" ? "默认配比 · 高流量（13.33 项/秒） · 180 秒 · 五个种子" : tab.dataset.fig === "refinement" ? "历史原题 · 高流量（13.33 项/秒） · 上一版与微调版 · 五个种子" : tab.dataset.fig === "tuning" ? "上版 · 3% 重新生成 · 36 / 10 / 2 卡 · 五个种子" : tab.dataset.fig === "mix" ? "历史实验 · 自动核验版 · 800 项固定并发 · 五个种子" : "历史实验 · 自动核验版 · 短回答 · 36 / 9 / 3 卡 · 五个种子";
-        $("figure").src = "/" + tab.dataset.fig + ".png";
-      }
-    };
+  const figures = {
+    routers: "W3 · ConvFinQA · 36 / 10 / 2 卡 · 每档 5 个种子",
+    overhead: "W3 · 同一任务流 · 历史延迟仅作敏感性分析",
+    thresholds: "W3 · 每秒 13.33 项任务 · 6 档质量门槛",
+    window: "W3 · 预热 300 秒后观察 180 秒 · 5 个种子",
+    effort: "高流量（13.33 项/秒） · 3 个种子 · 一小时",
+    dialogues: "默认配比 · 高流量（13.33 项/秒） · 180 秒 · 五个种子",
+    refinement: "历史原题 · 高流量（13.33 项/秒） · 上一版与微调版 · 五个种子",
+    tuning: "上版 · 3% 重新生成 · 36 / 10 / 2 卡 · 五个种子",
+    mix: "历史实验 · 自动核验版 · 800 项固定并发 · 五个种子",
+  };
+  const tabs = $("figure-tabs").querySelectorAll("button");
+  const legacyPlots = $("legacy-plots");
+  function panel(key, previous = false) {
+    for (const b of tabs) b.setAttribute("aria-pressed", b.dataset.fig === key);
+    if (!previous) legacyPlots.value = "";
+    const local = key === "distribution";
+    $("figure").hidden = $("report-footer").hidden = local;
+    $("distribution").hidden = !local;
+    if (local) return breakdown();
+    $("report-footer").querySelectorAll("a").forEach(a => a.hidden = !previous);
+    $("report-type").textContent = figures[key] || "历史实验 · 自动核验版 · 短回答 · 36 / 9 / 3 卡 · 五个种子";
+    $("figure").src = "/" + key + ".png";
+    $("figure").alt = previous ? legacyPlots.selectedOptions[0].text : [...tabs].find(b=>b.dataset.fig===key).textContent;
+  }
+  for (const tab of tabs) tab.onclick = () => panel(tab.dataset.fig);
+  legacyPlots.onchange = () => panel(legacyPlots.value, true);
   $("charts").onclick = () => {
     playback(false);
     $("figure-tabs").firstElementChild.click();

@@ -166,6 +166,7 @@ def choices(
     tuned=False,
     refined=False,
     optimized=False,
+    action_scores=None,
 ):
     if regenerate is None:
         all_plans = tuple(
@@ -188,9 +189,12 @@ def choices(
         candidates = action_table(revised, tuned, refined, optimized)
 
         def action(i):
-            p = (1 - inherited) * sum(
-                w * x for w, x in zip(belief, candidates[i].success)
+            conditional = (
+                action_scores[i]
+                if action_scores is not None
+                else sum(w * x for w, x in zip(belief, candidates[i].success))
             )
+            p = (1 - inherited) * conditional
             return Plan(
                 i, i if regenerate else None, p, regenerate, p, p if regenerate else 0.0
             )

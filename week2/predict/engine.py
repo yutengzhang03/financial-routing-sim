@@ -32,6 +32,12 @@ class Options:
     predict_cache: bool = True
     router_ms: float = 8.0
     six_only: bool = False
+    router: str = "simulated"
+
+    # Regeneration reuses the first decision, so it only incurs W2 dispatch.
+    @property
+    def repeat_ms(self):
+        return self.router_ms if self.router == "simulated" else 8.0
 
 
 @dataclass(slots=True)
@@ -143,7 +149,7 @@ def costs(
         first[i] = dispatch + wait + send + prefill + decode
         retry_prompt = prompt + (16 if cfg.regenerate is None else 0)
         retry[i] = (
-            dispatch
+            opt.repeat_ms / 1000
             + wait
             + retry_prompt / speed
             + service(i, retry_prompt, visible + thinking, batch)
@@ -174,6 +180,21 @@ class OnlineClock(Clock):
         self.details = details
         self.sessions = {}
         self.available = available_actions(cfg.cards, opt.six_only)
+        self.forecaster = None
+        if opt.router != "simulated":
+            from week3.router import forecast, MODES
+
+            if (
+                opt.router not in MODES
+                or opt.ideal
+                or cfg.synthetic
+                or not cfg.optimized
+                or cfg.regenerate is None
+            ):
+                raise ValueError(
+                    "离线 Router 仅支持 ConvFinQA 原题、高档优化和用户重新生成模式"
+                )
+            self.forecaster = forecast
         self.counters = Counter()
 
     def submit(self, t, replica, item):
@@ -257,7 +278,7 @@ class OnlineClock(Clock):
                 )
             ),
             action_id=i,
-            routing_s=self.opt.router_ms / 1000,
+            routing_s=(self.opt.repeat_ms if retry else self.opt.router_ms) / 1000,
         )
         state.history.append(c)
         return c
@@ -269,7 +290,14 @@ class OnlineClock(Clock):
         difficulty = step["difficulty"]
         inherited = any(not state.status[j] for j in step["parents"])
         opt, cfg = self.opt, self.cfg
-        if opt.ideal:
+        scores = None
+        if self.forecaster is not None:
+            belief, scores = self.forecaster(
+                opt.router, task.case, turn, step["signal"]
+            )
+            observed = None
+            risk = round(state.last_risk, 2)
+        elif opt.ideal:
             belief = tuple(float(d == difficulty) for d in range(3))
             risk = float(inherited)
         else:
@@ -314,6 +342,7 @@ class OnlineClock(Clock):
             cfg.tuned,
             cfg.refined,
             cfg.optimized,
+            scores,
         )
         plan = choose(viable, first, retry)
         actions = action_table(cfg.revised, cfg.tuned, cfg.refined, cfg.optimized)
@@ -419,7 +448,7 @@ class OnlineClock(Clock):
             call.decision = dict(
                 **describe(plan),
                 candidates=candidates,
-                confidence=max(belief),
+                confidence=None if scores is not None else max(belief),
                 stay_s=stay_time,
                 switch_gain_s=(
                     stay_time - plan.expected(first, retry)
@@ -511,7 +540,9 @@ def simulate(
         faster_switches=counts["faster_switches"],
         quality_switches=counts["quality_switches"],
         predicted_gain_s=counts["switch_gain"],
-        confidence=counts["confidence"] / steps if steps else None,
+        confidence=(
+            counts["confidence"] / steps if steps and opt.router != "routefm" else None
+        ),
         cached=sum(c.cached for c in clock.released),
         switches=sum(c.switch for c in clock.released),
         retries=sum(c.retry for c in clock.released),

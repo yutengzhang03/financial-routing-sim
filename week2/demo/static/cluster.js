@@ -20,7 +20,14 @@ const policies = {
 // while fixed concurrency uses the number of outstanding tasks.
 const loads = { light: 450, busy: 650, near: 800, heavy: 900 };
 const newSeed = () => 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 999999;
-const defaults = { synthetic:true, seed:newSeed(), regenerate: null, local: true, tuned: 3, users: loads.near, fixed: false, input: null, visible: null, horizon: 180, warmup: 300, gap: 1, cache: true, mix: [55, 35, 10], target: null };
+const routerNames = {jev:"Jev",routefm:"RouteFM",keyword:"关键词估计",simulated:"模拟预测"};
+const sourceNotes = {
+  jev:"Jev 根据财报和对话判断每轮难度，系统从达标方案中选出预计耗时最短的一个。",
+  routefm:"RouteFM 预测十个档位的答对率，系统从达标方案中选出预计耗时最短的一个。",
+  keyword:"按关键词估计每轮难度，再从达标方案中选出预计耗时最短的一个。",
+  simulated:policies.predict,
+};
+const defaults = { synthetic:false, historical:false, seed:newSeed(), regenerate: null, local: true, tuned: 3, users: loads.near, fixed: false, input: null, visible: null, horizon: 180, warmup: 300, gap: 1, cache: true, mix: [39, 33, 28], target: null };
 const field = (k) => $(k === "cache" ? "warm" : k);
 const editable = Object.keys(defaults).filter(k => k !== "mix" && k !== "fixed");
 const baseCards = tiers.map((tier) => tier.cards);
@@ -313,8 +320,9 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     $("gap").parentElement.hidden = smart;
     $("warm").parentElement.classList.toggle("wide-field", smart);
     for (const k of editable)
-      field(k).value = ["cache","local","tuned","synthetic"].includes(k) ? Number(draft[k]) : (draft[k] ?? reference[k]);
+      field(k).value = ["cache","local","tuned","synthetic","historical"].includes(k) ? Number(draft[k]) : (draft[k] ?? reference[k]);
     sourceLabel();
+    updateTiming();
     $("regenerate").oninput();
     $("local").onchange();
     $("concurrency-field").hidden = !config.fixed;
@@ -331,7 +339,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   }
   function valueFor(k) {
     const value = Number(field(k).value);
-    if (["cache","local","synthetic"].includes(k)) return Boolean(value);
+    if (["cache","local","synthetic","historical"].includes(k)) return Boolean(value);
     return draft[k] === null && value === initial[k] ? null : value;
   }
   for (const k of ["input", "visible"])
@@ -363,6 +371,16 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     if ($("request-rate").validity.valid && $("users").value)
       $("request-rate").value = ($("users").valueAsNumber / 60).toFixed(2);
   };
+  function updateTiming() {
+    const external = predictive($("policy").value) && $("router").value !== "simulated";
+    const original = $("synthetic").value === "0";
+    const router = $("router").value;
+    $("tuned").disabled = external && original;
+    if ($("tuned").disabled) $("tuned").value = "3";
+    $("timing-row").hidden = !(external && original && router !== "keyword");
+    $("timing-note").textContent = router === "jev" ? "Jev API 约 819 ms / 轮" : "RouteFM 本机约 254 ms / 轮";
+    if (external && !original) $("mix-help").textContent = "模拟对话没有离线预测，应用后将自动切换到模拟预测。";
+  }
   function sourceLabel() {
     const synthetic = $("synthetic").value === "1";
     $("mix-label").textContent = synthetic ? "每轮难度概率" : "整题难度占比";
@@ -370,8 +388,9 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   }
   $("synthetic").onchange = () => {
     sourceLabel();
+    updateTiming();
     const simulated = $("synthetic").value === "1";
-    mixSlider.set(simulated === draft.synthetic ? draft.mix : simulated ? defaults.mix : [39,33,28]);
+    mixSlider.set(simulated === draft.synthetic ? draft.mix : simulated ? [55,35,10] : defaults.mix);
   };
   $("resample").onclick = () => {
     let seed;
@@ -391,6 +410,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     e.preventDefault();
     for (const k of editable) settings[k] = valueFor(k);
     settings.mix = mixSlider.read();
+    if (settings.synthetic || settings.tuned !== 3) $("router").value = "simulated";
     load = Object.keys(loads).find(key => loads[key] === settings.users) ?? load;
     $("config").close();
     markLoad();
@@ -418,17 +438,31 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     markLoad();
     change();
   };
-  $("policy").onchange = () => change();
+  function syncRouter() {
+    const smart=predictive($("policy").value);
+    $("router-label").hidden=!smart;
+    if (smart && $("router").value !== "simulated") {
+      if (settings.synthetic) settings.mix=[...defaults.mix];
+      settings.synthetic=false;
+      settings.tuned=3;
+    }
+  }
+  $("router").onchange = $("policy").onchange = () => {syncRouter(); change()};
+  syncRouter();
 
   async function fetchScenario() {
     const policy = $("policy").value;
-    const params = { ...settings, policy, cards };
+    const params = { ...settings, policy, cards, router: $("router").value };
     const key = JSON.stringify(params);
     if (cache.has(key)) return cache.get(key);
     if (!presets) presets = await (await fetch("/defaults.json")).json();
     const request = { ...params, tuned: params.tuned > 0, refined: params.tuned >= 2, optimized: params.tuned === 3 };
     if (predictive(policy)) request.gap = 1;
-    else delete request.target;
+    else {
+      delete request.target;
+      delete request.router;
+      delete request.historical;
+    }
     const response = await fetch(predictive(policy) ? "/predict" : "/simulate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -436,19 +470,21 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     });
     if (!response.ok) throw new Error(response.status === 400 ? await response.text() : "仿真生成失败");
     const raw = await response.json();
-    const replay = { ...unpack(raw), dialogues: raw.dialogues, distribution: raw.distribution, means: raw.answer_means, counts: raw.task_counts, params, reference: raw.reference };
+    const replay = { ...unpack(raw), routerMs: raw.router_ms, dialogues: raw.dialogues, distribution: raw.distribution, means: raw.answer_means, counts: raw.task_counts, params, reference: raw.reference };
     if (cache.size >= 8) cache.delete(cache.keys().next().value);
     cache.set(key, replay);
     return replay;
   }
   function restore() {
     if (!data) return;
-    const { policy, cards: applied, ...config } = data.params;
+    const { policy, router, cards: applied, ...config } = data.params;
     cards = applied;
     setCards(cards);
     settings = config;
     updatePools(cards);
     $("policy").value = policy;
+    $("router").value = router;
+    syncRouter();
     markLoad();
   }
   function details() {
@@ -473,7 +509,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
       ["动画示意", loop ? "外侧回流至多提前 2.3 秒展示，统计按实际入队更新" : "直达路径提前 0.85 秒展示，统计按实际入队更新"],
       ["用户重新生成", `每轮 ${cfg.regenerate}% · 同模型同档 · 最多一次`],
       predictive(cfg.policy)
-        ? ["首答门槛 / 决策", cfg.target + "% · " + (cfg.local ? "仅评估本步" : "计入上游风险") + " · 8 ms / 次"]
+        ? ["首答门槛 / 决策", cfg.target + "% · " + (cfg.local ? "仅评估本步" : "计入上游风险") + " · " + routerNames[cfg.router] + " · " + Math.round(data.routerMs) + " ms / 轮"]
         : ["切换 / 能力差距", "2 ms + 传输 + 完整预填充 · " + cfg.gap + "×"],
     ];
   }
@@ -563,7 +599,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     ctx.font = "600 " + (small ? 12 : 15) + 'px -apple-system, "PingFang SC", sans-serif';
     ctx.fillText(
       {
-        predict: "期望耗时",
+        predict: routerNames[data.params.router],
         H: "固定大模型",
         joint: "固定规则",
         model: "只换模型",
@@ -677,10 +713,17 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
       $("batch-name").textContent = (cfg.synthetic ? "模拟对话" : "ConvFinQA") + " · " + cfg.seed;
       $("seq-note").textContent = "每列一个副本 · 大 / 中 / 小上限 " + slotSummary();
       const smart = predictive(cfg.policy);
-      $("policy-note").textContent = smart && !cfg.local
-        ? "考虑前面步骤出错的风险后，从答对率达标的方案中选出预计耗时最短的一个。"
+      $("policy-note").textContent = smart
+        ? sourceNotes[cfg.router] + (cfg.local ? "" : " 已计入上游风险。")
         : policies[cfg.policy];
-      $("decision-rule").textContent = smart ? `首答门槛 ${cfg.target}%` : "";
+      $("source-detail").textContent = !smart ? policies[cfg.policy] : ({
+        jev:"Jev 1.14.0 离线回放。输入包括财报、当前问句和标准历史。使用三类难度分布推算成功率，未使用直接选档结果。",
+        routefm:"RouteFM-BGE 本地离线推理。输入为当前和此前问句。十档分数按独立财报校准，关键词先验只用于估计思考长度。",
+        keyword:"使用 40 段独立校准对话统计每类关键词对应的难度分布。",
+        simulated:"用假设的难度分类器模拟预测，仅用于对照。",
+      })[cfg.router] + " 执行模型的答题结果来自仿真。";
+      if (smart && ["jev","routefm"].includes(cfg.router)) $("source-detail").textContent += " 120 段对话，共 427 轮。修改长度只影响执行仿真，预测不会重新生成。";
+      $("decision-rule").textContent = smart ? `首答门槛 ${cfg.target}%` + (data.routerMs > 8 ? " · " + Math.round(data.routerMs) + " ms" : "") : "";
       $("policy-note").title = smart
         ? "预计耗时包括排队、模型推理和可能的重新生成。若没有方案达标，就选预计答对率最高的方案。"
         : policies[cfg.policy];

@@ -22,7 +22,7 @@ export function setupDistribution(actions, cluster) {
     const sum = (i, m) => rows.reduce((s, r) => s + (!m || r.model === m ? r.n[i] : 0), 0);
     const totals = levels.map((_, i) => sum(i));
     const policy = [...$("policy").options].find(o => o.value === params.policy).text;
-    $("dist-scope").textContent = [policy, params.fixed ? params.users + " 并发" : cluster.summary().rate.toFixed(2) + " 项/秒", horizon + " 秒",
+    $("dist-scope").textContent = [params.policy === "predict" ? $("router").selectedOptions[0].text + " · " + policy : policy, params.fixed ? params.users + " 并发" : cluster.summary().rate.toFixed(2) + " 项/秒", horizon + " 秒",
       number(totals.reduce((a,b)=>a+b)) + " 次" + (kind ? "重新生成" : "首答")].join("   ·   ");
     const replay = cluster.summary();
     const dialogues = replay.dialogues?.filter((_, i) => replay.first[i].arrival >= params.warmup);

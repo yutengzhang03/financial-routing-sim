@@ -2188,3 +2188,29 @@ td {
   #config .fields select, #config .fields input {height: 31px}
   #config .quality-fields {margin-top: 5px; padding-top: 5px}
 }
+
+/* W3: prediction source and replay timing. */
+#timing-row {margin-top:10px;display:flex;align-items:center;gap:12px}
+#timing-row select {padding:6px 8px}
+#timing-note {font-size:12px;color:var(--mint)}
+#router-label {white-space:nowrap}
+#router {max-width:134px}
+#config select:disabled {opacity:.7}
+#figure-tabs button {white-space:nowrap}
+#report-footer a {margin-left:12px}
+@media (min-width:901px) and (max-width:1230px) {
+  .cluster-config {gap:10px}
+  .cluster-config .allocation {width:21vw}
+  .cluster-config #decision-rule {display:none}
+  .cluster-config label {font-size:12px;gap:5px}
+  .cluster-config select {padding-inline:6px}
+}
+@media (max-width:900px) {
+ .cluster-config {flex-wrap:wrap}
+ .cluster-config #decision-rule {display:none}
+}
+@media (max-width:600px) {
+ .cluster-config #policy,.cluster-config #router {width:104px;font-size:12px}
+ .cluster-config .rate {margin-left:0}
+ #timing-row {flex-wrap:wrap}
+}
