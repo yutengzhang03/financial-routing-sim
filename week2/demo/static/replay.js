@@ -257,7 +257,7 @@ async function init() {
   const breakdown = setupDistribution(actions, cluster);
   const figures = {
     pilot: "共同样本 · 4 份财报 / 12 轮 · 与完整对比分开统计",
-    routers: "W3 · ConvFinQA · 36 / 10 / 2 卡 · 每档 5 个种子",
+    routers: "W3 · 427 轮 · 36 / 10 / 2 卡 · 每档 5 个种子",
     overhead: "W3 · 同一任务流 · 历史延迟仅作敏感性分析",
     thresholds: "W3 · 每秒 13.33 项任务 · 6 档质量门槛",
     window: "W3 · 预热 300 秒后观察 180 秒 · 5 个种子",

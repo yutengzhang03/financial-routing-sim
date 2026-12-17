@@ -1,0 +1,3 @@
+model,turns,hits,pred_lookup,pred_single,pred_multi,lookup_hits,single_hits,multi_hits,direct_L_off,input_tokens,output_tokens,usd,p50_ms
+drex,427,319,140,246,41,134,146,39,25,636157,175259,0.03816942,1062.49
+joey,427,163,48,91,288,37,35,91,34,651529,854,0.00651529,934.22

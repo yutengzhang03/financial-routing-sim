@@ -13,12 +13,13 @@ from week2.switch.engine import simulate as rule
 from week2.switch.mix import CARDS, DEFAULT_MIX, workload
 from week2.switch.policy import BANK, Config
 from week2.switch.conversation import RELIABILITY
-from .router import MODES, forecast, latency, load
+from .router import EXPANDED, MODES, forecast, latency, load
 
 OUT = Path(__file__).with_name("results")
 SEEDS = range(101, 106)
 RATES = (450, 650, 800, 900)
-METHODS = ("H", "joint", "simulated", "keyword", "jev", "routefm")
+MEASURED = ("jev", "routefm", *EXPANDED)
+METHODS = ("H", "joint", "simulated", "keyword", *MEASURED)
 SWEEP = (90, 92, 95, 96, 98)
 
 
@@ -31,7 +32,7 @@ def write(name, rows):
 
 def errors():
     rows = []
-    for method in ("keyword", "jev", "routefm"):
+    for method in ("keyword", *MEASURED):
         per_action = [[] for _ in HIGH_ACTIONS]
         for key, steps in BANK.items():
             for t, step in enumerate(steps):
@@ -118,14 +119,18 @@ def run(job):
 def main():
     OUT.mkdir(exist_ok=True)
     jobs = list(product(RATES, SEEDS, METHODS, [94], [False]))
-    jobs += list(product(RATES, SEEDS, ["jev", "routefm"], [94], [True]))
-    jobs += list(product([800], SEEDS, ["keyword", "jev", "routefm"], SWEEP, [False]))
+    jobs += list(product(RATES, SEEDS, MEASURED, [94], [True]))
+    jobs += list(product([800], SEEDS, ["keyword", *MEASURED], SWEEP, [False]))
     with ProcessPoolExecutor(4) as pool:
         rows = []
         for i, r in enumerate(pool.map(run, jobs), 1):
             rows.append(r)
             if not i % 25:
                 print(i, len(jobs), flush=True)
+    summarize(rows)
+
+
+def summarize(rows):
     summary = []
     for rate in RATES:
         for seed in SEEDS:

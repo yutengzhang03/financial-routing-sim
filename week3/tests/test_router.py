@@ -33,7 +33,7 @@ class RouterTests(unittest.TestCase):
         self.assertFalse((prof | cal) & set(map(report, BANK)))
         for k, steps in BANK.items():
             for t, s in enumerate(steps):
-                for name in ("keyword", "jev", "routefm"):
+                for name in ("keyword", "jev", "routefm", "drex", "joey"):
                     probs, scores = forecast(name, k, t, s["signal"])
                     self.assertAlmostEqual(sum(probs), 1)
                     self.assertEqual(scores is not None, name == "routefm")
@@ -69,7 +69,7 @@ class RouterTests(unittest.TestCase):
             "week2.predict.engine.posterior",
             side_effect=AssertionError("used oracle sensor"),
         ):
-            for model in ["jev", "routefm", "keyword"]:
+            for model in ["jev", "routefm", "keyword", "joey", "drex"]:
                 stats, _, calls = simulate(
                     tasks,
                     101,
@@ -152,7 +152,7 @@ class RouterTests(unittest.TestCase):
             self.assertTrue(FILES["/" + name + ".png"][1].is_file())
         with (OUT / "runs.csv").open() as f:
             rows = list(csv.DictReader(f))
-        self.assertEqual(len(rows), 235)
+        self.assertEqual(len(rows), 365)
         self.assertEqual(
             len(
                 {
@@ -163,7 +163,7 @@ class RouterTests(unittest.TestCase):
                     for r in rows
                 }
             ),
-            235,
+            365,
         )
         for rate in (450, 650, 800, 900):
             for seed in SEEDS:
@@ -178,4 +178,4 @@ class RouterTests(unittest.TestCase):
                 )
                 self.assertTrue(all(int(r["unique_cases"]) == 120 for r in group))
         with (OUT / "window.csv").open() as f:
-            self.assertEqual(len(list(csv.DictReader(f))), 15)
+            self.assertEqual(len(list(csv.DictReader(f))), 25)

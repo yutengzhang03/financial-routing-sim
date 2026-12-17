@@ -12,7 +12,7 @@ python3 -m week3
 
 打开 [集群调度](http://127.0.0.1:8954)。默认回放 Jev 的 ConvFinQA 预测，使用高流量、36 / 10 / 2 卡和 94% 首答门槛。按 Ctrl+C 停止服务。
 
-[六模型小样本](week3/PILOT.md) · [W3 完整回放和评测](week3/README.md) · [Router 对比图](week3/results/routers.png) · [W2 历史预览](week2/demo/preview/回流预览.mp4)
+[八模型小样本](week3/PILOT.md) · [W3 完整回放和评测](week3/README.md) · [Router 对比图](week3/results/routers.png) · [W2 历史预览](week2/demo/preview/回流预览.mp4)
 
 ## 项目导航
 
@@ -20,7 +20,7 @@ python3 -m week3
 |---|---|
 | [week1](week1/README.md) | 单轮基线、[连续组批](week1/batch/README.md)和[第一周演示](week1/demo/README.md) |
 | [week2](week2/README.md) | 多轮金融问答、[固定规则](week2/switch/README.md)、[期望耗时路由](week2/predict/README.md)和[对照实验](week2/studies/README.md) |
-| [week3](week3/README.md) | Jev 与 RouteFM 离线预测、阈值扫描、路由开销与队列对照 |
+| [week3](week3/README.md) | Jev、RouteFM、Drex 与 Joey 离线预测、阈值扫描、路由开销与队列对照 |
 | [docs](docs/README.md) | 调研、假设、资料来源和后续仿真设计 |
 | [PLAN.md](PLAN.md) | 四周工作安排与进展 |
 

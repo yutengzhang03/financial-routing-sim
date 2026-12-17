@@ -10,7 +10,8 @@ from week2.switch.policy import BANK
 
 from . import pilot
 
-MODES = ("simulated", "keyword", "jev", "routefm")
+EXPANDED = ("drex", "joey")
+MODES = ("simulated", "keyword", "jev", "routefm", *EXPANDED)
 PATH = Path(__file__).with_name("fixtures") / "router.json"
 
 
@@ -45,6 +46,31 @@ def load():
     return validate(json.loads(PATH.read_text()))
 
 
+def validate_expanded(models):
+    if set(models) != set(EXPANDED):
+        raise ValueError("全量回放模型与记录不符")
+    for model in models.values():
+        cases = model["cases"]
+        if set(cases) != set(BANK) or any(len(cases[k]) != len(BANK[k]) for k in BANK):
+            raise ValueError("全量预测必须覆盖 427 轮")
+        if not 0 < model["ms"] < 120000:
+            raise ValueError("无效的路由中位耗时")
+        for turns in cases.values():
+            for p in turns:
+                if (
+                    len(p) != 3
+                    or not all(0 <= v <= 1 for v in p)
+                    or abs(sum(p) - 1) > 0.061
+                ):
+                    raise ValueError("预测分布异常")
+    return models
+
+
+@lru_cache(maxsize=1)
+def expanded():
+    return validate_expanded(json.loads(PATH.with_name("expanded.json").read_text()))
+
+
 def available(name):
     return isinstance(name, str) and (
         name in MODES
@@ -55,6 +81,8 @@ def available(name):
 def latency(name, historical):
     if not available(name) or type(historical) is not bool:
         raise ValueError("无效的 Router 模型或延迟设置")
+    if historical and name in EXPANDED:
+        return expanded()[name]["ms"]
     if historical and name.startswith(pilot.PREFIX):
         return pilot.load()["models"][name]["ms"]
     return load()["latency_ms"].get(name, 8.0) if historical else 8.0
@@ -69,6 +97,8 @@ def forecast(name, case, turn, signal):
         or not 0 <= turn < len(data["cases"][case])
     ):
         raise ValueError("找不到对应的逐轮预测")
+    if name in EXPANDED:
+        return normalized(expanded()[name]["cases"][case][turn]), None
     if name.startswith(pilot.PREFIX):
         batch = pilot.load()
         if case not in batch["cases"]:

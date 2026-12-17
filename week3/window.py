@@ -15,7 +15,7 @@ from .study import (
     write,
     RELIABILITY,
 )
-from .router import forecast
+from .router import forecast, EXPANDED
 from week2.predict.solver import HIGH_ACTIONS
 from week2.switch.policy import BANK
 from week2.studies.allocation.scan import slope
@@ -80,9 +80,11 @@ def run(job):
 
 def main():
     with ProcessPoolExecutor(4) as pool:
-        rows = list(pool.map(run, product(["keyword", "jev", "routefm"], SEEDS)))
+        rows = list(
+            pool.map(run, product(["keyword", "jev", "routefm", *EXPANDED], SEEDS))
+        )
     write("window.csv", rows)
-    for m in ["keyword", "jev", "routefm"]:
+    for m in ["keyword", "jev", "routefm", *EXPANDED]:
         print(
             m,
             {

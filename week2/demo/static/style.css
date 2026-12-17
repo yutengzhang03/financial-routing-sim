@@ -2218,3 +2218,6 @@ td {
 @media (max-width:600px) {
   .cluster-config #router {width:130px}
 }
+
+#router.long-option {max-width:165px;width:156px}
+@media(max-width:600px){.cluster-config #router.long-option{width:154px}}

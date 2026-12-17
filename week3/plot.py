@@ -13,6 +13,8 @@ palette = {
     "keyword": "#427ac7",
     "jev": "#008d7b",
     "routefm": "#7851c6",
+    "drex": "#137ebb",
+    "joey": "#c75162",
 }
 names = {
     "H": "固定大模型",
@@ -21,6 +23,8 @@ names = {
     "keyword": "关键词估计",
     "jev": "Jev",
     "routefm": "RouteFM",
+    "drex": "Drex Finance",
+    "joey": "Joey 1",
 }
 with (OUT / "summary.csv").open() as f:
     data = {
@@ -55,7 +59,7 @@ def save(fig, key, caption):
 
 def draw():
     fig, (a, b) = canvas(
-        "高流量下，Jev 更快，RouteFM 的模拟准确率更高",
+        "同一批财报问题，四种 Router 如何权衡速度与准确率？",
         "ConvFinQA   /   13.33 项新任务/秒     ·     同一批任务，持续提交 180 秒后追踪至完成     ·     五组配对均值",
     )
     fig.subplots_adjust(left=0.15, wspace=0.47)
@@ -67,7 +71,7 @@ def draw():
         ax.set_title(title, loc="left", pad=14, size=12, weight="bold")
         ax.grid(axis="x", color="#e5ebf3")
         ax.set_xlim(0, limit)
-        ax.set_yticks(range(6), [names[k] for k in labels])
+        ax.set_yticks(range(len(labels)), [names[k] for k in labels])
         for y, k in enumerate(labels):
             n = value(k, key=metric) * (100 if ax == b else 1)
             ax.barh(y, n, height=0.53, color=palette[k])
@@ -80,47 +84,50 @@ def draw():
         "36 / 10 / 2 卡，预测策略统一按每次 8 ms、首答门槛 94% 回放。固定大模型仅用大模型池。结果来自仿真。",
     )
     fig, (a, b) = canvas(
-        "从低流量到峰值，路由耗时与排队共同影响响应",
-        "实线采用历史中位数，虚线统一按 8 ms     ·     Jev API 约 819 ms / 轮     ·     RouteFM 本地 CPU 约 254 ms / 轮",
+        "计入历史路由耗时后，四种方案的响应时间如何变化？",
+        "每轮首次选模的中位耗时    /    Jev 819 ms     ·     Drex Finance 1,062 ms     ·     Joey 1 934 ms     ·     RouteFM 254 ms",
     )
-    fig.subplots_adjust(wspace=0.24)
-    for ax, method in [(a, "jev"), (b, "routefm")]:
-        color = palette[method]
+    fig.subplots_adjust(top=0.65, wspace=0.23)
+    for h, ax in enumerate((a, b)):
         ax.set_title(
-            names[method] + "   /   平均任务耗时（秒）",
+            ("统一 8 ms" if not h else "各自历史中位数") + "   /   平均任务耗时（秒）",
             loc="left",
-            color=color,
+            pad=10,
+            fontsize=12,
             weight="bold",
-            pad=12,
         )
         ax.grid(axis="y", color="#dee8ef")
-        ax.set_ylim(10, 56)
-        ax.set_xlim(415, 940)
+        ax.set_ylim(10, 58)
+        ax.set_xlim(425, 935)
         ax.set_xticks(RATES, [f"{r/60:.2f}" for r in RATES])
         ax.set_xlabel("每秒新任务数", labelpad=7)
-        for h in (0, 1):
-            vals = [value(method, r, 94, h) for r in RATES]
+        for key, mark, line in [
+            ("jev", "o", "-"),
+            ("routefm", "s", "-"),
+            ("drex", "^", "--"),
+            ("joey", "x", "--"),
+        ]:
             ax.plot(
                 RATES,
-                vals,
-                color=color if h else "#8296ac",
-                lw=2.4,
-                marker="o",
-                ls="-" if h else "--",
+                [value(key, r, 94, h) for r in RATES],
+                marker=mark,
+                color=palette[key],
+                ls=line,
+                label=names[key],
+                ms=7,
+                lw=2,
             )
-            for x, y in zip(RATES, vals):
-                ax.text(
-                    x,
-                    y + (1.8 if h else -3.4),
-                    f"{y:.1f}",
-                    ha="center",
-                    color=color if h else muted,
-                    size=10,
-                )
+    fig.legend(
+        *a.get_legend_handles_labels(),
+        frameon=False,
+        ncol=4,
+        loc="upper right",
+        bbox_to_anchor=(0.963, 0.79),
+    )
     save(
         fig,
         "overhead",
-        "每轮首次选模计入路由延迟，重新生成沿用原选择。Jev 计时含网络和多项判断。未模拟 Router 自身排队。",
+        "历史计时包含不同网络、问题数量及并发条件，只作敏感性分析。未模拟 Router 自身排队。",
     )
     fig, (a, b) = canvas(
         "提高单步门槛，会怎样改变整段对话的结果？",
@@ -136,34 +143,34 @@ def draw():
         ax.grid(axis="y", color="#dee8ef")
         ax.set_xticks(ts, [str(t) + "%" for t in ts])
         ax.set_xlabel("首答正确率门槛", labelpad=7)
-        for m, marker in [("jev", "o"), ("routefm", "s"), ("keyword", "^")]:
+        for m, marker in [("jev", "o"), ("routefm", "s"), ("drex", "^"), ("joey", "D")]:
             vals = [value(m, 800, t, 0, metric) * (100 if ax == b else 1) for t in ts]
             ax.plot(
                 ts, vals, marker=marker, color=palette[m], lw=2.1, label=names[m], ms=6
             )
     a.set_yscale("log")
-    a.set_ylim(10, 430)
+    a.set_ylim(10, 530)
     a.set_yticks([10, 20, 40, 80, 160, 320], ["10", "20", "40", "80", "160", "320"])
     a.minorticks_off()
     b.set_ylim(75, 98)
     fig.legend(
         *a.get_legend_handles_labels(),
         frameon=False,
-        ncol=3,
+        ncol=4,
         loc="upper right",
         bbox_to_anchor=(0.96, 0.795),
     )
     save(
         fig,
         "thresholds",
-        "98% 档下三种方法都出现明显排队，平均耗时接近或超过 5 分钟。门槛约束每步预测值，整段按最后一问计分。",
+        "98% 档下四种方法都出现明显排队，平均耗时接近或超过 5 分钟。门槛约束每步预测值，整段按最后一问计分。",
     )
     from statistics import mean
 
     with (OUT / "window.csv").open() as f:
         samples = list(csv.DictReader(f))
     fig, (a, b) = canvas(
-        "预热后，RouteFM 的队列仍在增长",
+        "预热后，RouteFM 与 Joey 1 的队列仍在增长",
         "默认高流量回放    /    13.33 项新任务/秒    ·    94% 门槛    ·    每次决策 8 ms    ·    五个种子",
         width=(1.35, 1),
     )
@@ -180,7 +187,7 @@ def draw():
     a.set_xlim(0, 180)
     a.set_xticks(range(0, 181, 30))
     a.set_xlabel("预热后的回放时间（秒）", labelpad=8)
-    for i, key in enumerate(["keyword", "jev", "routefm"]):
+    for i, key in enumerate(["jev", "drex", "routefm", "joey"]):
         group = [r for r in samples if r["method"] == key]
         curve = [mean(float(r[f"q{n}"]) for r in group) for n in range(180)]
         color = palette[key]
@@ -194,17 +201,18 @@ def draw():
     a.legend(
         loc="upper center",
         bbox_to_anchor=(0.53, 1.30),
-        ncol=3,
+        ncol=4,
         frameon=False,
-        fontsize=10,
+        fontsize=9,
+        columnspacing=0.9,
     )
     b.set_ylim(0, 7.5)
     b.set_yticks([])
-    b.set_xticks([0, 1, 2], ["关键词估计", "Jev", "RouteFM"])
+    b.set_xticks(range(4), ["Jev", "Drex", "RouteFM", "Joey 1"])
     save(
         fig,
         "window",
-        "左图中 Jev 和关键词估计平均排队均不足 1 条。右图按首答调用统计，使用仿真能力表核对所选档位，不代表真实错误率。",
+        "左图中 Jev 和 Drex 的平均排队均不足 1 条。右图按首答调用统计，使用仿真能力表核对所选档位，不代表真实错误率。",
     )
 
 

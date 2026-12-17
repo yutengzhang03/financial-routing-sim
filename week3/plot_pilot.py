@@ -15,7 +15,7 @@ def draw():
     green = "#008474"
     orange = "#c46520"
     purple = "#7150be"
-    fig, ax = plt.subplots(figsize=(13, 5.8))
+    fig, ax = plt.subplots(figsize=(13, max(5.8, len(rows) * 0.84)))
     fig.subplots_adjust(top=1, bottom=0, left=0, right=1)
     ax.axis("off")
     ax.set_xlim(0, 100)
@@ -33,7 +33,9 @@ def draw():
             fontweight=weight,
         )
 
-    text(4, 92, "六种路由预测在同一组财报问题上的表现", size=18, weight="bold")
+    text(
+        4, 92, f"{len(rows)} 种路由预测在同一组财报问题上的表现", size=18, weight="bold"
+    )
     text(
         4,
         84,
@@ -54,9 +56,10 @@ def draw():
     ]:
         text(x, 65, s, muted, 10)
     ymax = max(float(r["seconds"]) for r in rows)
+    step = 44.4 / len(rows)
     for i, r in enumerate(rows):
-        y = 57 - i * 7.4
-        ax.plot([4, 96], [y - 3.7] * 2, lw=0.7, color="#e2eaf0")
+        y = 60.7 - (i + 0.5) * step
+        ax.plot([4, 96], [y - step / 2] * 2, lw=0.7, color="#e2eaf0")
         text(4, y, r["label"], ink, 11, "bold")
         if r["hits"]:
             decisions = load()["models"][r["model"]]["turns"]
