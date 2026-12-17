@@ -1,6 +1,7 @@
 """Online predicted and ideal-probability policies on the shared W2 clock."""
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from random import Random
@@ -35,6 +36,8 @@ class Options:
     router: str = "simulated"
     calibrate: bool = False
     external_weight: float = 0.0
+    # Optional online wait estimator (pool, load, capacity, original seconds).
+    wait_predictor: Callable[[str, int, int, float], float] | None = None
 
     # Regeneration reuses the first decision, so it only incurs W2 dispatch.
     @property
@@ -48,6 +51,7 @@ class Routed(Call):
     routing_s: float = 0.0
     decision: dict | None = None
     estimated_tokens: int = 0
+    wait_snapshot: tuple[int, int, float, float] | None = None
     observed: int | None = None
     # In the human loop, a follow-up is decided later than its predecessor.
     reuse_age: float = 0.0
@@ -146,6 +150,14 @@ def costs(
                 * (count - batch + 1)
                 / batch
             )
+        if opt.wait_predictor is not None:
+            if not opt.predict_queue:
+                raise ValueError("Wait calibration requires queue prediction")
+            raw = wait
+            wait = opt.wait_predictor(m, count, limit, raw)
+            if not 0 <= wait < float("inf"):
+                raise ValueError("Invalid wait forecast")
+            detail["wait", m] = (count, limit, raw, wait)
         detail[m] = (replica, wait, batch, prompt, speed)
     for i in available:
         a = ACTIONS[i]
@@ -436,6 +448,7 @@ class OnlineClock(Clock):
             else:
                 state.next_risk = 1 - plan.p_first
         call = self.make_call(state, prev, turn, i, False, correct, inherited)
+        call.wait_snapshot = detail.get(("wait", call.model))
         call.observed = difficulty if opt.ideal else observed
         counts = self.counters
         counts["steps"] += 1
