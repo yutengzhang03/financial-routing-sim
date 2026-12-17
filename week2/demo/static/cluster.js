@@ -700,7 +700,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
         $("full-options").append(option);
         sourceNotes[id] ??= item.label + " 预测每轮难度，系统结合排队和缓存选择达标的最快方案。";
       }
-      $("router").value = "jev";
+      $("router").value = "luna";
       // A page refreshed against the previous in-memory service must retain its 16 slots.
       models.forEach((model,i) => { pools[tiers[i].id].limit = model.limit ?? 16; });
       updatePools(cards);

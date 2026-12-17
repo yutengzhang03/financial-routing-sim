@@ -293,6 +293,7 @@
       <div id="figure-tabs" class="chooser">
         <button aria-pressed="true" data-fig="distribution">当前分流</button>
         <button data-fig="diagnostics">难度判断</button>
+        <button data-fig="luna">Luna 诊断</button>
         <button data-fig="routers">全量对比</button>
         <button data-fig="overhead">路由开销</button>
         <button data-fig="thresholds">门槛实验</button>
@@ -306,6 +307,16 @@
           <option value="tradeoff">七种策略</option>
         </select>
       </div>
+      <section id="luna-panel" hidden aria-label="GPT-6 Luna 运算难度诊断">
+        <div class="dist-controls">
+          <b>GPT-6 Luna · 真实 API 判断</b>
+          <div class="chooser" id="luna-modes" role="group" aria-label="评分口径">
+            <button data-mode="reference" aria-pressed="true">累计运算</button>
+            <button data-mode="remaining" aria-pressed="false">本轮新增</button>
+          </div>
+        </div>
+        <div id="luna-readout" aria-live="polite"></div>
+      </section>
       <section id="distribution">
         <div class="dist-controls">
           <span id="dist-scope"></span>

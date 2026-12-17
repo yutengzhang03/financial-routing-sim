@@ -76,6 +76,11 @@ class ReplayHandler(BaseHTTPRequestHandler):
         self.reply("application/json", body, compressed=True)
 
     def do_GET(self):
+        if self.path == "/luna-summary.json":
+            from week3.diagnostics import luna_summary
+
+            self.reply("application/json", json.dumps(luna_summary()).encode())
+            return
         if self.path == "/router-menu.json":
             from week3.router import full_menu
 

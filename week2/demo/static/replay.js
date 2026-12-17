@@ -267,15 +267,58 @@ async function init() {
     tuning: "上版 · 3% 重新生成 · 36 / 10 / 2 卡 · 五个种子",
     mix: "历史实验 · 自动核验版 · 800 项固定并发 · 五个种子",
   };
+  const modes = $("luna-modes").querySelectorAll("button");
+  let lunaData;
+  async function showLuna(mode) {
+    for (const b of modes) b.setAttribute("aria-pressed", b.dataset.mode === mode);
+    const view = $("luna-readout");
+    if (!lunaData) {
+      view.textContent = "正在读取本地记录…";
+      try {
+        const res = await fetch("/luna-summary.json");
+        if (!res.ok) throw new Error();
+        lunaData = await res.json();
+      } catch {
+        view.textContent = "未能读取 Luna 的本地记录，请重新打开此页。";
+        return;
+      }
+    }
+    if ($("luna-modes").querySelector('[aria-pressed="true"]').dataset.mode !== mode) return;
+    const d = lunaData, counts = d[mode], original = mode === "reference";
+    const total = a => a.reduce((sum, n) => sum + n, 0);
+    const hits = total(counts.map((a, i) => a[i]));
+    const pct = (n, m) => (100 * n / m).toFixed(2) + "%";
+    const classes = ["查值", "单步运算", "复合运算"];
+    const rows = counts.map((a, i) => `<tr><th scope="row">${classes[i]}</th>
+      ${a.map((v,j)=>`<td class="${i===j ? 'match' : ''}">${v}</td>`).join("")}
+      <td>${a[i]} / ${total(a)}</td></tr>`).join("");
+    view.innerHTML = `
+      <div class="luna-result"><strong>${pct(hits,d.n)}</strong>
+        <div><b>难度判断命中 ${hits} / ${d.n} 轮</b>
+        <span>${original ? "按原始计算程序的总运算数评分，与主实验一致。" : "扣除可复用的历史运算，仅用于事后分析。"}</span></div>
+      </div>
+      <div class="table-scroll"><table aria-label="参考类别和预测类别的交叉统计">
+        <thead><tr><th>参考类别</th><th>判为查值</th><th>判为单步</th><th>判为复合</th><th>命中 / 总数</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+      <div class="luna-explain"><b>${original ? "为什么会把复合题判成单步？" : "为什么命中率提高了？"}</b>
+        <p>${original ? `原题中有 ${d.missed} 轮复合运算被判为单步，其中 ${d.reusable} 轮可以复用前文结果。例如，已算出租金差额，再问涨幅时只需做除法。` :
+        `扣除前文已经完成的运算后，复合题从 ${total(d.reference[2])} 轮减至 ${total(d.remaining[2])} 轮。模型的预测没有变化，不能据此推断它更擅长解复合题。`}</p>
+      </div>
+      <div class="luna-source">离线记录 · ${d.n} 次请求 · ${d.tokens.toLocaleString("en-US")} 输入 token · 中位耗时 ${d.ms.toLocaleString("en-US")} ms · 估算 $${Number(d.estimated).toFixed(5)}</div>
+      <div class="luna-note">切换评分口径只影响本页统计，集群仍按累计运算评分。</div>`;
+  }
+  for (const b of modes) b.onclick = () => showLuna(b.dataset.mode);
   const tabs = $("figure-tabs").querySelectorAll("button");
   const legacyPlots = $("legacy-plots");
   function panel(key, previous = false) {
     for (const b of tabs) b.setAttribute("aria-pressed", b.dataset.fig === key);
     if (!previous) legacyPlots.value = "";
     const local = key === "distribution";
-    $("figure").hidden = $("report-footer").hidden = local;
+    $("luna-panel").hidden = key !== "luna";
+    $("figure").hidden = $("report-footer").hidden = local || key === "luna";
     $("distribution").hidden = !local;
     if (local) return breakdown();
+    if (key === "luna") return showLuna("reference");
     $("report-footer").querySelectorAll("a").forEach(a => a.hidden = !previous);
     $("report-type").textContent = figures[key] || "历史实验 · 自动核验版 · 短回答 · 36 / 9 / 3 卡 · 五个种子";
     $("figure").src = "/" + key + ".png";

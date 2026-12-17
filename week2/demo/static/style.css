@@ -2218,3 +2218,29 @@ td {
 @media (max-width:600px) {
   .cluster-config #router {width:130px}
 }
+
+#results #luna-modes {margin:0}
+#luna-panel {padding: 4px 12px 8px}
+#luna-modes button {padding:6px 13px}
+#luna-panel .dist-controls b {font-size:17px;color:var(--ink)}
+.luna-result {display:flex;align-items:center;gap:26px;margin:18px 0 22px}
+.luna-result strong {color:var(--mint);font-size:44px;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+.luna-result b {display:block;font-size:17px}
+.luna-result span {display:block;margin-top:5px;color:var(--muted);font-size:14px}
+#luna-readout table {table-layout:fixed;min-width:500px;margin:0}
+#luna-readout table :is(th,td) {padding:12px 9px;text-align:center;font-size:15px;font-variant-numeric:tabular-nums}
+#luna-readout thead th {color:var(--muted);font-weight:500}
+#luna-readout th:first-child {text-align:left}
+#luna-readout .match {color:var(--mint);background:#103535;font-weight:700}
+.luna-explain {margin:22px 0 20px}
+.luna-explain b {font-size:17px}
+#results .luna-explain p {text-align:left;max-width:850px;margin:6px 0;font-size:15px;line-height:1.7;color:#c8d7eb}
+.luna-source,.luna-note {font-size:13px;color:var(--muted);line-height:1.6}
+.luna-source {border-top:1px solid var(--edge);padding-top:14px}
+@media(max-width:660px){
+ #luna-panel {padding:0}
+ .luna-result {flex-wrap:wrap;gap:6px}
+ .luna-result strong{font-size:34px}
+ #luna-readout table {min-width:0}
+ #luna-readout table :is(th,td){padding:9px 2px;font-size:12px;white-space:normal}
+}
