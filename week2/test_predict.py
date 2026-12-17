@@ -10,9 +10,9 @@ from week2.switch.engine import simulate as baseline
 
 class PredictiveRoutingTests(unittest.TestCase):
     def test_ten_actions_and_exact_ensemble_probability(self):
-        ids = available_actions((28, 16, 4), False)
+        ids = available_actions(Config().cards, False)
         self.assertEqual(len(ids), 10)
-        self.assertEqual(len(available_actions((28, 16, 4), True)), 6)
+        self.assertEqual(len(available_actions(Config().cards, True)), 6)
         self.assertEqual(len({a.name for a in ACTIONS}), 10)
         # With a perfect detector and independent attempts, success is p + (1-p)*q.
         plans, viable = choices((0.0, 0.0, 1.0), 0.0, 1.0, 0.0, 0.0, ids, 0.95)

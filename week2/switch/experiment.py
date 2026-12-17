@@ -1,5 +1,6 @@
-"""Paired latency and accuracy comparisons for one fixed 28/16/4 deployment."""
+"""Paired latency and accuracy comparisons for the configured W2 deployment."""
 
+from pathlib import Path
 import argparse
 import hashlib
 import json
@@ -51,7 +52,7 @@ def summarize(rows):
         for row, reference in zip(batch, references, strict=True):
             assert row["stream_hash"] == reference["stream_hash"]
             assert row["tasks"] == row["complete"] == reference["tasks"]
-            assert row["cards"] == "28/16/4"
+            assert row["cards"] == "/".join(map(str,Config().cards))
         header = dict(users=users, policy=policy, cards=batch[0]["cards"])
         summary = dict(**header, tasks=sum(r["tasks"] for r in batch))
         for key in METRICS:
@@ -89,6 +90,7 @@ def main():
         quality=QUALITY,
         defaults=asdict(Config(BASELINE)),
         finish_all=True,
+        length_model=hashlib.sha256((Path(__file__).parents[1]/"lengths/__init__.py").read_bytes()).hexdigest(),
         hashes={
             p.name: hashlib.sha256(p.read_bytes()).hexdigest()
             for p in (ROOT / "cases.json", CONFIG, SOURCE, ROOT.parent / "d4/prefixes.csv")

@@ -5,16 +5,24 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
+from week2.switch.conversation import parameters, incoming, metadata, RELIABILITY
+from week2.switch.pressure import load_mode, replay_data
+from week2.switch.mix import CARDS, DEFAULT_MIX, validate, workload, CLASS
 from week2.demo.custom import allocation
+from week2.demo.distribution import distribution, answer_means
+from week2.demo.verification import RATE_FIELDS, replay_settings
 from week2.switch.policy import BANK, Config, stream
 from .engine import Options, simulate
 from .solver import ACTIONS
 
 SEED = 101
+TARGETS = tuple(range(90, 100))
 
 
 def generate(params):
-    if not isinstance(params, dict) or set(params) != {
+    if not isinstance(params, dict) or set(params).difference(
+        RATE_FIELDS, {"mix", "fixed", "seed", "synthetic", "warmup", "optimized"}
+    ) != {
         "users",
         "policy",
         "cards",
@@ -26,6 +34,7 @@ def generate(params):
         "target",
     }:
         raise ValueError("仿真参数不完整")
+    synthetic, seed, mix = parameters(params)
     allocation(params["cards"])
     if (
         params["policy"] not in ("predict", "ideal")
@@ -39,24 +48,45 @@ def generate(params):
             continue
         if type(v) is not int or not lo <= v <= hi:
             raise ValueError("参数超出支持范围")
-    if params["target"] not in (90, 93, 95, 96, 97, 98, 99) or params["horizon"] not in (90, 120, 180):
+    if params["target"] not in TARGETS or params["horizon"] not in (90, 120, 180, 600):
         raise ValueError("请选择可用的质量门槛和时长")
+    warmup, profile = replay_settings(params)
     cfg = Config(
+        **profile,
+        synthetic=synthetic,
+        extended=synthetic,
+        styles=True,
+        revised=True,
         cards=tuple(params["cards"]),
-        horizon=params["horizon"],
+        horizon=params["horizon"] + warmup,
         cache=params["cache"],
         prompt=params["input"],
         visible=params["visible"],
     )
-    opt = Options(target=params["target"] / 100, ideal=params["policy"] == "ideal")
-    return replay(params["users"], cfg, opt)
+    opt = Options(
+        target=params["target"] / 100,
+        ideal=params["policy"] == "ideal",
+        reliability=RELIABILITY,
+    )
+    return replay(
+        params["users"],
+        cfg,
+        opt,
+        mix,
+        load_mode(params),
+        seed,
+        warmup,
+    )
 
 
 @lru_cache(maxsize=8)
-def replay(users, cfg, opt):
-    tasks = stream(users, SEED, cfg.horizon)
-    metrics, _, calls = simulate(tasks, SEED, opt, cfg, finish_all=False)
-    metrics["waiting"] = sum(c.start is None for c in calls)
+def replay(users, cfg, opt, mix=DEFAULT_MIX, fixed=False, seed=SEED, warmup=0):
+    if fixed:
+        tasks, _, calls, metrics = replay_data(cfg, users, seed, mix, opt)
+    else:
+        tasks = incoming(users, seed, cfg.horizon, mix, cfg.synthetic)
+        metrics, _, calls = simulate(tasks, seed, opt, cfg, finish_all=False)
+        metrics["waiting"] = sum(c.start is None for c in calls)
 
     def micros(v):
         return None if v is None else round(v * 1e6)
@@ -79,6 +109,8 @@ def replay(users, cfg, opt):
                 int(c.switch),
                 c.cached,
                 ACTIONS[c.action_id].level,
+                c.visible,
+                c.thinking,
             ]
         )
     regular = [c for c in calls if not c.retry]
@@ -86,30 +118,47 @@ def replay(users, cfg, opt):
         k: round(sum(getattr(c, attr) for c in regular) / len(regular))
         for k, attr in (("input", "prompt"), ("visible", "visible"))
     }
+    # Forward the full warm history for rendering in-flight and already queued calls.
+    observed = [event for event in events if event[5] >= warmup * 1000000]
     payload = dict(
         users=users,
-        rate=users / 60,
-        horizon=cfg.horizon,
-        cases=[t.case for t in tasks],
+        warmup=warmup,
+        rate=None if fixed else users / 60,
+        fixed=fixed,
+        horizon=cfg.horizon - warmup,
+        **metadata(tasks, cfg.synthetic),
+        seed=seed,
         calls=events,
+        distribution=distribution(tasks, observed),
+        answer_means=answer_means(tasks, observed),
         reference=reference,
         stats=metrics,
+        reliability=opt.reliability,
         arrivals=[micros(t.arrival) for t in tasks],
     )
     return gzip.compress(
-        json.dumps(payload, separators=(",", ":"), allow_nan=False).encode(), compresslevel=1, mtime=0
+        json.dumps(payload, separators=(",", ":"), allow_nan=False).encode(),
+        compresslevel=1,
+        mtime=0,
     )
 
 
-def export_examples():
+def example_predictions(cfg, target, reliability=Options().reliability):
     source = json.loads((Path(__file__).parents[1] / "demo/examples.json").read_text())
     tasks = stream(300, SEED)
     selected = {
-        item["id"]: next(t.id for t in tasks if t.case == item["benchmark"]["case"]) for item in source
+        item["id"]: next(t.id for t in tasks if t.case == item["benchmark"]["case"])
+        for item in source
     }
     result = {k: {} for k in selected}
     for key in ("predict", "ideal"):
-        _, plans, _ = simulate(tasks, SEED, Options(ideal=key == "ideal"), details=True)
+        _, plans, _ = simulate(
+            tasks,
+            SEED,
+            Options(ideal=key == "ideal", target=target, reliability=reliability),
+            cfg,
+            details=True,
+        )
         for name, index in selected.items():
             task, calls = plans[index]
             rows = []
@@ -147,6 +196,11 @@ def export_examples():
                 correct=calls[-1].correct,
                 totals=dict(output=sum(c.output for c in calls)),
             )
+    return result
+
+
+def export_examples():
+    result = example_predictions(Config(), Options().target)
     path = Path(__file__).with_name("results") / "examples.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
 

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <title>Finroute Studio · 跨模型联合路由</title>
+    <title>Finroute Studio · W2 多步路由</title>
     <link rel="stylesheet" href="/style.css" />
     <link rel="icon" href="data:," />
   </head>
@@ -13,82 +13,31 @@
       <div class="brand">
         <i><b></b><b></b><b></b></i>Finroute <span>Studio</span>
       </div>
-      <nav aria-label="回放视图">
-        <button id="cluster-tab" aria-pressed="true"><i data-icon="cluster"></i>集群调度</button>
-        <button id="task-tab" aria-pressed="false"><i data-icon="route"></i>单任务推演</button>
-      </nav>
       <div class="env">
-        <button id="charts">规模实验 ↗</button
+        <button id="charts" disabled>分流与实验 ↗</button
         ><button id="full" title="全屏演示" aria-label="全屏演示"><i data-icon="full"></i></button>
       </div>
     </header>
     <main>
       <div id="error" role="alert" hidden></div>
-      <section id="task" hidden>
-        <div class="intro">
-          <div>
-            <div class="kicker">ConvFinQA <em>/</em> <span id="year"></span></div>
-            <div class="case-picker">
-              <h1 id="heading"></h1>
-              <label
-                >切换案例 <span>⌄</span
-                ><select id="case" aria-label="切换案例"></select
-              ></label>
-            </div>
-          </div>
-          <div class="scenario-controls">
-            <select id="series" aria-label="案例对照组">
-              <option value="predict">预测路由</option>
-              <option value="rules">原规则组</option>
-            </select>
-            <div class="chooser" id="scenarios" aria-label="回放方案"></div>
-          </div>
-        </div>
-        <article class="stage">
-          <div class="bar">
-            <div class="bind">
-              <i data-icon="chip"></i> <span id="current-model"></span> <span class="sep"></span
-              ><span id="replica"></span><button id="decision" hidden>查看决策 ↗</button>
-            </div>
-            <div class="key">
-              <span class="low"><i></i>轻思考</span><span class="high"><i></i>高思考</span
-              ><span class="repair"><i></i>重试</span>
-            </div>
-          </div>
-          <div class="scene">
-            <canvas id="flow" aria-hidden="true"></canvas>
-            <div id="steps" aria-label="点击轮次定位到该步"></div>
-          </div>
-          <div class="detail">
-            <div class="explain">
-              <div><span id="phase"></span><strong id="question"></strong></div>
-              <p id="reason"></p>
-            </div>
-            <div id="costs"></div>
-          </div>
-        </article>
-        <article class="compare">
-          <div class="bar">
-            <h2>同一任务，三种方案</h2>
-            <span class="quiet" id="unit"></span>
-          </div>
-          <div class="columns">
-            <span>推理策略</span><span>调用时间轴 · 含切换和排队</span><span>生成 token</span
-            ><span>总耗时</span>
-          </div>
-          <div id="lanes"></div>
-        </article>
-      </section>
       <section id="cluster">
         <div class="intro">
           <div>
-            <div class="kicker">48 × H100 SXM <em>/</em> <span id="rep-total">27</span> 个副本</div>
+            <div class="kicker">48 × H100 SXM <em>/</em> <span id="rep-total">21</span> 个副本 <em>/</em> <span id="batch-name">模拟对话</span></div>
             <h1>跨模型<span>集群调度</span></h1>
           </div>
-          <div class="chooser" id="loads">
-            <button data-load="light">300 人</button
-            ><button data-load="near" aria-pressed="true">900 人</button
-            ><button data-load="heavy">1,500 人</button>
+          <div class="flow-options">
+            <button id="resample" title="生成新一批模拟对话，切换路由策略时保持本批不变" disabled>换一批</button>
+            <select id="flow-mode" aria-label="请求模式">
+              <option value="open" selected>持续请求</option>
+              <option value="fixed">固定并发压测</option>
+            </select>
+            <div class="chooser" id="loads">
+              <button data-load="light">低流量</button>
+              <button data-load="busy">中流量</button>
+              <button data-load="near" aria-pressed="true">高流量</button>
+              <button data-load="heavy">峰值流量</button>
+            </div>
           </div>
         </div>
         <article class="cluster-board">
@@ -96,10 +45,10 @@
             <div class="allocation" role="group" aria-label="GPU 分配">
               <div class="allocation-line">
                 <span>GPU 分配</span>
-                <span class="h">大 <b id="alloc-h">28</b></span>
-                <span class="m">中 <b id="alloc-m">16</b></span>
-                <span class="l">小 <b id="alloc-l">4</b></span>
-                <button id="reset-allocation" title="恢复 28 / 16 / 4" aria-label="恢复默认 GPU 分配">
+                <span class="h">大 <b id="alloc-h">36</b></span>
+                <span class="m">中 <b id="alloc-m">10</b></span>
+                <span class="l">小 <b id="alloc-l">2</b></span>
+                <button id="reset-allocation" title="恢复 36 / 10 / 2" aria-label="恢复默认 GPU 分配">
                   <i data-icon="restart"></i>
                 </button>
               </div>
@@ -110,7 +59,7 @@
                   min="0"
                   max="48"
                   step="4"
-                  value="28"
+                  value="36"
                   id="hcards"
                   aria-label="大模型卡数"
                 />
@@ -120,7 +69,7 @@
                   min="0"
                   max="48"
                   step="1"
-                  value="44"
+                  value="46"
                   id="hmBoundary"
                   aria-label="大、中模型合计卡数"
                 />
@@ -129,44 +78,34 @@
             </div>
             <label
               >路由策略<select id="policy">
-                <optgroup label="质量约束 · 十档">
-                  <option value="predict" selected>模拟概率路由</option>
-                  <option value="ideal">理想概率路由</option>
-                </optgroup>
-                <optgroup label="固定规则">
-                  <option value="entry">固定模型与轻档</option>
-                  <option value="entry_step">只调思考强度</option>
-                  <option value="model">只换模型</option>
-                  <option value="joint">规则联合切换</option>
-                </optgroup>
-                <optgroup label="其他规则">
-                  <option value="task">任务级路由</option>
-                  <option value="cascade">失败级联</option>
-                  <option value="random">随机路由</option>
-                  <option value="step">按容量绑定 · 逐步选档</option>
-                  <option value="fixed">按容量绑定 · 轻档</option>
-                </optgroup>
-                <optgroup label="固定高档 · 使用所分配的卡">
-                  <option value="H">全大模型</option>
-                  <option value="M">全中模型</option>
-                  <option value="L">全小模型</option>
-                </optgroup>
+                <option value="predict" selected>期望耗时路由</option>
+                <option value="joint">固定规则路由</option>
+                <option value="model">只换模型</option>
+                <option value="entry_step">只调思考强度</option>
+                <option value="H">始终用大模型</option>
               </select></label
             >
+            <span id="decision-rule"></span>
             <span class="rate" id="rate"></span>
             <button id="settings"><i data-icon="sliders"></i>仿真参数</button>
           </div>
-          <div class="network">
+          <div class="network show-return">
             <div id="loading" role="status" hidden>正在本地重算任务流…</div>
             <canvas id="streams" aria-label="按每一步的路由结果流向目标模型池"></canvas>
             <div id="pools"></div>
           </div>
           <div class="bar network-note">
             <div class="key">
-              <span class="low"><i></i>轻档</span><span class="high"><i></i>高档</span
-              ><span class="upgrade" id="up-key"><i></i>跨池</span><span class="repair"><i></i>重试</span>
+              <span class="low"><i></i>关闭或轻档</span><span class="high"><i></i>高档</span
+              ><span class="upgrade" id="up-key"><i></i>切换模型</span><span class="repair"><i></i>重新生成</span>
             </div>
-            <span id="seq-note"></span>
+            <div class="flow-controls">
+              <span id="seq-note"></span>
+              <button id="return-flow" type="button" role="switch" aria-checked="true"
+                aria-controls="streams" title="显示上一次调用所在模型池与下一次路由之间的回流路径">
+                <span class="flow-switch" aria-hidden="true"></span>回流线路
+              </button>
+            </div>
           </div>
           <div id="metrics"></div>
         </article>
@@ -194,16 +133,17 @@
         </div>
         <h3>任务流量与长度</h3>
         <div class="fields">
-          <label>活跃用户（60–2,400）<input id="users" type="number" min="60" max="2400" required /></label>
+          <label id="level-field">流量档位<select id="traffic-level"></select></label>
+          <label id="concurrency-field" hidden>在途任务数（60–2,400）<input id="users" type="number" min="60" max="2400" required /></label>
           <label
-            >任务流量（项 / 秒）<input id="request-rate" type="number" min="1" max="40" step="0.01" required
+            ><span id="flow-label">每秒新任务（项）</span><input id="request-rate" type="number" min="1" max="40" step="0.01" required
           /></label>
           <label
             ><span>每轮输入 token <small id="input-mode"></small></span
             ><input type="number" id="input" min="256" max="8192" required
           /></label>
           <label
-            ><span>每轮可见输出 token <small id="visible-mode"></small></span
+            ><span>每轮回答 token <small id="visible-mode"></small></span
             ><input type="number" id="visible" min="1" max="1024" required
           /></label>
           <label
@@ -220,27 +160,63 @@
             </select></label
           >
         </div>
-        <label class="risk-setting" id="target-field"
-          >单步成功率门槛（%）
-          <select id="target">
-            <option>90</option>
-            <option>93</option>
-            <option selected>95</option>
-            <option>96</option>
-            <option>97</option>
-            <option>98</option>
-            <option>99</option>
-          </select></label
-        >
-        <label class="risk-setting"
-          >持续时长<select id="horizon">
+        <div class="fields batch-fields">
+          <label>任务来源<select id="synthetic"><option value="1">模拟用户对话</option><option value="0">ConvFinQA 原题</option></select></label>
+          <label>随机种子<input type="number" id="seed" min="1" max="999999" required /></label>
+        </div>
+        <div class="difficulty-control" role="group" aria-labelledby="mix-label">
+          <div class="difficulty-caption">
+            <span id="mix-label">每轮难度概率</span>
+            <span>简单 <b id="mix-e"></b></span><span>中等 <b id="mix-m"></b></span><span>困难 <b id="mix-h"></b></span>
+          </div>
+          <div id="difficulty-slider">
+            <div class="allocation-rail"></div>
+            <input type="range" id="easy" min="0" max="100" step="1" aria-label="简单题占比"/>
+            <i class="allocation-handle first" data-handle="easy"></i>
+            <input type="range" id="easyMedium" min="0" max="100" step="1" aria-label="简单与中等题合计占比"/>
+            <i class="allocation-handle second" data-handle="easyMedium"></i>
+          </div>
+          <div class="mix-hint" id="mix-help"></div>
+        </div>
+        <div class="regen-controls">
+          <label for="regenerate">用户重新生成概率 <output id="regenerate-out" for="regenerate"></output>
+            <input type="range" min="0" max="10" step="1" id="regenerate" />
+          </label>
+          <div class="mix-hint">每轮首答后最多点击一次，沿用模型和思考档位。</div>
+        </div>
+        <div class="fields quality-fields">
+          <label>解题率与思考预算
+            <select id="tuned">
+              <option value="3" selected>高档优化</option>
+              <option value="2">微调版</option>
+              <option value="1">上一版</option>
+              <option value="0">原假设</option>
+            </select>
+          </label>
+          <label id="local-field">首答门槛口径
+            <select id="local">
+              <option value="1">仅评估本步</option>
+              <option value="0">计入上游风险</option>
+            </select>
+          </label>
+          <label id="target-field">首答正确率门槛（%）
+            <select id="target">
+              <option>90</option><option>91</option><option>92</option><option>93</option>
+              <option selected>94</option><option>95</option><option>96</option>
+              <option>97</option><option>98</option><option>99</option>
+            </select>
+          </label>
+          <label>回放时长<select id="horizon">
             <option value="90">90 秒</option>
             <option value="120">120 秒</option>
-            <option value="180">180 秒</option>
-          </select></label
-        >
-        <p>每人平均每分钟 1 项任务，流量折算到整数人数。原题显示每轮均值，修改长度后按固定值模拟。</p>
+            <option value="180" selected>180 秒</option>
+          </select></label>
+        </div>
+        <p id="quality-note"></p>
         <div class="actions">
+          <label class="risk-setting">预热时长<select id="warmup">
+            <option value="300" selected>300 秒</option><option value="0">不预热</option>
+          </select></label>
           <button type="reset">恢复默认</button><button type="submit">应用并重算</button>
         </div>
       </form>
@@ -256,98 +232,77 @@
           <thead>
             <tr>
               <th>模型</th>
-              <th>总卡 / 副本数</th>
+              <th>卡 / 副本数</th><th>每副本<br />并发上限</th>
               <th>Prefill</th>
-              <th>Decode<br />B=1 / 16</th>
+              <th>Decode<br />单条 / 满批</th>
               <th>KV 每卡</th>
-              <th>轻 / 高档<br />思考 token</th>
+              <th>规则组选档<br />轻档 / 高档</th>
             </tr>
           </thead>
           <tbody id="models"></tbody>
         </table>
       </div>
-      <p>吞吐单位为 token/s。Decode 为 2,048 上下文下的聚合值。</p>
+      <p id="batch-note"></p>
       <h3 id="scope"></h3>
       <table>
         <tbody id="assumptions"></tbody>
       </table>
-      <h3>原六档正确率假设 · 基准情景</h3>
-      <table>
-        <thead>
-          <tr>
-            <th>轻档 / 高档</th>
-            <th>查值</th>
-            <th>单运算</th>
-            <th>复合运算</th>
-          </tr>
-        </thead>
+      <h3>用户对话与难度识别</h3>
+      <p>每段 1–8 轮。第二轮可追问或换角度，之后还能回看更早的回答。关联问题有 20% 概率沿用所指轮次的难度，否则按滑块概率抽取。ConvFinQA 只提供输入与前缀长度参考。原题模式按对话平均运算难度分组。</p>
+      <p>模拟分类器有 90% 概率识别正确，另两类各 5%。这是场景假设。路由器还会结合问句线索估计难度分布。策略间共享种子，重新播放保留当前批次。</p>
+      <h3>模型生成量 = 回答 + 额外思考</h3>
+      <p id="material-note"></p>
+      <table id="length-guide"><thead><tr><th>每轮 token</th><th>简单</th><th>中等</th><th>困难</th></tr></thead>
+      <tbody id="length-rows"></tbody></table>
+      <p>回答长度与思考量均为仿真假设。路由时仅知道篇幅类别，按其均值估算。下轮保留采纳的回答，丢弃思考内容。手动指定回答长度仅覆盖集群。</p>
+      <h3>固定规则路由 · 每轮重新判断</h3>
+      <table class="rule-guide">
+        <thead><tr><th>问句信号</th><th>模型</th><th>思考档位</th></tr></thead>
         <tbody>
-          <tr>
-            <th>大模型</th>
-            <td>98 / 99%</td>
-            <td>90 / 97%</td>
-            <td>75 / 95%</td>
-          </tr>
-          <tr>
-            <th>中模型</th>
-            <td>97 / 99%</td>
-            <td>82 / 93%</td>
-            <td>55 / 80%</td>
-          </tr>
-          <tr>
-            <th>小模型</th>
-            <td>94 / 98%</td>
-            <td>65 / 80%</td>
-            <td>30 / 50%</td>
-          </tr>
+          <tr><td>比例、增幅</td><td>H</td><td>高档</td></tr>
+          <tr><td>差额、合计</td><td>M</td><td>高档</td></tr>
+          <tr><td>其余按查值</td><td>L</td><td>轻档</td></tr>
         </tbody>
       </table>
-      <p>
-        新增 L/off、M/off、M/xhigh、H/max，详见合并汇报与实验报告。ConvFinQA 120 段、427
-        轮。质量和时延为仿真假设。
-      </p>
-    </dialog>
-    <dialog id="explanation">
-      <div class="dialog-heading">
-        <h2 id="decision-title">十档决策</h2>
-        <button class="close" aria-label="关闭">×</button>
-      </div>
-      <p id="decision-meta"></p>
-      <div id="decision-result"></div>
-      <div class="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>首选模型 / 档位</th>
-              <th>首次成功</th>
-              <th>备选重试</th>
-              <th>综合成功</th>
-              <th>预计排队</th>
-              <th>需预填充</th>
-              <th>期望耗时</th>
-            </tr>
-          </thead>
-          <tbody id="candidates"></tbody>
-        </table>
-      </div>
-      <p id="decision-cost"></p>
-      <p>每行保留该首选下的最佳方案。质量门槛约束当前一步，时间包含路由判断和可能的重试。灰色行低于门槛。</p>
+      <p>缺少目标池时改用可用模型。重新生成保留原输入，按冷缓存估时，采用第二次回答。模拟点击与答案正误独立，不计用户阅读时间。</p>
+      <h3 id="matrix-title">十档首答正确率假设</h3>
+      <table>
+        <thead><tr><th>模型</th><th>思考强度</th><th>简单</th><th>中等</th><th>困难</th></tr></thead>
+        <tbody id="quality-rows"></tbody>
+      </table>
+      <p>表中为上游正确时的本步解题率假设。高档优化只调整中小模型的思考预算和解题率，不改变路由优先级。两种门槛口径下，依赖错误答案的步骤都会受到影响。整题准确率按最后一问统计。</p>
     </dialog>
     <dialog id="results">
       <div class="dialog-heading">
-        <h2>用户规模实验</h2>
+        <h2>路由分布与实验结果</h2>
         <button class="close" aria-label="关闭">×</button>
       </div>
       <div id="figure-tabs" class="chooser">
-        <button aria-pressed="true" data-fig="prediction">预测路由</button>
+        <button aria-pressed="true" data-fig="distribution">当前分流</button>
+        <button data-fig="effort">高档分流</button><button data-fig="dialogues">对话难度</button>
+        <button data-fig="refinement">上版微调</button>
+        <button data-fig="tuning">上版对照</button>
+        <button data-fig="mix">历史负载</button>
+        <button data-fig="prediction">历史策略</button>
         <button data-fig="frontier">质量门槛</button>
-        <button data-fig="users">规则基线</button><button data-fig="tradeoff">七种对照</button>
+        <button data-fig="users">固定规则</button><button data-fig="tradeoff">七种策略</button>
       </div>
-      <img id="figure" alt="五个配对种子的用户规模对比图" />
-      <p>
-        固定 28 / 16 / 4 卡 · 五个种子均值 · 全部任务跟踪到完成 ·
-        <a href="/combined.pdf" target="_blank">两阶段汇报 ↗</a> ·
-        <a href="/brief.pdf" target="_blank">原简报 ↗</a>
+      <section id="distribution">
+        <div class="dist-controls">
+          <span id="dist-scope"></span>
+          <div id="dist-tabs" class="chooser" aria-label="调用类型">
+            <button data-kind="0" aria-pressed="true">首次作答</button>
+            <button data-kind="1" aria-pressed="false">重新生成</button>
+          </div>
+        </div>
+        <div id="dist-grid"></div>
+        <p>按当轮实际运算数分组，统计整段集群回放中已入队的调用。每列独立计算，未发生的调用以横线表示。</p>
+      </section>
+      <img id="figure" hidden alt="任务流量与路由策略对比图" />
+      <p id="report-footer" hidden>
+        <span id="report-type"></span> · 
+        <a href="/combined.pdf" target="_blank">原短回答汇报 ↗</a> ·
+        <a href="/brief.pdf" target="_blank">规则简报 ↗</a>
       </p>
     </dialog>
     <script type="module" src="/replay.js"></script>

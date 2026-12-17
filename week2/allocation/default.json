@@ -1,0 +1,114 @@
+[
+  {
+    "policy": "predict",
+    "cards": [
+      "36/9/3"
+    ],
+    "users": [
+      300,
+      450,
+      600,
+      750,
+      900
+    ],
+    "duration": 900,
+    "warmup": 180,
+    "seeds": [
+      201,
+      202,
+      203,
+      204,
+      205
+    ]
+  },
+  {
+    "policy": "joint",
+    "cards": [
+      "36/9/3"
+    ],
+    "users": [
+      300,
+      450,
+      600,
+      750,
+      900
+    ],
+    "duration": 900,
+    "warmup": 180,
+    "seeds": [
+      201,
+      202,
+      203,
+      204,
+      205
+    ]
+  },
+  {
+    "policy": "predict",
+    "cards": [
+      "36/9/3"
+    ],
+    "users": [
+      450
+    ],
+    "duration": 1800,
+    "warmup": 300,
+    "seeds": [
+      301,
+      302,
+      303,
+      304,
+      305
+    ]
+  },
+  {
+    "policy": "joint",
+    "cards": [
+      "36/9/3"
+    ],
+    "users": [
+      450
+    ],
+    "duration": 1800,
+    "warmup": 300,
+    "seeds": [
+      301,
+      302,
+      303,
+      304,
+      305
+    ]
+  },
+  {
+    "policy": "predict",
+    "cards": [
+      "36/9/3"
+    ],
+    "users": [
+      450
+    ],
+    "duration": 3600,
+    "warmup": 600,
+    "seeds": [
+      401,
+      402,
+      403
+    ]
+  },
+  {
+    "policy": "joint",
+    "cards": [
+      "36/9/3"
+    ],
+    "users": [
+      450
+    ],
+    "duration": 3600,
+    "warmup": 600,
+    "seeds": [
+      401,
+      402,
+      403
+    ]
+  }
+]

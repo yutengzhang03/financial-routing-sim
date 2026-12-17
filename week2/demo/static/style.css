@@ -719,7 +719,7 @@ label {
   padding: 6px var(--pad) 6px 0;
   width: 48%;
   display: grid;
-  grid-template-rows: repeat(3, 1fr);
+  grid-template-rows: minmax(var(--min-H, 0px), 1fr) minmax(var(--min-M, 0px), 1fr) minmax(var(--min-L, 0px), 1fr);
   gap: 11px;
 }
 .pool {
@@ -753,9 +753,9 @@ label {
   align-items: center;
 }
 .meter {
-  height: min(100%, 92px);
+  height: min(100%, 104px);
   width: min(1vw, 13px);
-  background: #293b50;
+  background: #101d2f;
   display: flex;
   flex-direction: column-reverse;
   gap: 1px;
@@ -764,6 +764,7 @@ label {
 }
 .meter i {
   flex: 1;
+  min-height: 1px;
   background: var(--tone, #293b50);
 }
 .counts {
@@ -1628,7 +1629,7 @@ td {
   width: 14px;
   height: 14px;
 }
-#allocation-slider {
+:is(#allocation-slider,#difficulty-slider) {
   position: relative;
   margin: 0 8px;
   height: 26px;
@@ -1648,7 +1649,7 @@ td {
     var(--mint) var(--second) 100%
   );
 }
-#allocation-slider input {
+:is(#allocation-slider,#difficulty-slider) input {
   position: absolute;
   inset: 0;
   opacity: 0;
@@ -1687,7 +1688,7 @@ td {
 .close-handles .second {
   top: calc(50% + 8px);
 }
-#allocation-slider input:focus-visible + i {
+:is(#allocation-slider,#difficulty-slider) input:focus-visible + i {
   outline: 2px solid white;
   outline-offset: 3px;
 }
@@ -1970,4 +1971,220 @@ td {
   #figure-tabs button {
     white-space: nowrap;
   }
+}
+
+/* Regeneration control and step-level evidence. */
+.regen-controls {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 3px;
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+  margin-top: 14px;
+}
+.regen-controls label {display: block; font-size: 13px; color: #c3d1e6}
+.regen-controls output {float: right; color: var(--mint); font-variant-numeric: tabular-nums}
+.regen-controls input {
+  appearance: none;
+  display: block;
+  width: 100%;
+  margin: 14px 0 6px;
+  background: linear-gradient(to right, var(--mint) var(--fill), #32455d var(--fill));
+  border-radius: 4px;
+  height: 4px;
+  accent-color: var(--mint);
+}
+.regen-controls input::-webkit-slider-thumb {
+  appearance: none; width: 14px; height: 14px; background: #cef9ef;
+  border-radius: 50%; border: 2px solid #5de2ca;
+}
+#config {max-height: 94dvh; padding: 20px 24px}
+#config .fields {gap: 9px 16px}
+#config .risk-setting {margin-top: 9px; padding-top: 9px}
+#config .actions {margin-top: 10px; padding-top: 12px}
+#config h3 {margin: 8px 0}
+#policy-note {color: #b2c9db; font-weight: 500}
+#explanation {width: min(1110px, 96vw); max-height: 94dvh; padding: 22px 26px}
+#decision-meta, #explanation .decision-hint {color: var(--muted); font-size: 12px}
+#explanation #decision-meta {margin-top: 4px}
+.decision-layout {display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(345px, 1fr); gap: 20px}
+.decision-layout .table-scroll {align-self: start}
+#candidates tr {cursor: pointer}
+#candidates tr:hover, #candidates tr:has([aria-pressed=true]) {background: #19304a}
+#candidates tr:has([aria-pressed=true]) {box-shadow: inset 3px 0 var(--blue)}
+#candidates .chosen:has([aria-pressed=true]) {box-shadow: inset 3px 0 var(--mint); background: #173c3c}
+#explanation .below {opacity: 1}
+#candidates tr.below td {color: #91a4bd}
+#candidates tr.eligible td:last-child {color: #9acbff}
+#candidates tr.chosen td:last-child {color: var(--mint)}
+#candidates button {font: inherit; color: inherit; white-space: nowrap}
+#candidates td:first-child {text-align: left; font-weight: 600}
+#explanation th, #explanation td {padding: 8px 7px}
+#calculation {
+  padding: 16px 18px; background: #0b1626; border: 1px solid var(--edge); border-radius: 12px;
+  font-variant-numeric: tabular-nums; font-size: 13px; line-height: 1.55;
+}
+.calc-name, .calc-line div {display: flex; justify-content: space-between; align-items: baseline; gap: 6px}
+.calc-name {font-size: 17px; font-weight: 600; color: var(--blue)}
+.calc-name span {color: var(--ink); font-size: 13px; font-weight: 500}
+.calc-meta, .calc-line small {color: #9eb5ce; font-size: 12px}
+.calc-line {margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--edge)}
+.calc-line b {font-size: 15px; font-weight: 600}
+.verdict {margin-top: 12px; color: var(--mint); font-size: 13px}
+@media(max-width: 1000px) {
+  .decision-layout {grid-template-columns: minmax(0, 1fr)}
+  #explanation {padding: 16px}
+  #explanation th, #explanation td {padding-block: 5px}
+  #calculation {padding: 12px 16px}
+}
+@media(max-width: 540px) {
+  .regen-controls {grid-template-columns: 1fr; gap: 9px}
+  #explanation .table-scroll {max-height: 34dvh}
+  #explanation thead {position:sticky; top:0; z-index:1}
+  #explanation .decision-layout {gap:10px}
+  #calculation {font-size:12px; padding:10px 12px}
+}
+#decision-rule {color:var(--blue); font-size:13px; white-space:nowrap}
+#decision-result {display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 12px}
+#decision-result span {font-size:12px; color:var(--muted); font-weight:500}
+.fields .wide-field {grid-column:1 / -1}
+#steps.many-calls .step-label {flex-direction:column; gap:2px}
+@media(max-width:1150px) {
+  #decision-rule {display:none}
+}
+@media(max-width:660px) {
+  #explanation tr > :nth-child(2), #explanation tr > :nth-child(3) {display:none}
+  #explanation td, #explanation th {padding:5px 3px; font-size:11px}
+  #explanation .decision-layout .table-scroll {max-height:33dvh}
+  #explanation .calc-line {margin-top:5px; padding-top:5px}
+  #explanation .calc-line small, #explanation .calc-meta {font-size:11px}
+  #explanation .verdict {font-size:12px}
+  #steps.many-calls .level {font-size:9px; letter-spacing:0}
+  #steps.many-calls .orb {width:min(8vw,42px)}
+  #metrics .stat:nth-child(n+7) small {font-size:10px;white-space:normal}
+}
+
+/* Optional return rail stays inside the existing network canvas. */
+.flow-controls, #return-flow {display:flex; align-items:center; gap:14px}
+#return-flow {gap:7px; font-size:12px; color:var(--muted); padding:5px 0; white-space:nowrap}
+#return-flow[aria-checked=true] {color:var(--mint)}
+.flow-switch {width:27px; height:15px; border-radius:14px; background:#33465e; display:flex; align-items:center; padding:0 3px}
+.flow-switch::after {content:""; width:9px; height:9px; background:currentColor; border-radius:50%}
+#return-flow[aria-checked=true] .flow-switch {background:#184e50}
+#return-flow[aria-checked=true] .flow-switch::after {transform:translateX(12px)}
+@media(min-width:901px) {
+  .network.show-return #pools {padding-right:48px; padding-bottom:32px}
+}
+@media(max-width:700px) {
+  .flow-controls {gap:10px}
+  #return-flow {font-size:11px}
+}
+
+#costs .stat {min-width:0; padding-inline:clamp(8px,1.2vw,20px)}
+#costs .stat:last-child {padding-right:0}
+#costs .stat:nth-child(3) b {color:var(--blue)}
+#costs .stat:nth-child(4) b {color:var(--purple)}
+#costs .stat b {white-space:nowrap}
+#length-guide tbody tr:first-child td {color:var(--mint)}
+#length-guide td,#length-guide th {padding:6px}
+#length-guide td {font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+ #costs {display:grid; grid-template-columns:repeat(5,1fr); width:100%}
+ #costs .stat {padding-inline:4px}
+ #costs .stat small {font-size:10px}
+ #costs .stat b {font-size:13px}
+ #length-guide {font-size:11px}
+ #length-guide th {white-space:normal}
+ #loads button {white-space:nowrap}
+}
+
+/* Slot separators must fit even at 48 active sequences per replica. */
+#pools .pool { padding-block: 4px; }
+@media (min-width:901px) {
+  #pools { position: absolute; inset: 0 0 0 auto; }
+  .network { min-height: 295px; }
+}
+@media (min-width:901px) and (max-height:760px) {
+  #pools { gap: 6px; }
+  .network { min-height: 285px; }
+}
+@media (min-width:901px) and (max-height:700px) {
+  #cluster .intro { margin-bottom: 4px; }
+  #cluster .cluster-config { min-height: 42px; }
+  #cluster #metrics { padding-block: 4px; }
+  #cluster .network-note { min-height: 30px; }
+  #cluster .cluster-caption { margin-top: 4px; }
+}
+
+/* Routed calls in the active playback */
+#results [hidden] { display:none }
+#results #figure-tabs { flex-wrap:wrap; justify-content:center }
+#results .dist-controls { display:flex; align-items:center; gap:6px; justify-content:space-between; flex-wrap:wrap; margin:8px 0; font-size:14px; color:#c5d6ec }
+#results #dist-tabs { margin:0 }
+#dist-tabs button { padding:5px 12px }
+#dist-grid { display:grid; grid-template-columns:1.1fr repeat(3,1fr); font-size:14px; font-variant-numeric:tabular-nums; align-items:stretch; border:1px solid var(--edge); border-radius:12px; overflow:hidden }
+#dist-grid > * { padding:0 16px; display:flex; align-items:center; justify-content:space-between; min-height:clamp(23px,3.4vh,34px) }
+#dist-grid .dist-header { color:#bacbe1; background:#0a1323; min-height:38px; font-weight:500 }
+.dist-header small { color:#94a9bf; font-weight:400 }
+#dist-grid strong { background:#17253a; min-height:clamp(28px,4.2vh,40px); font-weight:600 }
+#dist-grid strong:not(:nth-child(4n+1)) { justify-content:flex-end }
+#dist-grid .dist-name { padding-left:32px; color:#aabed5; font-size:13px }
+.dist-cell span { height:5px; flex:1; border-radius:3px; background:#233146; overflow:hidden }
+.dist-cell i { display:block; height:100%; border-radius:3px }
+.dist-cell b { min-width:62px; text-align:right; font-size:13px; font-weight:500 }
+#results #distribution p { font-size:12px; line-height:1.55 }
+@media(max-width:750px) {
+  #dist-grid { font-size:12px; grid-template-columns:1.3fr repeat(3,1fr) }
+  #dist-grid > * { padding:3px 5px; min-width:0; overflow-wrap:anywhere }
+  #dist-grid .dist-header { flex-direction:column; justify-content:center; gap:4px; text-align:center }
+  #dist-grid .dist-name { padding-left:10px; font-size:11px }
+  .dist-cell b { font-size:11px; min-width:42px }
+  #results .dist-controls { font-size:12px; justify-content:center }
+}
+#dist-grid .dist-mean {color:#b2c5dc;font-size:13px;background:#0d1a2a}
+#dist-grid .dist-mean:not(:nth-child(4n+1)) {justify-content:flex-end}
+@media(max-width:750px){#dist-grid .dist-mean {font-size:11px}}
+
+.difficulty-control { border-top:1px solid var(--edge); margin-top:10px; padding-top:10px }
+.difficulty-caption {display:flex;align-items:center;gap:16px;font-size:13px}
+.difficulty-caption span:first-child {margin-right:auto;color:var(--muted)}
+.difficulty-caption span:nth-child(2) {color:var(--mint)}
+.difficulty-caption span:nth-child(3) {color:var(--blue)}
+.difficulty-caption span:nth-child(4) {color:var(--purple)}
+#difficulty-slider .allocation-rail {background:linear-gradient(to right,var(--mint) 0 var(--first),var(--blue) var(--first) var(--second),var(--purple) var(--second) 100%)}
+#difficulty-slider .first {--handle:var(--mint)}
+#difficulty-slider .second {--handle:var(--purple)}
+#difficulty-slider {height:32px}
+.mix-hint {font-size:12px;color:var(--muted);line-height:1.4}
+@media(max-width:560px){.difficulty-caption{font-size:12px;gap:7px;flex-wrap:wrap}}
+.flow-options {display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+#flow-mode {font-size:13px; color:#b8cbe0; padding:9px 10px; border:1px solid var(--edge); background:#0d1827; border-radius:9px}
+#request-rate:disabled::placeholder {color:#aec1d7;font-size:13px;opacity:1}
+@media(max-width:690px){.flow-options {gap:5px} #flow-mode {font-size:11px;padding:7px 3px} #loads button {font-size:11px;padding:6px}}
+#config .quality-fields {border-top:1px solid var(--edge);margin-top:10px;padding-top:10px}
+#config .quality-fields [hidden] {display:none}
+#quality-note {min-height:1.5em}
+#resample { color:var(--mint);font-size:13px;white-space:nowrap;border:1px solid #2c605c;border-radius:9px;padding:9px 13px;background:#0b2229 }
+#resample:hover {background:#123537}
+#resample:disabled {opacity:.5}
+#config .batch-fields {margin-top:9px}
+#config .fields {gap:6px 16px}
+#config .fields select, #config .fields input {height:34px; padding-block: 4px}
+#config .difficulty-control,#config .regen-controls,#config .quality-fields {margin-top:8px;padding-top:8px}
+@media(max-width:690px){#resample{font-size:11px;padding:6px 7px}}
+
+@media (max-width:660px) {header {height:58px;align-items:center}}
+
+#config .risk-setting {border: 0; margin: 0; padding: 0; gap: 10px}
+#config .risk-setting select {width: 93px; height: 33px}
+#config .actions {align-items: center; gap: 10px}
+#config .actions .risk-setting {margin-right: auto}
+@media(max-width: 525px) {
+  #config .actions {flex-wrap: wrap}
+  #config .actions .risk-setting {width: 100%}
+}
+@media(max-height: 840px) {
+  #config {padding-block: 14px}
+  #config .fields select, #config .fields input {height: 31px}
+  #config .quality-fields {margin-top: 5px; padding-top: 5px}
 }

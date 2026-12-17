@@ -32,33 +32,33 @@
   "quality": {
     "L": [
       [
-        0.94,
-        0.65,
-        0.3
+        0.96,
+        0.72,
+        0.4
       ],
       [
-        0.98,
+        0.97,
         0.8,
-        0.5
+        0.52
       ]
     ],
     "M": [
       [
         0.97,
-        0.82,
-        0.55
+        0.88,
+        0.63
       ],
       [
-        0.99,
-        0.93,
-        0.8
+        0.985,
+        0.94,
+        0.81
       ]
     ],
     "H": [
       [
-        0.98,
-        0.9,
-        0.75
+        0.97,
+        0.82,
+        0.6
       ],
       [
         0.99,
@@ -70,12 +70,16 @@
   "defaults": {
     "policy": "H",
     "cards": [
-      28,
-      16,
-      4
+      36,
+      9,
+      3
     ],
     "horizon": 180,
-    "concurrency": 16,
+    "concurrency": [
+      24,
+      32,
+      48
+    ],
     "batch": 2048,
     "prompt": null,
     "visible": null,
@@ -88,6 +92,7 @@
     "retry": true
   },
   "finish_all": true,
+  "length_model": "39e10e65b11f5d53bdd70172149222c231f22f7fa3996fafaa2b4a6a29972b37",
   "hashes": {
     "cases.json": "20d9566b9d3f7298b48744ff4d9d1b66a88e290221a1981f877ce2d98de54db5",
     "workflows.json": "6a51d6cb7f247b5c8515b1fc5505f32738e45ba0195ebc343e81be2df350e13e",

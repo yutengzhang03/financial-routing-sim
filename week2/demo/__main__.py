@@ -7,41 +7,60 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .custom import model_table
+from week2.lengths import guide
+from . import distribution
+from .verification import defaults as model_defaults, DEFAULT_TARGET
 from week2.predict.web import generate as predict
 from week2.switch.policy import Config
-from week2.switch.web import generate, defaults, examples
+from week2.switch.mix import CARDS
+from week2.switch.web import generate, defaults
 
 ROOT = Path(__file__).parent
 PREDICT = ROOT.parent / "predict/results"
 FILES = {
-    "/decisions.json": ("application/json", PREDICT / "examples.json"),
+    "/effort.png": ("image/png", ROOT / "results/effort.png"),
+    "/dialogues.png": ("image/png", ROOT / "results/dialogues.png"),
+    "/refinement.png": ("image/png", ROOT / "results/refinement.png"),
+    "/tuning.png": ("image/png", ROOT / "results/tuning.png"),
+    "/mix.png": ("image/png", ROOT.parent / "answer_mix/results/comparison.png"),
     "/prediction.png": ("image/png", PREDICT / "prediction.png"),
     "/frontier.png": ("image/png", PREDICT / "frontier.png"),
     "/combined.pdf": ("application/pdf", PREDICT / "week2.pdf"),
     "/": ("text/html; charset=utf-8", ROOT / "static/index.html"),
     "/style.css": ("text/css; charset=utf-8", ROOT / "static/style.css"),
     "/replay.js": ("text/javascript; charset=utf-8", ROOT / "static/replay.js"),
-    "/cases.js": ("text/javascript; charset=utf-8", ROOT / "static/cases.js"),
+    "/return-flow.js": (
+        "text/javascript; charset=utf-8",
+        ROOT / "static/return-flow.js",
+    ),
+    "/distribution.js": (
+        "text/javascript; charset=utf-8",
+        ROOT / "static/distribution.js",
+    ),
     "/cluster.js": ("text/javascript; charset=utf-8", ROOT / "static/cluster.js"),
     "/users.png": ("image/png", ROOT.parent / "switch/results/users.png"),
     "/tradeoff.png": ("image/png", ROOT.parent / "switch/results/tradeoff.png"),
     "/brief.pdf": ("application/pdf", ROOT.parent / "switch/results/brief.pdf"),
-    "/trace.json": ("application/json", ROOT.parent / "d5/trace.json"),
 }
-for path in (ROOT / "data").glob("*.json.gz"):
-    FILES["/" + path.stem] = ("application/json", path)
 
 
 class ReplayHandler(BaseHTTPRequestHandler):
     def do_POST(self):
-        if self.path not in ("/simulate", "/predict"):
+        handlers = {
+            "/simulate": generate,
+            "/predict": predict,
+        }
+        if self.path not in handlers:
             self.send_error(404)
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if self.headers.get_content_type() != "application/json" or not 0 < size <= 2048:
+            if (
+                self.headers.get_content_type() != "application/json"
+                or not 0 < size <= 2048
+            ):
                 raise ValueError("参数格式错误。")
-            run = predict if self.path == "/predict" else generate
+            run = handlers[self.path]
             body = run(json.loads(self.rfile.read(size)))
         except ValueError as e:
             self.reply("text/plain; charset=utf-8", str(e).encode(), status=400)
@@ -49,14 +68,61 @@ class ReplayHandler(BaseHTTPRequestHandler):
         self.reply("application/json", body, compressed=True)
 
     def do_GET(self):
-        if self.path == "/examples.json":
-            self.reply("application/json", json.dumps(examples()).encode())
+        if self.path == "/quality-high.json":
+            self.reply(
+                "application/json",
+                json.dumps(distribution.assumptions(True, True, True)).encode(),
+            )
+            return
+        if self.path in ("/high-lengths.json", "/high-extended-lengths.json"):
+            self.reply(
+                "application/json",
+                json.dumps(
+                    guide(styles=True, extended="extended" in self.path, optimized=True)
+                ).encode(),
+            )
+            return
+        if self.path == "/quality-refined.json":
+            self.reply(
+                "application/json",
+                json.dumps(distribution.assumptions(True, True)).encode(),
+            )
+            return
+        if self.path == "/quality-previous.json":
+            self.reply(
+                "application/json", json.dumps(distribution.assumptions(False)).encode()
+            )
+            return
+        if self.path == "/quality.json":
+            self.reply(
+                "application/json", json.dumps(distribution.assumptions()).encode()
+            )
+            return
+        if self.path in ("/controls.json", "/verification.json"):
+            self.reply(
+                "application/json",
+                json.dumps(
+                    dict(**model_defaults(), target=DEFAULT_TARGET, optimized=True)
+                ).encode(),
+            )
             return
         if self.path == "/defaults.json":
             self.reply("application/json", json.dumps(defaults()).encode())
             return
+        if self.path == "/extended-lengths.json":
+            self.reply(
+                "application/json",
+                json.dumps(guide(styles=True, extended=True)).encode(),
+            )
+            return
+        if self.path == "/lengths.json":
+            self.reply("application/json", json.dumps(guide(styles=True)).encode())
+            return
         if self.path == "/models.json":
-            self.reply("application/json", json.dumps(model_table(Config().layout)).encode())
+            self.reply(
+                "application/json",
+                json.dumps(model_table(Config(cards=CARDS).layout)).encode(),
+            )
             return
         resource = FILES.get(urlsplit(self.path).path)
         if not resource or not resource[1].is_file():
@@ -81,9 +147,13 @@ class ReplayHandler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8952)
-    with ThreadingHTTPServer(("127.0.0.1", parser.parse_args().port), ReplayHandler) as server:
-        print(f"Finroute Studio · W2   http://127.0.0.1:{server.server_port}", flush=True)
+    parser.add_argument("--port", type=int, default=8954)
+    with ThreadingHTTPServer(
+        ("127.0.0.1", parser.parse_args().port), ReplayHandler
+    ) as server:
+        print(
+            f"Finroute Studio · W2   http://127.0.0.1:{server.server_port}", flush=True
+        )
         try:
             server.serve_forever()
         except KeyboardInterrupt:

@@ -75,7 +75,7 @@ def summary(rows):
         batch = [data[mode, users, s, opt.target] for s in SEEDS]
         for r in batch:
             base = baseline["H", users, r["seed"]]
-            assert r["stream_hash"] == base["stream_hash"] and base["cards"] == "28/16/4"
+            assert r["stream_hash"] == base["stream_hash"] and base["cards"] == "/".join(map(str,Config().cards))
             assert r["complete"] == r["tasks"] == int(base["tasks"])
             assert r["calls"] == r["steps"] + r["retries"]
         header = dict(mode=mode, users=users, target=opt.target)
@@ -165,7 +165,8 @@ def main():
         targets=TARGETS,
         users=USERS,
         seeds=SEEDS,
-        baseline_commit="0d2a15b",
+        baseline_commit="W2 36/9/3 paired baseline",
+        length_model=hashlib.sha256((Path(__file__).parents[1]/"lengths/__init__.py").read_bytes()).hexdigest(),
         hashes={
             p.name: hashlib.sha256(p.read_bytes()).hexdigest()
             for p in (

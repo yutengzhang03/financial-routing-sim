@@ -4,26 +4,13 @@ import heapq
 import itertools
 import math
 from collections import deque
-from functools import lru_cache
 from statistics import fmean
 
-from demo.three_tier import step_time
+from week2.batching import PROFILES, decode_time
 from week1.engine import percentile
-from week1.profiles import decode_tps
 from week1_batch.service import state_bytes
 from week2.day4 import PREFIX_SLOT, TTL
-from week2.replay import profiles
 from .policy import chain
-
-PROFILES = profiles()
-
-
-@lru_cache(maxsize=65536)
-def decode_time(model, batch, context):
-    if model == "L":
-        return step_time(PROFILES[model], [], [context] * batch)["decode_s"]
-    return batch / decode_tps(PROFILES[model], batch, context)
-
 
 class Replica:
     def __init__(self, model, index):
@@ -44,6 +31,7 @@ class Clock:
     def __init__(self, cfg, span, finish_all):
         self.cutoff = math.inf if finish_all else cfg.horizon
         self.cfg = cfg
+        self.limits = {m: cfg.limit(m) for m in "HML"}
         self.span = span
         self.events = []
         self.serial = itertools.count()
@@ -66,7 +54,7 @@ class Clock:
         phase = replica.phase
         if phase is None:
             self.schedule(replica, t)
-        elif phase["span"] > 1 and len(replica.active) < self.cfg.concurrency:
+        elif phase["span"] > 1 and len(replica.active) < self.limits[replica.model]:
             # New arrivals can join at the next single-token boundary.
             ticks = max(1, math.ceil((t - phase["start"]) / phase["tick"]))
             if ticks < phase["span"]:
@@ -88,7 +76,7 @@ class Clock:
                 count = min(left, c.prompt - c.processed)
                 prefill.append((c, count))
                 left -= count
-        while left and r.waiting and len(r.active) < self.cfg.concurrency:
+        while left and r.waiting and len(r.active) < self.limits[r.model]:
             c = r.waiting.popleft()
             if r.cache and r.cache[0] is c and t - r.cache[1] <= TTL:
                 c.cached = c.processed = r.cache[2]
@@ -98,7 +86,7 @@ class Clock:
             count = min(left, c.prompt - c.processed)
             prefill.append((c, count))
             left -= count
-        # Every supported job fits even if all 16 slots hold the largest context.
+        # Every supported job fits even if all pool-specific slots hold the largest context.
         # Coalesce pure decode only; stop at the earliest possible completion.
         span = 1
         if not prefill:
@@ -169,7 +157,8 @@ class Clock:
 
 def simulate(tasks, seed, cfg, *, span=64, trace=False, finish_all=False):
     layout = cfg.layout
-    if not tasks or not 1 <= cfg.concurrency <= cfg.batch or span < 1:
+    cfg.check_limits()
+    if not tasks or span < 1:
         raise ValueError("Invalid workload or scheduler limits")
     plans = [(t, chain(t, seed, cfg, layout)) for t in tasks]
     largest = {m: 0 for m in layout}
@@ -180,7 +169,7 @@ def simulate(tasks, seed, cfg, *, span=64, trace=False, finish_all=False):
         p = PROFILES[m]
         if (
             n
-            and cfg.concurrency * state_bytes(p, n, 16) + (PREFIX_SLOT if cfg.cache else 0)
+            and cfg.limit(m) * state_bytes(p, n, 16) + (PREFIX_SLOT if cfg.cache else 0)
             > p["kv_budget_bytes"]
         ):
             raise ValueError("本组参数超出状态显存预算，请降低并发或输入长度")

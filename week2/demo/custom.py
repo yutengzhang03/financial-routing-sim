@@ -5,9 +5,9 @@ from functools import lru_cache
 from random import Random
 from threading import Lock
 
-from demo.three_tier import step_time
 from week2.day4 import BASE_ERROR, CASES, FACTORS, LAYOUT, RATES, SETTINGS, Scenario, cohort, execute
 from week2.replay import profiles
+from week2.batching import DEFAULT_CAPS, REFERENCE_CONTEXT, RESERVE_CONTEXT, STEP_SECONDS, decode_time, memory_limit
 
 from .build import SEED, pack
 
@@ -119,11 +119,11 @@ def _run(*, load, policy, risk, rate, input, visible, concurrency, batch, horizo
 def model_table(layout=LAYOUT):
     rows = []
     for tier, profile in profiles().items():
+        cap = DEFAULT_CAPS["HML".index(tier)]
         budget = SETTINGS["models"][tier]
 
         def thinking(role):
-            level = budget["levels"][budget["roles"][role]]
-            return min(level["demand"], level["cap"])
+            return budget["roles"][role]
 
         rows.append(
             dict(
@@ -131,7 +131,11 @@ def model_table(layout=LAYOUT):
                 cards=profile["gpus"] * layout[tier],
                 replicas=layout[tier],
                 prefill=round(profile["prefill_tokens_per_second"]),
-                decode=[round(b / step_time(profile, [], [2048] * b)["decode_s"]) for b in (1, 16)],
+                decode=[round(b / decode_time(tier, b, REFERENCE_CONTEXT)) for b in (1, cap)],
+                limit=cap,
+                memory_limit=memory_limit(tier),
+                reserve=RESERVE_CONTEXT,
+                step_ms=round(STEP_SECONDS * 1000),
                 kv=profile["kv_budget_bytes"] // 2**30,
                 low=thinking("light"),
                 high=thinking("review"),

@@ -1,8 +1,14 @@
 # Finroute · 金融多步骤联合路由
 
-**当前分支 w2-predict** · [第二周合并汇报](week2/predict/results/week2.pdf) · [规则路由基线](week2/switch/README.md) · [质量约束下的预测路由](week2/predict/README.md) · [四周计划](PLAN.md)
+**W2 当前 Demo** · [高档分流与一小时对照](week2/demo/EFFORT.md) · [仿真界面](week2/demo/preview/main.png) · [改动前备份](archive/W2-before-cluster-only.zip)
 
-在仓库根目录运行 `python3 -m week2.demo`，打开 [本机演示](http://127.0.0.1:8952)。运行只需 Python 3.10+ 标准库。右上角“规模实验”可查看固定 28/16/4 卡下的平均耗时和模拟准确率。[演示说明](week2/demo/README.md)
+**此前假设与对照** · [800 人长度与负载](week2/demo/TOKEN_LOAD.md) · [模拟用户对话与难度识别](week2/demo/DIALOGUES.md) · [切换前备份](archive/W2-before-user-dialogues.zip) · [解题率微调](week2/demo/REFINEMENT.md) · [微调前备份](archive/W2-before-step-adjustment.zip) · [解题率与门槛联合调整](week2/demo/TUNING.md) · [用户重新生成与演示说明](week2/demo/README.md) · [改动前备份](archive/W2-before-user-regen.zip)
+
+**历史实验** · [高负载数据与能力矩阵](week2/answer_mix/README.md) · [对比图](week2/answer_mix/results/comparison.png) · [变更前备份](archive/W2-before-rebalance.zip)
+
+**前版短回答实验** · [新版持续流量复核](week2/predict/results/sustained.csv) · [各池组批与 TP2 对照](week2/batching/README.md) · [回答和思考长度](week2/lengths/README.md) · [第二周合并汇报](week2/predict/results/week2.pdf) · [规则路由基线](week2/switch/README.md) · [质量约束下的预测路由](week2/predict/README.md) · [四周计划](PLAN.md)
+
+在仓库根目录运行 `python3 -m week2.demo`，打开 [本机演示](http://127.0.0.1:8954)。运行只需 Python 3.10+ 标准库。右上角“分流与实验”可查看当前首答 / 重新生成分布和一小时高档分流对照。[新版预览](回流预览.mp4) · [旧版备份](archive/W2-before-quality-v2.zip)。[演示说明](week2/demo/README.md)
 
 **第二周第一阶段**保留同模型多轮基线。[一页简报](week2/d5/week2-brief.pdf) · [三模型服务参数](week2/README.md) · [分池基线](week2/d3/README.md) · [原混跑与速度敏感性](week2/d4/README.md)
 

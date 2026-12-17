@@ -1,52 +1,53 @@
+import { FORWARD_SECONDS, PREVIEW_SECONDS, traceSources, phase, geometry, drawReturn } from "./return-flow.js";
 const $ = (id) => document.getElementById(id);
 const tiers = [
-  { id: "H", name: "DeepSeek-V4-Flash", cards: 28, count: 7, color: "#b398ff" },
-  { id: "M", name: "Qwen4-35B-A3B", cards: 16, count: 16, color: "#75baff" },
-  { id: "L", name: "Qwen3.5-4B", cards: 4, count: 4, color: "#5de2ca" },
+  { id: "H", name: "DeepSeek-V4-Flash", cards: 36, count: 9, color: "#b398ff" },
+  { id: "M", name: "Qwen4-35B-A3B", cards: 10, count: 10, color: "#75baff" },
+  { id: "L", name: "Qwen3.5-4B", cards: 2, count: 2, color: "#5de2ca" },
 ];
 const tones = { low: "#5de2ca", high: "#b398ff", repair: "#ffb568", upgrade: "#75baff" };
-const sources = ["首轮提问", "原池续答", "失败重试", "跨池切换"];
-const predictive = (policy) => ["predict", "ideal"].includes(policy);
+const sources = ["新任务", "沿用模型", "切换模型", "重新生成"];
+const SWITCH = 2, REGENERATE = 3;
+const predictive = (policy) => policy === "predict";
 const policies = {
-  predict: "模拟难度信号，按质量约束选择期望耗时最短的方案。",
-  ideal: "已知模拟成功概率，按当前快照逐步求解。",
-  joint: "按当前问句选择模型与思考档位，重试时升级。",
-  model: "按当前问句换模型，始终使用轻档。",
-  entry: "首问定模型，全程轻档。",
-  entry_step: "首问定模型，每一步独立选档。",
-  fixed: "按参考容量绑定模型，全程轻档。",
-  step: "按参考容量绑定模型，每一步独立选档。",
-  task: "首轮确定模型与思考档位，整段沿用。",
-  cascade: "从小模型轻档开始，检出错误后升一级重试。",
-  random: "每轮随机选择模型与思考档位。",
-  H: "全程大模型高档。",
-  M: "全程中模型高档。",
-  L: "全程小模型高档。",
+  predict: "每一步都从答对率达标的方案中，选出预计耗时最短的一个。",
+  joint: "根据问题关键词粗略判断任务难度，选择模型和思考档位。",
+  model: "查值、运算、比例分别用小、中、大模型。保持轻档。",
+  entry_step: "首问决定模型，后续只调思考强度。",
+  H: "全程使用大模型高档，包括重新生成。中、小模型不参与。",
 };
-const loads = { light: 300, near: 900, heavy: 1500 };
-const defaults = { users: 900, input: null, visible: null, horizon: 180, gap: 1, cache: true, target: 95 };
+// The existing API calls this field "users". Open traffic uses tasks/min,
+// while fixed concurrency uses the number of outstanding tasks.
+const loads = { light: 450, busy: 650, near: 800, heavy: 900 };
+const newSeed = () => 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 999999;
+const defaults = { synthetic:true, seed:newSeed(), regenerate: null, local: true, tuned: 3, users: loads.near, fixed: false, input: null, visible: null, horizon: 180, warmup: 300, gap: 1, cache: true, mix: [55, 35, 10], target: null };
 const field = (k) => $(k === "cache" ? "warm" : k);
-const editable = Object.keys(defaults);
+const editable = Object.keys(defaults).filter(k => k !== "mix" && k !== "fixed");
 const baseCards = tiers.map((tier) => tier.cards);
 
-function allocationControl(commit) {
-  const rail = $("allocation-slider");
-  const left = $("hcards"),
-    right = $("hmBoundary");
+function allocationControl(commit, difficulty = false) {
+  const rail = $(difficulty ? "difficulty-slider" : "allocation-slider");
+  const left = $(difficulty ? "easy" : "hcards"),
+    right = $(difficulty ? "easyMedium" : "hmBoundary");
+  const total = Number(left.max);
   let drag = null;
   function read() {
     const h = Number(left.value),
       end = Number(right.value);
-    return [h, end - h, 48 - end];
+    return [h, end - h, total - end];
   }
   function preview() {
     const [h, m, l] = read();
-    $("alloc-h").textContent = h;
-    $("alloc-m").textContent = m;
-    $("alloc-l").textContent = l;
-    rail.style.setProperty("--first", (h / 48) * 100 + "%");
-    rail.style.setProperty("--second", ((h + m) / 48) * 100 + "%");
-    rail.classList.toggle("close-handles", (m * rail.clientWidth) / 48 < 21);
+    const ids = difficulty ? ["mix-e","mix-m","mix-h"] : ["alloc-h","alloc-m","alloc-l"];
+    ids.forEach((id,i) => $(id).textContent = [h,m,l][i] + (difficulty ? "%" : ""));
+    rail.style.setProperty("--first", (h / total) * 100 + "%");
+    rail.style.setProperty("--second", ((h + m) / total) * 100 + "%");
+    rail.classList.toggle("close-handles", (m * rail.clientWidth) / total < 21);
+    if (difficulty) {
+      left.setAttribute("aria-valuetext", `简单 ${h}%，中等 ${m}%`);
+      right.setAttribute("aria-valuetext", `中等 ${m}%，困难 ${l}%`);
+      return;
+    }
     left.setAttribute("aria-valuetext", "大模型 " + h + " 卡，中模型 " + m + " 卡");
     right.setAttribute("aria-valuetext", "中模型 " + m + " 卡，小模型 " + l + " 卡");
   }
@@ -58,13 +59,13 @@ function allocationControl(commit) {
   function update(input) {
     if (Number(left.value) > Number(right.value)) {
       if (input === left) right.value = left.value;
-      else left.value = Math.floor(Number(right.value) / 4) * 4;
+      else left.value = Math.floor(Number(right.value) / Number(left.step)) * Number(left.step);
     }
     preview();
   }
   function position(event) {
     const rect = rail.getBoundingClientRect();
-    return Math.min(48, Math.max(0, (48 * (event.clientX - rect.left)) / rect.width));
+    return Math.min(total, Math.max(0, (total * (event.clientX - rect.left)) / rect.width));
   }
   function move(event) {
     if (drag?.pointer !== event.pointerId) return;
@@ -98,13 +99,13 @@ function allocationControl(commit) {
     input.oninput = () => update(input);
     input.onchange = () => commit(read());
   }
-  $("reset-allocation").onclick = () => {
+  if (!difficulty) $("reset-allocation").onclick = () => {
     set(baseCards);
     commit(read());
   };
   new ResizeObserver(preview).observe(rail);
-  set(baseCards);
-  return set;
+  set(difficulty ? defaults.mix : baseCards);
+  return difficulty ? { set, read } : set;
 }
 
 function unpack(raw) {
@@ -125,12 +126,14 @@ function unpack(raw) {
       switched,
       cached,
       level,
+      visible,
+      thinking,
     ]) => ({
       task,
       turn,
       pool,
       replica,
-      level: (level ?? (high ? "高档" : "轻档")) + (retry ? " · 重试" : "") + (switched ? " · 跨池" : ""),
+      level: (level ?? (high ? "高档" : "轻档")) + (retry ? " · 重新生成" : "") + (switched ? " · 切换模型" : "") + ` · 回答 ${visible} / 思考 ${thinking}`,
       effort: retry ? "repair" : high ? "high" : "low",
       switched,
       correct,
@@ -139,9 +142,10 @@ function unpack(raw) {
       start: start === null ? Infinity : start / 1e6,
       done: done === null ? Infinity : done / 1e6,
       last,
-      source: retry ? 2 : turn === 1 ? 0 : switched ? 3 : 1,
+      source: retry ? REGENERATE : turn === 1 ? 0 : switched ? SWITCH : 1,
     }),
   );
+  traceSources(calls);
   const first = raw.arrivals
     ? raw.arrivals.map((t) => ({ arrival: t / 1e6 }))
     : calls.filter((c) => c.source === 0);
@@ -165,7 +169,10 @@ function makePool(tier) {
   return { ...tier, el, meters: [], counts: el.querySelectorAll(".counts b") };
 }
 
-function resizePool(pool, cards, concurrency) {
+function resizePool(pool, cards) {
+  const concurrency = pool.limit;
+  // One CSS pixel for each request and one for each separator, plus pool insets.
+  pool.el.parentElement.style.setProperty("--min-" + pool.id, (2 * concurrency + 9) + "px");
   pool.cards = cards;
   pool.count = pool.id === "H" ? cards / 4 : cards;
   pool.el.querySelector("small").textContent = cards + " 张卡 · " + pool.count + " 个副本";
@@ -177,7 +184,6 @@ function resizePool(pool, cards, concurrency) {
     const meter = document.createElement("div");
     meter.className = "meter";
     meter.innerHTML = "<i></i>".repeat(concurrency);
-    meter.style.gap = concurrency > 20 ? "0" : "1px";
     bank.append(meter);
     return meter;
   });
@@ -185,7 +191,13 @@ function resizePool(pool, cards, concurrency) {
 }
 
 function renderPool(pool, active, waiting) {
-  pool.counts[0].textContent = active.reduce((total, items) => total + items.length, 0);
+  const running = active.reduce((total, items) => total + items.length, 0);
+  pool.counts[0].textContent = running;
+  const summary = pool.el.querySelector("small");
+  const label = pool.cards + " 卡 · " + pool.count + " 副本" +
+    (pool.count ? " · 并发 " + Math.round(100 * running / (pool.count * pool.limit)) + "%" : "");
+  if (summary.textContent !== label) summary.textContent = label;
+  summary.title = "运行中的调用数占并发槽位的比例";
   pool.counts[1].textContent = waiting.reduce((sum, n) => sum + n, 0);
   pool.meters.forEach((meter, i) => {
     const items = active[i];
@@ -196,7 +208,7 @@ function renderPool(pool, active, waiting) {
     meter.title =
       label +
       " · 运行 " +
-      items.length +
+      items.length + " / " + pool.limit +
       " · 排队 " +
       waiting[i] +
       items.map((c) => "\n" + c.id + " · " + c.level + " · " + c.caseId).join("");
@@ -224,21 +236,52 @@ function curve(ctx, a, b, color) {
   ctx.stroke();
 }
 
-export function createCluster({ surface, particle, stat, fmt, change }) {
+export function createCluster({ surface, particle, stat, fmt, change, redraw }) {
+  const toggle = $("return-flow");
+  const storageKey = "finroute.w2.showReturn";
+  let loop = true;
+  let layoutKey, rail;
+  const returnColors = { 1: "#b0cada", [SWITCH]: tones.upgrade, [REGENERATE]: tones.repair };
+  for (const tier of tiers) returnColors[tier.id] = tier.color;
+  function syncLoop() {
+    toggle.setAttribute("aria-checked", String(loop));
+    $("streams").parentElement.classList.toggle("show-return", loop);
+    $("streams").setAttribute("aria-label", loop
+      ? "首轮从左侧进入，后续请求从上一次执行的模型池沿外侧回流，再经过路由器"
+      : "按每一步的路由结果流向目标模型池");
+  }
+  try { loop = localStorage.getItem(storageKey) !== "off"; } catch { /* Private mode */ }
+  syncLoop();
+  toggle.onclick = () => {
+    loop = !loop;
+    syncLoop();
+    try { localStorage.setItem(storageKey, loop ? "on" : "off"); } catch { /* Session only */ }
+    redraw();
+  };
+
+  const loadButtons = [...$("loads").children];
+  const levels = new Map(loadButtons.map(b => [loads[b.dataset.load], b.textContent]));
+  const levelName = count => levels.get(count) ?? "自定义";
+  const levelPicker = $("traffic-level");
+  for (const [count, name] of levels) levelPicker.add(new Option(name, count));
+  const custom = new Option("自定义", "");
+  custom.disabled = true;
+  levelPicker.add(custom);
   let load = "near",
     data;
   const cache = new Map();
   let settings = { ...defaults };
   const pools = Object.fromEntries(tiers.map((t) => [t.id, makePool(t)]));
+  const slotSummary = () => tiers.map(tier=>pools[tier.id].limit).join(" / ");
   const metrics = [
-    "累计任务",
-    "已完成",
+    "在途任务",
+    "回放已完成",
     "排队调用",
-    "跨池切换",
-    "重试",
-    "正确任务 / 秒",
-    "模拟准确率",
-    "平均耗时",
+    "切换模型",
+    "重新生成",
+    "近60秒 · 正确/秒",
+    "近60秒 · 准确率",
+    "近60秒 · 均耗时",
   ];
   $("metrics").innerHTML = metrics.map((label) => stat(label, "—")).join("");
   $("settings").disabled = true;
@@ -249,7 +292,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     return next.map((n, i) => [n, i === 0 ? n / 4 : n]);
   }
   function updatePools(next) {
-    tiers.forEach((tier, i) => resizePool(pools[tier.id], next[i], 16));
+    tiers.forEach((tier, i) => resizePool(pools[tier.id], next[i]));
     $("rep-total").textContent = layout(next).reduce((sum, [, count]) => sum + count, 0);
   }
   const setCards = allocationControl((next) => {
@@ -259,37 +302,82 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     change(undefined, 450);
   });
 
+  const mixSlider = allocationControl(() => {}, true);
   let presets;
   let draft, initial;
   function restoreForm(config, reference) {
     draft = { ...config };
+    mixSlider.set(config.mix);
     const smart = predictive($("policy").value);
-    $("target-field").hidden = !smart;
+    $("target-field").hidden = $("local-field").hidden = !smart;
     $("gap").parentElement.hidden = smart;
+    $("warm").parentElement.classList.toggle("wide-field", smart);
     for (const k of editable)
-      field(k).value = k === "cache" ? Number(draft.cache) : (draft[k] ?? reference[k]);
-    $("request-rate").value = (draft.users / 60).toFixed(2);
+      field(k).value = ["cache","local","tuned","synthetic"].includes(k) ? Number(draft[k]) : (draft[k] ?? reference[k]);
+    sourceLabel();
+    $("regenerate").oninput();
+    $("local").onchange();
+    $("concurrency-field").hidden = !config.fixed;
+    $("level-field").hidden = config.fixed;
+    $("users").disabled = !config.fixed;
+    levelPicker.value = levels.has(config.users) ? config.users : "";
+    $("flow-label").textContent = config.fixed ? "压测方式" : "每秒新任务（项）";
+    $("request-rate").disabled = config.fixed;
+    $("request-rate").placeholder = config.fixed ? "30 秒升至目标，完成即补入" : "";
+    $("request-rate").value = config.fixed ? "" : (draft.users / 60).toFixed(2);
     initial = Object.fromEntries(editable.map((k) => [k, Number(field(k).value)]));
     for (const k of ["input", "visible"])
-      $(k + "-mode").textContent = draft[k] === null ? "原题均值" : "固定";
+      $(k + "-mode").textContent = draft[k] === null ? "模拟均值" : "固定";
   }
   function valueFor(k) {
     const value = Number(field(k).value);
-    if (k === "cache") return Boolean(value);
+    if (["cache","local","synthetic"].includes(k)) return Boolean(value);
     return draft[k] === null && value === initial[k] ? null : value;
   }
   for (const k of ["input", "visible"])
     field(k).oninput = () => {
-      $(k + "-mode").textContent = valueFor(k) === null ? "原题均值" : "固定";
+      $(k + "-mode").textContent = valueFor(k) === null ? "模拟均值" : "固定";
     };
-  $("users").oninput = () => {
-    $("request-rate").value = $("users").value ? ($("users").valueAsNumber / 60).toFixed(2) : "";
+  $("regenerate").oninput = () => {
+    const slider = $("regenerate");
+    $("regenerate-out").value = slider.value + "%";
+    slider.style.setProperty("--fill", (100 * slider.valueAsNumber / Number(slider.max)) + "%");
+  };
+  $("local").onchange = () => {
+    $("quality-note").textContent = $("local-field").hidden
+      ? "固定规则使用所选解题率与预算，重新生成沿用原模型和档位。"
+      : $("local").value === "1"
+        ? "按上游正确时的本步能力选模。实际作答仍传递上游错误。"
+        : "用上一轮的预计错误率折减本步得分。无方案达标时选得分最高的方案。";
+  };
+  levelPicker.onchange = () => {
+    $("users").value = levelPicker.value;
+    $("request-rate").value = (Number(levelPicker.value) / 60).toFixed(2);
   };
   $("request-rate").oninput = () => {
-    $("users").value = $("request-rate").value ? Math.round($("request-rate").valueAsNumber * 60) : "";
+    const perMinute = Math.round($("request-rate").valueAsNumber * 60);
+    $("users").value = Number.isFinite(perMinute) ? perMinute : "";
+    levelPicker.value = levels.has(perMinute) ? perMinute : "";
   };
   $("request-rate").onchange = () => {
-    if ($("users").value) $("request-rate").value = ($("users").valueAsNumber / 60).toFixed(2);
+    if ($("request-rate").validity.valid && $("users").value)
+      $("request-rate").value = ($("users").valueAsNumber / 60).toFixed(2);
+  };
+  function sourceLabel() {
+    const synthetic = $("synthetic").value === "1";
+    $("mix-label").textContent = synthetic ? "每轮难度概率" : "整题难度占比";
+    $("mix-help").textContent = synthetic ? "每轮都可能变简单或变难。实际比例随抽样波动。" : "按整段对话抽题，保留原始轮次和依赖。";
+  }
+  $("synthetic").onchange = () => {
+    sourceLabel();
+    const simulated = $("synthetic").value === "1";
+    mixSlider.set(simulated === draft.synthetic ? draft.mix : simulated ? defaults.mix : [39,33,28]);
+  };
+  $("resample").onclick = () => {
+    let seed;
+    do { seed = newSeed(); } while (seed === settings.seed);
+    settings.seed = seed;
+    change();
   };
   $("settings").onclick = () => {
     restoreForm(settings, data.reference);
@@ -297,26 +385,39 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
   };
   $("tune").onreset = (e) => {
     e.preventDefault();
-    restoreForm({ ...defaults, users: loads[load] }, presets[load]);
+    restoreForm({ ...defaults, seed: settings.seed, fixed: settings.fixed, users: loads[load] }, presets[load]);
   };
   $("tune").onsubmit = (e) => {
     e.preventDefault();
     for (const k of editable) settings[k] = valueFor(k);
+    settings.mix = mixSlider.read();
+    load = Object.keys(loads).find(key => loads[key] === settings.users) ?? load;
     $("config").close();
     markLoad();
     change();
   };
   function markLoad() {
-    for (const b of $("loads").children)
-      b.setAttribute("aria-pressed", settings.users === loads[b.dataset.load]);
+    $("flow-mode").value = settings.fixed ? "fixed" : "open";
+    for (const b of loadButtons) {
+      const count = loads[b.dataset.load];
+      b.setAttribute("aria-pressed", settings.users === count);
+      b.textContent = settings.fixed ? String(count) : levelName(count);
+      b.title = settings.fixed ? count + " 项在途" : "平均每秒 " + (count / 60).toFixed(2) + " 项新任务";
+    }
   }
-  for (const btn of $("loads").children)
+  markLoad();
+  for (const btn of loadButtons)
     btn.onclick = () => {
       load = btn.dataset.load;
       settings.users = loads[load];
       markLoad();
       change();
     };
+  $("flow-mode").onchange = () => {
+    settings.fixed = $("flow-mode").value === "fixed";
+    markLoad();
+    change();
+  };
   $("policy").onchange = () => change();
 
   async function fetchScenario() {
@@ -325,7 +426,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     const key = JSON.stringify(params);
     if (cache.has(key)) return cache.get(key);
     if (!presets) presets = await (await fetch("/defaults.json")).json();
-    const request = { ...params };
+    const request = { ...params, tuned: params.tuned > 0, refined: params.tuned >= 2, optimized: params.tuned === 3 };
     if (predictive(policy)) request.gap = 1;
     else delete request.target;
     const response = await fetch(predictive(policy) ? "/predict" : "/simulate", {
@@ -335,7 +436,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     });
     if (!response.ok) throw new Error(response.status === 400 ? await response.text() : "仿真生成失败");
     const raw = await response.json();
-    const replay = { ...unpack(raw), params, reference: raw.reference };
+    const replay = { ...unpack(raw), dialogues: raw.dialogues, distribution: raw.distribution, means: raw.answer_means, counts: raw.task_counts, params, reference: raw.reference };
     if (cache.size >= 8) cache.delete(cache.keys().next().value);
     cache.set(key, replay);
     return replay;
@@ -355,8 +456,8 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     const cfg = data.params;
     return [
       [
-        "活跃用户 / 任务",
-        fmt(cfg.users) + " 人 · " + data.rate.toFixed(2) + " 项/秒 · " + data.horizon + " 秒",
+        cfg.fixed ? "固定并发压测" : "持续请求",
+        cfg.fixed ? fmt(cfg.users) + " 项在途 · 30 秒升至目标，完成即补入" : levelName(cfg.users) + " · " + data.rate.toFixed(2) + " 项/秒 · " + data.horizon + " 秒",
       ],
       [
         "每轮输入 / 可见输出",
@@ -365,10 +466,14 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
           (cfg.visible ?? "均值 " + data.reference.visible) +
           " · 另计思考",
       ],
-      ["组批 / 缓存", "16 条 · 2,048 token · " + (cfg.cache ? "同档同副本 30 秒" : "冷启动")],
-      ["核查 / 重试", "检出 80% · 误报 5% · 每步至多重试 1 次"],
+      ["预热 / 回放", cfg.warmup + " 秒 / " + data.horizon + " 秒"],
+      ["任务来源 / 种子", (cfg.synthetic ? "模拟用户对话" : "ConvFinQA 原题") + " · " + cfg.seed],
+      [cfg.synthetic ? "每轮概率 · 简 / 中 / 难" : "整题占比 · 简 / 中 / 难", cfg.mix.join("% / ") + "%"],
+      ["组批 / 缓存", slotSummary() + " 条 · 2,048 token · " + (cfg.cache ? "同档同副本 30 秒" : "冷启动")],
+      ["动画示意", loop ? "外侧回流至多提前 2.3 秒展示，统计按实际入队更新" : "直达路径提前 0.85 秒展示，统计按实际入队更新"],
+      ["用户重新生成", `每轮 ${cfg.regenerate}% · 同模型同档 · 最多一次`],
       predictive(cfg.policy)
-        ? ["预测门槛 / 决策", cfg.target + "% · 8 ms / 次 · 最多 100 种方案"]
+        ? ["首答门槛 / 决策", cfg.target + "% · " + (cfg.local ? "仅评估本步" : "计入上游风险") + " · 8 ms / 次"]
         : ["切换 / 能力差距", "2 ms + 传输 + 完整预填充 · " + cfg.gap + "×"],
     ];
   }
@@ -382,16 +487,17 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     const radius = Math.min(h * 0.18, small ? 35 : 51);
     const labels = sources;
     const origins = labels.map((_, i) => [
-      small ? 68 : Math.min(130, w * 0.103),
+      loop ? (small ? 87 : Math.max(120, Math.min(134, w * 0.109))) :
+        (small ? 68 : Math.min(130, w * 0.103)),
       h * (0.2 + (0.6 * i) / (labels.length - 1)),
     ]);
-    const dest = {};
+    const dest = {}, outlets = {};
     ctx.font = (small ? "11" : "13") + 'px -apple-system, "PingFang SC", sans-serif';
     ctx.textBaseline = "middle";
     ctx.textAlign = "right";
     origins.forEach((a, i) => {
-      curve(ctx, a, hub, i === 3 ? "#467dad" : i === 2 ? "#84603b" : "#405b75");
-      ctx.fillStyle = i === 3 ? tones.upgrade : i === 2 ? tones.repair : "#bacbe0";
+      curve(ctx, a, hub, i === SWITCH ? "#467dad" : i === REGENERATE ? "#84603b" : "#405b75");
+      ctx.fillStyle = i === SWITCH ? tones.upgrade : i === REGENERATE ? tones.repair : "#bacbe0";
       ctx.fillText(labels[i], a[0] - 12, a[1]);
       particle(ctx, ...a, ctx.fillStyle, 3);
     });
@@ -399,18 +505,27 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       if (!pool.count) continue;
       const rect = pool.el.getBoundingClientRect();
       const target = small
-        ? [w - 38, h * (0.2 + 0.3 * i)]
+        ? [w - (loop ? 52 : 38), h * (0.2 + 0.3 * i)]
         : [rect.left - box.left, rect.top - box.top + rect.height / 2];
       dest[pool.id] = target;
+      if (loop) outlets[pool.id] = [small ? w - 26 : rect.right - box.left, target[1]];
       curve(ctx, hub, target, pool.color + "99");
       particle(ctx, ...target, pool.color, 3);
       if (small) {
         ctx.fillStyle = pool.color;
-        ctx.fillText(pool.id, w - 14, target[1]);
+        ctx.fillText(pool.id, w - (loop ? 33 : 14), target[1]);
       }
     }
-    for (const c of packets) {
-      const fraction = 1 - (c.arrival - t) / 0.85;
+    if (loop) {
+      const key = JSON.stringify([w, h, small, outlets]);
+      if (layoutKey !== key) {
+        rail = geometry(w, h, small, outlets, origins);
+        layoutKey = key;
+      }
+      drawReturn(ctx, rail, origins, outlets, packets.filter(p => p.returning), returnColors, small);
+    }
+    for (const { call: c, returning, progress: fraction } of packets) {
+      if (returning) continue;
       const [a, b, f] =
         fraction < 0.48
           ? [origins[c.source], hub, fraction / 0.48]
@@ -425,7 +540,7 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       ctx.stroke();
       ctx.globalAlpha = 1;
       if (c.switched) particle(ctx, ...pt, tones.upgrade, 4.4);
-      particle(ctx, ...pt, tones[c.effort], c.source === 2 ? 3.6 : 2.6);
+      particle(ctx, ...pt, tones[c.effort], c.source === REGENERATE ? 3.6 : 2.6);
     }
     ctx.save();
     ctx.translate(...hub);
@@ -448,15 +563,11 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
     ctx.font = "600 " + (small ? 12 : 15) + 'px -apple-system, "PingFang SC", sans-serif';
     ctx.fillText(
       {
-        predict: "概率路由",
-        ideal: "理想概率",
-        joint: "联合路由",
-        model: "模型选择",
-        entry_step: "逐步选档",
-        cascade: "失败级联",
-        random: "随机路由",
-        task: "首轮定档",
-        step: "逐步选档",
+        predict: "期望耗时",
+        H: "固定大模型",
+        joint: "固定规则",
+        model: "只换模型",
+        entry_step: "只调思考",
       }[data.params.policy] ?? "固定路由",
       0,
       0,
@@ -472,36 +583,48 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       active[pool.id] = Array.from({ length: pool.count }, () => []);
       waiting[pool.id] = Array(pool.count).fill(0);
     }
+    const start = data.params.warmup;
+    t += start;
+    const recentStart = t - 60;
+    let prior = 0, recent = 0, rolling = 0, cumulative = 0;
     let entered = 0,
       complete = 0,
       correct = 0,
       queued = 0,
       repairs = 0,
-      switches = 0,
-      latency = 0;
+      switches = 0;
     while (entered < data.first.length && data.first[entered].arrival <= t) entered++;
     const packets = [];
     for (const c of data.calls) {
       if (c.arrival > t) {
-        if (c.arrival > t + 0.85) break;
-        packets.push(c);
+        if (c.arrival > t + (loop ? PREVIEW_SECONDS : FORWARD_SECONDS)) break;
+        const motion = phase(c, t, loop);
+        if (motion) packets.push({ call: c, ...motion });
         continue;
       }
 
-      if (c.source === 2) repairs++;
-      if (c.switched) switches++;
+      if (c.arrival >= start) {
+        if (c.source === REGENERATE) repairs++;
+        if (c.switched) switches++;
+      }
       if (c.done <= t) {
         if (c.last) {
-          complete++;
-          correct += c.correct;
-          latency += c.done - data.first[c.task].arrival;
+          const elapsed = c.done - data.first[c.task].arrival;
+          cumulative += elapsed;
+          if (c.done < start) prior++;
+          else complete++;
+          if (c.done > recentStart) {
+            recent++;
+            correct += c.correct;
+            rolling += elapsed;
+          }
         }
       } else if (c.start <= t) {
         active[c.pool][c.replica].push({
           id: "T" + c.task + " / " + c.turn,
           level: c.level,
           effort: c.effort,
-          caseId: data.cases[c.task],
+          caseId: data.dialogues ? data.cases[c.task] + " · " + data.dialogues[c.task][c.turn-1].slice(0,2).join(" · ") : data.cases[c.task],
         });
       } else {
         queued++;
@@ -509,26 +632,41 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       }
     }
     for (const p of Object.values(pools)) renderPool(p, active[p.id], waiting[p.id]);
-    const figures = [entered, complete, queued, switches, repairs].map(fmt);
+    if (data.params.fixed) {
+      $("rate").textContent = fmt(entered - complete - prior) + " 项在途 · " + (t < 30 ? "升压中" : "完成即补入");
+    }
+    const figures = [entered - complete - prior, complete, queued, switches, repairs].map(fmt);
     figures.push(
-      t ? (correct / t).toFixed(2) : "—",
-      complete ? ((correct / complete) * 100).toFixed(1) + "%" : "—",
+      t ? (correct / Math.min(60,t)).toFixed(2) : "—",
+      recent ? ((correct / recent) * 100).toFixed(1) + "%" : "—",
     );
-    figures.push(complete ? (latency / complete).toFixed(2) + " s" : "—");
+    figures.push(recent ? (rolling / recent).toFixed(2) + " s" : "—");
     figures.forEach((v, i) => {
       if (values[i].textContent !== v) values[i].textContent = v;
     });
-    values[1].title = entered
-      ? "完成覆盖率 " + ((complete / entered) * 100).toFixed(1) + "%"
-      : "尚无到达任务";
-    values[6].title = "答对 " + correct + " / 已完成 " + complete;
-    values[7].title = "已完成任务从进入到最终回答的平均耗时，含排队和重试";
+    values[0].title = "已提交但尚未完成，包含预热阶段带入的任务";
+    values[1].title = "回放开始后完成的任务，包含预热阶段带入的任务";
+    values[5].title = "最近 60 秒内每秒答对的任务数；启动不足 60 秒时按实际时长计算";
+    values[6].title = `近 60 秒答对 ${fmt(correct)} / 已完成 ${fmt(recent)}`;
+    values[7].title = `近 60 秒完成 ${fmt(recent)} 项，含排队与重新生成。含预热的累计均耗时 ${complete+prior ? (cumulative/(complete+prior)).toFixed(2)+" s":"—"}`;
     drawNetwork(t, packets);
   }
 
   return {
+    configure(values, models) {
+      // A page refreshed against the previous in-memory service must retain its 16 slots.
+      models.forEach((model,i) => { pools[tiers[i].id].limit = model.limit ?? 16; });
+      updatePools(cards);
+      const {optimized, refined, ...base} = values;
+      values = {...base, tuned: optimized ? 3 : refined ? 2 : Number(base.tuned)};
+      Object.assign(defaults, values);
+      Object.assign(settings, values);
+      $("regenerate").value = defaults.regenerate;
+      $("regenerate").oninput();
+    },
     allocation: () => layout(data?.params.cards ?? baseCards),
     load: fetchScenario,
+    summary: () => data,
     restore,
     details,
     draw,
@@ -536,18 +674,25 @@ export function createCluster({ surface, particle, stat, fmt, change }) {
       data = raw;
       $("settings").disabled = false;
       const cfg = data.params;
-      $("seq-note").textContent = "每列一个副本 · 每副本最多 16 条并发";
-      $("policy-note").textContent =
-        (predictive(cfg.policy) ? cfg.target + "% 门槛 · " : "") + policies[cfg.policy];
+      $("batch-name").textContent = (cfg.synthetic ? "模拟对话" : "ConvFinQA") + " · " + cfg.seed;
+      $("seq-note").textContent = "每列一个副本 · 大 / 中 / 小上限 " + slotSummary();
+      const smart = predictive(cfg.policy);
+      $("policy-note").textContent = smart && !cfg.local
+        ? "考虑前面步骤出错的风险后，从答对率达标的方案中选出预计耗时最短的一个。"
+        : policies[cfg.policy];
+      $("decision-rule").textContent = smart ? `首答门槛 ${cfg.target}%` : "";
+      $("policy-note").title = smart
+        ? "预计耗时包括排队、模型推理和可能的重新生成。若没有方案达标，就选预计答对率最高的方案。"
+        : policies[cfg.policy];
       $("length-note").textContent =
-        "输入 " +
+        (cfg.input ? "固定输入 " : "平均输入 ") +
         fmt(cfg.input ?? data.reference.input) +
-        " · 可见输出 " +
+        (cfg.visible ? " · 固定回答 " : " · 平均回答 ") +
         fmt(cfg.visible ?? data.reference.visible) +
-        " · " +
+        " · 思考另计 · " +
         (cfg.cache ? "前缀缓存" : "冷启动");
       updatePools(cfg.cards);
-      $("rate").textContent = fmt(cfg.users) + " 人 · " + data.rate.toFixed(2) + " 项 / 秒";
+      $("rate").textContent = cfg.fixed ? fmt(cfg.users) + " 并发 · 完成即补入" : levelName(cfg.users) + " · " + data.rate.toFixed(2) + " 项 / 秒";
     },
   };
 }

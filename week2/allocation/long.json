@@ -1,0 +1,6 @@
+[
+ {"policy":"joint","users":[450],"cards":["36/10/2"],"duration":3600,"warmup":600,"seeds":[401,402,403]},
+ {"policy":"predict","users":[450],"cards":["36/10/2","44/3/1"],"duration":3600,"warmup":600,"seeds":[401,402,403]},
+ {"policy":"joint","users":[750],"cards":["32/14/2"],"duration":3600,"warmup":600,"seeds":[401,402,403]},
+ {"policy":"p_93","users":[900],"cards":["36/10/2","44/3/1"],"duration":1200,"warmup":240,"seeds":[401,402,403,404,405]}
+]

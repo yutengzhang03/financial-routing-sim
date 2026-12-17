@@ -2,6 +2,7 @@ import unittest
 from dataclasses import replace
 
 from week2.day4 import PREFIXES
+from week2.day3 import CASES
 from week2.replay import Task
 from week2.switch.engine import simulate
 from week2.switch.policy import BANK, Config, chain, stream
@@ -40,7 +41,10 @@ class SwitchingTests(unittest.TestCase):
                 self.assertEqual(b.cached, 0)
                 self.assertEqual(b.prompt, b.processed)
                 self.assertGreater(b.transfer, 0)
-        self.assertEqual(calls[-1].prompt, 1014)
+        old = CASES[MRO, "H"]
+        self.assertEqual(int(old[3]["input"]), 1014)
+        expanded = sum(c.visible-int(r["reference"]) for c,r in zip(calls[:3],old[:3]))
+        self.assertEqual(calls[-1].prompt, 1014 + expanded)
         partial, _, released = simulate([task], 1, replace(cfg, horizon=calls[1].end + 0.001), trace=True)
         self.assertEqual(len(released), 2)
         self.assertEqual(partial["pending"], 1)
@@ -68,7 +72,7 @@ class SwitchingTests(unittest.TestCase):
         self.assertEqual(full["accuracy"], result["offered_accuracy"])
         self.assertAlmostEqual(full["mean_s"], sum(cs[-1].end - t.arrival for t, cs in cohort) / len(tasks))
         self.assertTrue(any(cs[-1].end > 90 for _, cs in cohort))
-        self.assertEqual(Config().layout, {"H": 7, "M": 16, "L": 4})
+        self.assertEqual(Config().layout, {"H": 9, "M": 9, "L": 3})
         self.assertEqual(result["complete"] + result["pending"], len(tasks))
         self.assertEqual(sum(c.generated for c in calls), result["generated"])
         self.assertFalse(any(c.end is not None and c.end > 90 for c in calls))

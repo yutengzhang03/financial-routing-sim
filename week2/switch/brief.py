@@ -43,12 +43,12 @@ saved = 100 * float(joint["time_saved_fraction"])
 loss = 100 * (float(strong["accuracy"]) - float(joint["accuracy"]))
 txt(34, 33, "金融多步骤推理    /    第二周实验简报", 10, "CB", teal)
 txt(34, 66, "固定强模型与路由策略，平均耗时和准确率如何变化？", 19, "CB")
-txt(34, 86, "GPU 固定 28 / 16 / 4 张 H100。强模型基线只使用大池 7 个四卡副本，路由策略可使用三个池。", 9.5)
+txt(34, 86, "GPU 固定 36 / 9 / 3 张 H100，每副本并发上限 24 / 32 / 48。固定强模型只用大池 9 个四卡副本。", 9.5)
 fill(34, 99, w - 68, 50, "#e9f4f1")
 txt(
     45,
     120,
-    f"900 人时，联合切换平均耗时缩短 {saved:.1f}%，模拟准确率降低 {loss:.2f} 个百分点",
+    f"900 人时，固定规则路由平均耗时缩短 {saved:.1f}%，模拟准确率降低 {loss:.2f} 个百分点",
     13,
     "CB",
     teal,
@@ -56,7 +56,7 @@ txt(
 txt(
     45,
     138,
-    f"固定强模型   {float(strong['mean_s']):.2f} 秒   /   {float(strong['accuracy']):.2%}             联合切换   {float(joint['mean_s']):.2f} 秒   /   {float(joint['accuracy']):.2%}",
+    f"固定强模型   {float(strong['mean_s']):.2f} 秒   /   {float(strong['accuracy']):.2%}             固定规则路由   {float(joint['mean_s']):.2f} 秒   /   {float(joint['accuracy']):.2%}",
     10,
 )
 txt(34, 173, "用户规模对平均耗时与准确率的影响", 13, "CB")

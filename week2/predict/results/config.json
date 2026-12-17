@@ -11,12 +11,16 @@
   "config": {
     "policy": "joint",
     "cards": [
-      28,
-      16,
-      4
+      36,
+      9,
+      3
     ],
     "horizon": 180,
-    "concurrency": 16,
+    "concurrency": [
+      24,
+      32,
+      48
+    ],
     "batch": 2048,
     "prompt": null,
     "visible": null,
@@ -32,87 +36,87 @@
     {
       "model": "L",
       "level": "off",
-      "tokens": 0,
+      "single_operation_center": 0,
       "success": [
-        0.9,
-        0.55,
-        0.2
+        0.94,
+        0.58,
+        0.22
       ]
     },
     {
       "model": "L",
       "level": "on_short",
-      "tokens": 200,
+      "single_operation_center": 186,
       "success": [
-        0.94,
-        0.65,
-        0.3
+        0.96,
+        0.72,
+        0.4
       ]
     },
     {
       "model": "L",
       "level": "on_long",
-      "tokens": 400,
+      "single_operation_center": 620,
       "success": [
-        0.98,
+        0.97,
         0.8,
-        0.5
+        0.52
       ]
     },
     {
       "model": "M",
       "level": "off",
-      "tokens": 0,
+      "single_operation_center": 0,
       "success": [
-        0.94,
+        0.96,
         0.74,
-        0.44
+        0.43
       ]
     },
     {
       "model": "M",
       "level": "low",
-      "tokens": 100,
+      "single_operation_center": 99,
       "success": [
         0.97,
-        0.82,
-        0.55
+        0.88,
+        0.63
       ]
     },
     {
       "model": "M",
       "level": "high",
-      "tokens": 400,
+      "single_operation_center": 360,
       "success": [
-        0.99,
-        0.93,
-        0.8
+        0.985,
+        0.94,
+        0.81
       ]
     },
     {
       "model": "M",
       "level": "xhigh",
-      "tokens": 800,
+      "single_operation_center": 921,
       "success": [
-        0.995,
-        0.95,
-        0.85
+        0.99,
+        0.96,
+        0.87
       ]
     },
     {
       "model": "H",
       "level": "off",
-      "tokens": 0,
+      "single_operation_center": 0,
       "success": [
-        0.98,
-        0.9,
-        0.75
+        0.97,
+        0.82,
+        0.6
       ]
     },
     {
       "model": "H",
       "level": "high",
-      "tokens": 400,
+      "single_operation_center": 360,
       "success": [
         0.99,
         0.97,
@@ -122,7 +126,7 @@
     {
       "model": "H",
       "level": "max",
-      "tokens": 800,
+      "single_operation_center": 921,
       "success": [
         0.995,
         0.985,
@@ -248,10 +252,11 @@
     104,
     105
   ],
-  "baseline_commit": "0d2a15b",
+  "baseline_commit": "W2 36/9/3 paired baseline",
+  "length_model": "39e10e65b11f5d53bdd70172149222c231f22f7fa3996fafaa2b4a6a29972b37",
   "hashes": {
     "cases.json": "20d9566b9d3f7298b48744ff4d9d1b66a88e290221a1981f877ce2d98de54db5",
-    "runs.csv": "0e4b9102b1793b5547afc0bd10c933cb5e97bbd9c82c7e80c8dcc221c929762c",
+    "runs.csv": "e06654b40aa7ec53faf3686386fc3450f71feb98b838e5cd455383794c1cf325",
     "workflows.json": "6a51d6cb7f247b5c8515b1fc5505f32738e45ba0195ebc343e81be2df350e13e",
     "turn_lengths.csv": "74739c1ddb2107a060e92b30b2c0a8600be5f2d69265add88d12d8c4e5eaa23b",
     "prefixes.csv": "39b0a0ed3177894584869c08f118f936afe0e94d7e28dc5496893578e5092d6c"

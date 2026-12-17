@@ -1,0 +1,49 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>W2 · 负载场景预览</title>
+<style>
+*{box-sizing:border-box}body{background:#09121f;color:#e7f0fe;font:14px/1.6 system-ui,"PingFang SC",sans-serif;margin:0;font-variant-numeric:tabular-nums}
+main{max-width:1060px;width:93%;margin:30px auto}h1,h2,p{margin:0}h1{font-size:27px;margin:7px 0}h2{font-size:18px}header,.row,.panel{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}header{color:#62e4cd;font-weight:bold;letter-spacing:1.2px}small,p,th{color:#a3b9d1;font-weight:400}small{font-size:12px}button,select{font:inherit;color:inherit;cursor:pointer;background:#112137;border:1px solid #324966;padding:7px 12px;border-radius:8px}
+select{max-width:100%}.flex{flex:1}#note{margin:4px 0 16px}#banks{background:#0f1c2f;border:1px solid #263a54;border-radius:14px;padding:2px 18px}
+.panel{padding:12px 0}.panel+.panel{border-top:1px solid #25384f}
+.panel h2{color:var(--c)}.name{width:235px}.counts{width:120px;text-align:right}.bars{flex:1;display:flex;gap:5px;align-items:stretch;height:98px}.rep{display:flex;flex-direction:column-reverse;gap:1px;width:min(18px,8%);border-radius:3px;overflow:hidden}.rep i{flex:1;background:#27384e}
+.row{margin:12px 0}input{accent-color:#61deca;min-width:100px}.controls button{color:#61deca}.wrap{overflow:auto;margin:12px 0;border-radius:9px;border:1px solid #263a54}table{border-collapse:collapse;text-align:right;width:100%;white-space:nowrap;font-size:13px}th,td{padding:8px 11px;border-bottom:1px solid #24364c}th{background:#142337}th:first-child,td:first-child{text-align:left}tbody tr{cursor:pointer}tr.sel{background:#143a3c;color:#79ead1}tbody tr:hover{background:#19304a}td button{background:none;border:none;padding:0}#details{color:#adbed4}em{font-style:normal;color:#ffb470}
+@media(max-width:700px){.name{width:100%}.panel{gap:7px}.bars{height:96px}.controls{gap:9px}header{gap:4px}.counts{width:94px}.name h2{font-size:15px}}
+</style>
+<main><header>FINROUTE STUDIO <small>W2　/　36、9、3 张卡　/　并发上限 24、32、48</small></header>
+<div class="row"><h1>三池负载回放</h1><select id="pick" aria-label="选择策略与参数"></select></div>
+<p id="note"></p>
+<div id="banks"></div>
+<div class="row controls"><button id="play">暂停</button><span id="clock"></span><input type="range" id="time" min="0" max="180" step=".01" class="flex" aria-label="播放进度"><small>0.5×　<span style="color:#5de2ca">轻档或关闭</span>　<span style="color:#b398ff">高档</span>　<em>重试</em></small></div>
+<div class="row"><h2>一小时持续流量复核</h2><small>3 个种子均值 · 前 10 分钟预热 · 点击下表切换回放</small></div>
+<div class="wrap"><table><thead><tr><th>策略</th><th>人数</th><th>输入</th><th>回答</th><th>大模型</th><th>中模型</th><th>小模型</th><th>平均排队</th><th>平均耗时</th><th>准确率</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="details">上方按 Demo 种子 101 回放 180 秒，显示运行条数和实时并发槽占用。下方独立使用种子 401–403，统计整项耗时和模拟准确率。所有场景沿用正式解题率，期望耗时路由的单步门槛为 95%。混合试验在入口随机指定策略，比例不随负载调整。期望耗时仍含本次预计等待。表中输入和回答单位为 token，思考另计。</p></main>
+<script>
+const scenarios=/*DATA*/, $=s=>document.getElementById(s), pct=x=>(x*100).toFixed(1)+'%';
+function name(s){return s.p==='joint'?'固定规则路由':s.p==='predict'?'期望耗时路由':'试验 · '+s.p.slice(6)+'% 固定规则'}
+let i=0,t=75,run=!matchMedia('(prefers-reduced-motion:reduce)').matches,then=performance.now();
+const pools=['H','M','L'].map((k,j)=>{
+ const div=document.createElement("div"),n=[9,9,3][j],cap=[24,32,48][j];
+ div.className="panel";div.style.setProperty('--c',['#b398ff','#75baff','#5de2ca'][j]);div.innerHTML='<div class="name"><h2>'+['DeepSeek-V4-Flash','Qwen4-35B-A3B','Qwen3.5-4B'][j]+'</h2><small>'+n+' 个副本 · 每副本 '+cap+' 个槽位</small></div><div class="bars">'+('<div class="rep">'+'<i></i>'.repeat(cap)+'</div>').repeat(n)+'</div><div class="counts"></div>';$('banks').append(div);
+ return {k,n,cap,meters:Array.from(div.querySelectorAll('.rep')),counts:div.querySelector('.counts')}
+});
+function draw(){
+ const list=Array.from({length:3},(_,j)=>Array.from({length:pools[j].n},()=>[])),q=[0,0,0];
+ for(const [k,rep,at,start,end,c] of scenarios[i].events){
+   if(at>t)break;
+   if(end<=t)continue;
+   const j='HML'.indexOf(k);
+   if(start>t)q[j]++;else list[j][rep].push(c)
+ }
+ pools.forEach(({meters,n,cap,counts},j)=>{
+  let used=0; meters.forEach((m,k)=>{const items=list[j][k];used+=items.length;const signature=items.join(',');
+  if(m.dataset.state===signature)return;m.dataset.state=signature;
+  [...m.children].forEach((el,l)=>el.style.background=['#5de2ca','#b398ff','#ffb568'][items[l]]||'')});
+  const text='运行 '+used+'　'+Math.round(100*used/(n*cap))+'%<br>排队 '+q[j];if(counts.innerHTML!==text)counts.innerHTML=text
+ });$('clock').textContent=t.toFixed(1)+' / 180 s';$('time').value=t;
+}
+function select(j){i=j;$('pick').value=j;const s=scenarios[i];$('note').textContent=(s.p.startsWith('static')?'独立试验，现有 Demo 暂无此选项。':'当前 Demo 可复现。')+'输入'+(s.x?'固定为 '+s.x+' token':'使用原题')+'，每轮回答 '+s.y+' token，其他参数保持默认。';
+ [...$('rows').rows].forEach((el,x)=>el.classList.toggle('sel',x===i));draw()}
+scenarios.forEach((s,j)=>{$('pick').add(new Option(name(s)+' · '+s.u+' 人 · '+s.y+' token',j));const td=$('rows').insertRow();td.innerHTML='<td><button>'+name(s)+'</button></td>'+[s.u,s.x||'原题',s.y,pct(s.H),pct(s.M),pct(s.L),s.queue.toFixed(2),s.t.toFixed(1)+' s',pct(s.acc)].map(x=>'<td>'+x+'</td>').join('');td.onclick=()=>select(j)});
+$('pick').onchange=e=>select(+e.target.value);$('play').onclick=()=>{run=!run;$('play').textContent=run?'暂停':'播放'};$('time').oninput=e=>{t=+e.target.value;draw()};$('play').textContent=run?'暂停':'播放';
+function tick(now){if(run&&!document.hidden){t=(t+Math.min(100,now-then)/2000)%180;draw()}then=now;requestAnimationFrame(tick)}select(0);requestAnimationFrame(tick);
+</script></html>
