@@ -2244,3 +2244,8 @@ td {
  #luna-readout table {min-width:0}
  #luna-readout table :is(th,td){padding:9px 2px;font-size:12px;white-space:normal}
 }
+
+#variant {max-width:135px; font-size:13px}
+.cluster-config {gap:clamp(7px,1.25vw,18px)}
+@media(max-width:1150px){.cluster-config{flex-wrap:wrap;gap:8px}.cluster-config .rate{font-size:12px}}
+@media(max-width:660px){#variant{padding:6px;width:100%;max-width:none;grid-column:1/-1}}

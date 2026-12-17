@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>金融问答路由实验 · 第三周</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.58 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#102d44;font-variant-numeric:tabular-nums}
+main,header>div{width:min(1060px,92%);margin:auto}
+header{background:#102d44;color:#fff;padding:31px 0 32px}header b{color:#76eed9;letter-spacing:.07em;font-size:14px}
+h1{font-size:clamp(24px,3.4vw,42px);line-height:1.3;margin:12px 0}header p{margin:4px 0 0;color:#c5dce7}
+nav{border-bottom:1px solid #dce6eb;display:flex;gap:clamp(16px,3.7vw,45px);overflow:auto}
+button,select{color:#425f73;font:inherit;cursor:pointer;background:none}button{border:0;border-bottom:3px solid transparent;font-weight:600;padding:17px 0 14px;white-space:nowrap}
+button[aria-pressed=true]{color:#00776d;border-color:#00776d}select{border:1px solid #bbcdd5;padding:6px 10px;border-radius:6px;color:#102d44}
+h2{font-size:clamp(21px,2.4vw,29px);line-height:1.36;margin:26px 0 12px}p{margin:12px 0}section>p{color:#455f73}
+.bar{display:flex;gap:24px;flex-wrap:wrap;margin:20px 0}.bar label{display:flex;align-items:center;gap:10px;font-size:15px}
+.outer{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:16px;white-space:nowrap}
+td,th{padding:11px 14px;text-align:right;border-bottom:1px solid #e1ebef}td:first-child,th:first-child{text-align:left}
+th{font-weight:500;color:white;background:#173951;font-size:14px}
+tr.focus{background:#e2f6f1;color:#00675d;font-weight:600}
+.take{font-weight:600;color:#007368;font-size:19px;line-height:1.65}
+img{width:100%;display:block;margin:16px auto 0}
+figure{margin:20px 0 32px;border-top:1px solid #dae6eb}
+footer{border-top:1px solid #dae6eb;color:#5a7080;font-size:13px;margin:20px 0;padding:16px 0}
+@media(max-width:600px){body{font-size:14px}.bar{gap:10px}td,th{padding:8px;font-size:13px}.take{font-size:16px}figure{overflow:auto}img{min-width:690px}}
+@media print{nav,.bar{display:none}section[hidden]{display:block}section{break-before:page}#compare{break-before:auto}figure{break-inside:avoid}*{print-color-adjust:exact}}
+</style></head>
+<body><header><div><b>Finroute　/　第三周实验汇报</b><h1>路由校准、集群调度与用户等待</h1>
+<p>8 种真实路由预测　·　120 段财报对话　·　427 轮问答　·　48 张 H100 仿真</p></div></header>
+<main><nav><button data-tab="compare" aria-pressed="true">策略对照</button><button data-tab="quality">独立校准</button><button data-tab="external">集群调度</button><button data-tab="humans">人数与流量</button></nav>
+<section id="compare"><h2>校准提高了平均准确率，也增加了作答时间</h2>
+<p>扣除阅读和输入时间，比较从首问到最后一轮的系统总耗时。每个路由器使用相同的五组任务流，每段对话按最后一问是否答对计分。</p>
+<div class="bar"><label>路由器<select id="router"><option value="all">八种等权平均</option></select></label>
+<label>新任务流量<select id="rate"><option value="450">7.50 项/秒</option><option value="800" selected>13.33 项/秒</option><option value="900">15 项/秒</option></select></label></div>
+<div class="outer"><table><thead><tr><th>策略</th><th>模拟准确率</th><th>系统总耗时</th><th>其中排队</th><th>每段生成 token</th><th>大模型首答占比</th></tr></thead><tbody id="comparison"></tbody></table></div>
+<p class="take" id="take"></p><p>只校准时，系统使用其他财报上的表现修正每种路由器的预测。只改调度时，系统仍用原始预测，但会考虑这次选择让其他请求多等多久。</p>
+<figure><img src="__paired__" alt="固定高流量的四种调度策略平均耗时和准确率"></figure></section>
+<section hidden id="quality"><h2>不同路由器对答对率的估计有不同偏差</h2><p>按财报分成五组。每次用四组拟合、另一组评分，再汇总所有轮次。每个路由器的十个档位分别校准，目标为上游回答正确时的单步答对率假设。</p>
+<figure><img src="__calibration__" alt="八个路由器校准前后偏差与平均绝对误差"></figure>
+<div class="outer"><table><thead><tr><th>路由器</th><th>原始偏差</th><th>校准后偏差</th><th>原始绝对误差</th><th>校准后绝对误差</th></tr></thead><tbody id="qbody"></tbody></table></div>
+<p>单位为百分点。偏差衡量整体高估或低估，绝对误差衡量每一题预测与仿真能力表的差距。</p></section>
+<section hidden id="external"><h2>一个请求进入同批推理，其他请求也会多等</h2>
+<p>调度器同时估计两项时间。第一项是当前任务的预计耗时，第二项是新请求预填充、共同解码时给同批其他请求带来的额外等待总和。</p>
+<figure><img src="__impact__" alt="在相同校准结果下，各路由器额外节省的耗时与排队时间"></figure>
+<h2>调度权重越高，效果越好吗？</h2>
+<p>单独观察 Decider、Luna、Joey、RouteFM 四种路由器。权重为零时只计本次等待，权重为一时把其他请求的额外等待按秒相加。</p>
+<div class="outer"><table><thead><tr><th>额外等待权重</th><th>13.33 项/秒 · 总耗时</th><th>其中排队</th><th>15 项/秒 · 总耗时</th><th>其中排队</th></tr></thead><tbody id="weights"></tbody></table></div>
+<p>在每秒 15 项的这组对照里，权重从 1 增至 2，排队时间反而上升。主实验固定使用 1，未根据结果挑选权重。</p></section>
+<section hidden id="humans"><h2>用户要先读完回复，才能继续提问</h2>
+<p>每个人同一时间只进行一段对话。读完、思考、输入后发起追问。做完一项任务还会短暂休息。系统变慢时，单位时间能完成的交互会变少。</p>
+<div class="bar"><label>路由器<select id="hrouter"><option value="decider12">Decider 1.2</option><option value="luna">GPT-6 Luna</option></select></label>
+<label>策略<select id="hmode"><option value="combined">校准＋集群</option><option value="calibrated">仅校准</option><option value="original">原始路由</option></select></label></div>
+<div class="outer"><table><thead><tr><th>活跃人数</th><th>新对话/秒</th><th>模型调用/秒</th><th>人均任务间隔</th><th>单次系统响应</th><th>平均排队数</th></tr></thead><tbody id="hbody"></tbody></table></div>
+<p class="take" id="people-note"></p>
+<p>表格为常规节奏下的三次均值。活跃人数是同时参与仿真的用户数，包含阅读、输入和等待中的人。大规模人数用于压力测试。</p>
+<figure><img src="__people__" alt="常规阅读时活跃人数和用户响应速度关系"></figure>
+<figure><img src="__rhythm__" alt="800人三种节奏下的任务频率与用时分解"></figure></section>
+<footer>以下结论仅适用于本次仿真。路由器输入来自离线真实预测，执行模型的能力、硬件速度和用户行为均为情景假设。交互表格随选择更新，图中保留图注所列的固定对照。</footer>
+</main>
+<script>
+const data=__DATA__;
+const $=id=>document.getElementById(id);
+const names={decider12:'Decider 1.2',luna:'GPT-6 Luna',drex:'Drex Finance',jev:'Jev',joey:'Joey 1',nemotron:'Nemotron 8B',routefm:'RouteFM',flash12:'Flash 1.2'};
+const modes={original:'原始路由',calibrated:'仅校准',cluster:'仅集群调度',combined:'校准＋集群'};
+for(const [key,name] of Object.entries(names))$('router').add(new Option(name,key));
+for(const button of document.querySelectorAll('nav button'))button.onclick=()=>{
+  for(const item of document.querySelectorAll('nav button'))item.setAttribute('aria-pressed',String(item===button));
+  for(const panel of document.querySelectorAll('section'))panel.hidden=panel.id!==button.dataset.tab;
+};
+const fmt=x=>Number(x).toFixed(2),sec=x=>fmt(x)+' 秒',pct=x=>fmt(100*x)+'%',row=(a,f=false)=>'<tr class="'+(f?'focus':'')+'">'+a.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+const signed=x=>(x>=0?'+':'')+fmt(x);
+function refresh(){
+ const m=$('router').value,r=$('rate').value;
+ const view=(m==='all'?data.macro:data.summary).filter(x=>x.rate===r&&(m==='all'||m===x.router));
+ const by=Object.fromEntries(view.map(x=>[x.mode,x]));
+ $('comparison').innerHTML=Object.keys(modes).map(k=>{const v=by[k];return row([modes[k],pct(v.accuracy),sec(v.seconds),sec(v.wait),Math.round(v.tokens),pct(v.H)],k==='combined')}).join('');
+ const z=by.combined,a=by.original;
+ $('take').textContent='组合方案相对原始路由，模拟准确率变化 '+signed(100*(z.accuracy-a.accuracy))+' 个百分点，平均耗时变化 '+signed(z.seconds-a.seconds)+' 秒。';
+ const people=data.people_summary.filter(x=>x.mode===$('hmode').value&&x.router===$('hrouter').value&&x.pace==='normal');
+ $('hbody').innerHTML=people.map(x=>row([Number(x.users).toLocaleString('en-US'),fmt(x.rate),fmt(x.call_rate),fmt(x.cycle/60)+' 分钟',sec(x.turn_latency),fmt(x.queue)],x.users==='4000')).join('');
+ const [x,y]=people.slice(-2);$('people-note').textContent='从 4,000 人增至 5,600 人，新对话流量增长 '+pct(y.rate/x.rate-1)+'，单次系统响应从 '+sec(x.turn_latency)+' 增至 '+sec(y.turn_latency)+'。';
+}
+$('qbody').innerHTML=Object.entries(names).map(([k,n])=>{const [a,b]=['original','crossfit'].map(v=>data.calibration.find(x=>x.router===k&&x.variant===v));return row([n,signed(+a.bias_pp),signed(+b.bias_pp),fmt(a.mae_pp),fmt(b.mae_pp)])}).join('');
+$('weights').innerHTML=[0,.25,.5,1,2].map(alpha=>row([alpha,...['800','900'].flatMap(rate=>{const g=data.sensitivity_summary.filter(x=>x.rate===rate&&Number(x.alpha)===alpha);return ['seconds','wait'].map(k=>sec(g.reduce((s,r)=>s+Number(r[k]),0)/g.length))})],alpha===1)).join('');
+for(const e of document.querySelectorAll('select'))e.onchange=refresh;refresh();
+</script></body></html>

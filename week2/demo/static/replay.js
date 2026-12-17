@@ -74,7 +74,7 @@ function controls() {
   $("loop").setAttribute("aria-pressed", clock.loop);
   const warm = cluster.summary()?.params.warmup || 0;
   $("caption").textContent = (warm ? `已预热 ${warm} 秒，保留在途任务。` : "从空集群开始。") +
-    "均耗时按最近 60 秒完成的任务计算，悬停可看累计均值。";
+    (cluster.summary()?.params.pace ? "显示整段的系统耗时，扣除用户阅读、思考和输入。流量取回放期均值。" : "均耗时按最近 60 秒完成的任务计算，悬停可看累计均值。");
 }
 
 function seek(t, play = false) {
@@ -256,16 +256,12 @@ async function init() {
     .forEach((btn) => (btn.onclick = () => btn.closest("dialog").close()));
   const breakdown = setupDistribution(actions, cluster);
   const figures = {
-    diagnostics: "ConvFinQA · 427 轮 · 按原始程序运算数分组",
-    routers: "W3 · 427 轮 · 36 / 10 / 2 卡 · 每档 5 个种子",
-    overhead: "W3 · 同一任务流 · 历史延迟仅作敏感性分析",
-    thresholds: "W3 · 每秒 13.33 项任务 · 6 档质量门槛",
-    window: "W3 · 预热 300 秒后观察 180 秒 · 5 个种子",
-    effort: "高流量（13.33 项/秒） · 3 个种子 · 一小时",
-    dialogues: "默认配比 · 高流量（13.33 项/秒） · 180 秒 · 五个种子",
-    refinement: "历史原题 · 高流量（13.33 项/秒） · 上一版与微调版 · 五个种子",
-    tuning: "上版 · 3% 重新生成 · 36 / 10 / 2 卡 · 五个种子",
-    mix: "历史实验 · 自动核验版 · 800 项固定并发 · 五个种子",
+    diagnostics: "运算类别 · ConvFinQA 427 轮",
+    paired: "固定请求流 · 四种策略 · 8 个路由器等权",
+    calibration: "按财报划分 · 五折交叉校准 · 仿真能力标签",
+    impact: "高流量 · 相同任务流和种子 · 五次配对",
+    people: "模拟用户 · Decider 1.2 · 常规阅读 · 三次平均",
+    rhythm: "模拟用户 · Decider 1.2 · 使用节奏对照"
   };
   const modes = $("luna-modes").querySelectorAll("button");
   let lunaData;
@@ -309,23 +305,23 @@ async function init() {
   }
   for (const b of modes) b.onclick = () => showLuna(b.dataset.mode);
   const tabs = $("figure-tabs").querySelectorAll("button");
-  const legacyPlots = $("legacy-plots");
-  function panel(key, previous = false) {
+
+  function panel(key) {
     for (const b of tabs) b.setAttribute("aria-pressed", b.dataset.fig === key);
-    if (!previous) legacyPlots.value = "";
+
     const local = key === "distribution";
     $("luna-panel").hidden = key !== "luna";
     $("figure").hidden = $("report-footer").hidden = local || key === "luna";
     $("distribution").hidden = !local;
     if (local) return breakdown();
     if (key === "luna") return showLuna("reference");
-    $("report-footer").querySelectorAll("a").forEach(a => a.hidden = !previous);
+    $("report-footer").querySelectorAll("a").forEach(a => a.hidden = true);
     $("report-type").textContent = figures[key] || "历史实验 · 自动核验版 · 短回答 · 36 / 9 / 3 卡 · 五个种子";
     $("figure").src = "/" + key + ".png";
-    $("figure").alt = previous ? legacyPlots.selectedOptions[0].text : [...tabs].find(b=>b.dataset.fig===key).textContent;
+    $("figure").alt = [...tabs].find(b=>b.dataset.fig===key).textContent;
   }
   for (const tab of tabs) tab.onclick = () => panel(tab.dataset.fig);
-  legacyPlots.onchange = () => panel(legacyPlots.value, true);
+
   $("charts").onclick = () => {
     playback(false);
     $("figure-tabs").firstElementChild.click();

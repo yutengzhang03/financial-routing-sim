@@ -30,6 +30,7 @@
             <button id="resample" title="生成新一批模拟对话，切换路由策略时保持本批不变" disabled>换一批</button>
             <select id="flow-mode" aria-label="请求模式">
               <option value="open" selected>持续请求</option>
+              <option value="people">用户交互</option>
               <option value="fixed">固定并发压测</option>
             </select>
             <div class="chooser" id="loads">
@@ -92,7 +93,12 @@
                 <option value="simulated">模拟预测</option>
               </select>
             </label>
-            <span id="decision-rule"></span>
+            <select id="variant" aria-label="调度方式">
+              <option value="original">原始路由</option>
+              <option value="calibrated">仅校准</option>
+              <option value="cluster">仅集群调度</option>
+              <option selected value="combined">校准＋集群</option>
+            </select>
             <span class="rate" id="rate"></span>
             <button id="settings"><i data-icon="sliders"></i>仿真参数</button>
           </div>
@@ -141,7 +147,10 @@
         <h3>任务流量与长度</h3>
         <div class="fields">
           <label id="level-field">流量档位<select id="traffic-level"></select></label>
-          <label id="concurrency-field" hidden>在途任务数（60–2,400）<input id="users" type="number" min="60" max="2400" required /></label>
+          <label id="concurrency-field" hidden><span id="count-label">在途任务数（60–2,400）</span><input id="users" type="number" min="60" max="2400" required /></label>
+          <label id="pace-field" hidden>使用节奏<select id="pace">
+            <option value="fast">快速浏览</option><option value="normal" selected>常规阅读</option><option value="careful">仔细核对</option>
+          </select></label>
           <label
             ><span id="flow-label">每秒新任务（项）</span><input id="request-rate" type="number" min="1" max="40" step="0.01" required
           /></label>
@@ -198,19 +207,6 @@
               <option value="2">微调版</option>
               <option value="1">上一版</option>
               <option value="0">原假设</option>
-            </select>
-          </label>
-          <label id="local-field">首答门槛口径
-            <select id="local">
-              <option value="1">仅评估本步</option>
-              <option value="0">计入上游风险</option>
-            </select>
-          </label>
-          <label id="target-field">首答正确率门槛（%）
-            <select id="target">
-              <option>90</option><option>91</option><option>92</option><option>93</option>
-              <option selected>94</option><option>95</option><option>96</option>
-              <option>97</option><option>98</option><option>99</option>
             </select>
           </label>
           <label>回放时长<select id="horizon">
@@ -283,7 +279,7 @@
         <thead><tr><th>模型</th><th>思考强度</th><th>简单</th><th>中等</th><th>困难</th></tr></thead>
         <tbody id="quality-rows"></tbody>
       </table>
-      <p>表中为上游正确时的本步解题率假设。高档优化只调整中小模型的思考预算和解题率，不改变路由优先级。两种门槛口径下，依赖错误答案的步骤都会受到影响。整题准确率按最后一问统计。</p>
+      <p>表中为上游正确时的本步解题率假设。高档优化只调整中小模型的思考预算和解题率，不改变路由优先级。后续步骤仍可能受上游错误影响。整题准确率按最后一问统计。</p>
     </dialog>
     <dialog id="results">
       <div class="dialog-heading">
@@ -292,20 +288,13 @@
       </div>
       <div id="figure-tabs" class="chooser">
         <button aria-pressed="true" data-fig="distribution">当前分流</button>
+        <button data-fig="paired">策略对照</button>
+        <button data-fig="calibration">独立校准</button>
+        <button data-fig="impact">集群调度</button>
+        <button data-fig="people">人数与流量</button>
+        <button data-fig="rhythm">使用节奏</button>
         <button data-fig="diagnostics">难度判断</button>
         <button data-fig="luna">Luna 诊断</button>
-        <button data-fig="routers">全量对比</button>
-        <button data-fig="overhead">路由开销</button>
-        <button data-fig="thresholds">门槛实验</button>
-        <button data-fig="window">预热后排队</button>
-        <select id="legacy-plots" aria-label="第二周实验图">
-          <option value="" disabled selected>第二周实验</option>
-          <option value="effort">高档分流</option><option value="dialogues">对话难度</option>
-          <option value="refinement">上版微调</option><option value="tuning">上版对照</option>
-          <option value="mix">历史负载</option><option value="prediction">历史策略</option>
-          <option value="frontier">旧版门槛</option><option value="users">固定规则</option>
-          <option value="tradeoff">七种策略</option>
-        </select>
       </div>
       <section id="luna-panel" hidden aria-label="GPT-6 Luna 运算难度诊断">
         <div class="dist-controls">

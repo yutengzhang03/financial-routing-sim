@@ -31,6 +31,8 @@ def generate(params):
             "optimized",
             "router",
             "historical",
+            "variant",
+            "pace",
         },
     ) != {
         "users",
@@ -52,7 +54,27 @@ def generate(params):
         or params["gap"] != 1
     ):
         raise ValueError("预测实验使用基准能力矩阵")
-    for k, lo, hi in (("users", 60, 2400), ("input", 256, 8192), ("visible", 1, 1024)):
+    from week3.lab.people import PACES
+    from week3.lab.paired import MODES as VARIANTS
+    from week3.study import MEASURED
+
+    variant = params.get("variant", "original")
+    pace = params.get("pace")
+    if not isinstance(variant, str) or variant not in VARIANTS:
+        raise ValueError("未知的调度方式")
+    if pace is not None and (
+        not isinstance(pace, str) or pace not in PACES or load_mode(params) or synthetic
+    ):
+        raise ValueError("用户回放只支持原题和真实预测")
+    if (pace or variant != "original") and (
+        params.get("router") not in MEASURED or params["policy"] != "predict"
+    ):
+        raise ValueError("请使用完整回放模型")
+    for k, lo, hi in (
+        ("users", 60, 5600 if pace else 2400),
+        ("input", 256, 8192),
+        ("visible", 1, 1024),
+    ):
         v = params[k]
         if k != "users" and v is None:
             continue
@@ -80,6 +102,8 @@ def generate(params):
         raise ValueError("演示仅支持覆盖全量题目的路由器")
     opt = Options(
         router=router,
+        calibrate=VARIANTS[variant][0],
+        external_weight=VARIANTS[variant][1],
         router_ms=latency(router, params.get("historical", False)),
         target=params["target"] / 100,
         ideal=params["policy"] == "ideal",
@@ -93,12 +117,22 @@ def generate(params):
         load_mode(params),
         seed,
         warmup,
+        pace,
     )
 
 
 @lru_cache(maxsize=8)
-def replay(users, cfg, opt, mix=DEFAULT_MIX, fixed=False, seed=SEED, warmup=0):
-    if fixed:
+def replay(
+    users, cfg, opt, mix=DEFAULT_MIX, fixed=False, seed=SEED, warmup=0, pace=None
+):
+    totals = None
+    if pace:
+        from week3.lab.people import interactive
+
+        tasks, calls, metrics, totals = interactive(
+            cfg, opt, users, pace, seed, mix, warmup
+        )
+    elif fixed:
         tasks, _, calls, metrics = replay_data(cfg, users, seed, mix, opt)
     else:
         tasks = incoming(users, seed, cfg.horizon, mix, cfg.synthetic)
@@ -131,6 +165,8 @@ def replay(users, cfg, opt, mix=DEFAULT_MIX, fixed=False, seed=SEED, warmup=0):
             ]
         )
     regular = [c for c in calls if not c.retry]
+    if not regular:
+        raise ValueError("回放期未产生新对话，请增加时长或人数")
     reference = {
         k: round(sum(getattr(c, attr) for c in regular) / len(regular))
         for k, attr in (("input", "prompt"), ("visible", "visible"))
@@ -140,7 +176,8 @@ def replay(users, cfg, opt, mix=DEFAULT_MIX, fixed=False, seed=SEED, warmup=0):
     payload = dict(
         users=users,
         warmup=warmup,
-        rate=None if fixed else users / 60,
+        rate=metrics["rate"] if pace else None if fixed else users / 60,
+        machine_s=totals,
         fixed=fixed,
         horizon=cfg.horizon - warmup,
         **metadata(tasks, cfg.synthetic),

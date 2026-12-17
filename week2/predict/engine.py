@@ -33,6 +33,8 @@ class Options:
     router_ms: float = 8.0
     six_only: bool = False
     router: str = "simulated"
+    calibrate: bool = False
+    external_weight: float = 0.0
 
     # Regeneration reuses the first decision, so it only incurs W2 dispatch.
     @property
@@ -47,6 +49,8 @@ class Routed(Call):
     decision: dict | None = None
     estimated_tokens: int = 0
     observed: int | None = None
+    # In the human loop, a follow-up is decided later than its predecessor.
+    reuse_age: float = 0.0
 
 
 @dataclass(slots=True)
@@ -91,7 +95,13 @@ def transfer(cfg, prompt):
 
 
 def shared_length(cfg, prev, a, case, turn, prompt):
-    if not cfg.cache or not prev or prev.retry or ACTIONS[prev.action_id] != a:
+    if (
+        not cfg.cache
+        or not prev
+        or prev.retry
+        or prev.reuse_age >= TTL
+        or ACTIONS[prev.action_id] != a
+    ):
         return 0
     shared = PREFIXES[a.model, case, turn + 1]
     shared = prefix_length(cfg, prev, case, a.model, turn, prompt, shared)
@@ -106,6 +116,10 @@ def costs(
     first = [float("inf")] * len(ACTIONS)
     retry = [float("inf")] * len(ACTIONS)
     detail = {}
+    if opt.external_weight:
+        from week3.lab.external import impact
+
+        detail["effects"] = {}
     dispatch = opt.router_ms / 1000
     for m, pool in pools.items():
         if not pool:
@@ -140,7 +154,11 @@ def costs(
             budget_key(cfg, a.model, a.level), belief, requested or cfg.visible
         )
         cached = 0
-        if opt.predict_cache and not replica.waiting and wait + dispatch < TTL:
+        if (
+            opt.predict_cache
+            and not replica.waiting
+            and wait + dispatch + (prev.reuse_age if prev else 0) < TTL
+        ):
             cached = shared_length(cfg, prev, a, case, turn, prompt)
         switch = prev is not None and a.model != prev.model
         send = transfer(cfg, prompt) if switch else 0.0
@@ -155,6 +173,21 @@ def costs(
             + service(i, retry_prompt, visible + thinking, batch)
         )
         detail[i] = (prompt, cached, wait, send, prefill, decode)
+        if opt.external_weight:
+            # User regeneration repeats the same action with cold prefill.
+            first_effect = impact(
+                a.model,
+                replica,
+                cfg.limit(a.model),
+                prompt=prompt,
+                new_tokens=visible + thinking,
+                prefill=prefill,
+            )
+            repeat_effect = (
+                first_effect
+                + min(replica.load(), cfg.limit(a.model) - 1) * cached / speed
+            )
+            detail["effects"][i] = first_effect + cfg.regenerate * repeat_effect
     # Conservatively reserve a cold prefill for regenerated answers.
     retry_by_pool = {
         m: [
@@ -167,7 +200,7 @@ def costs(
             for j in range(len(ACTIONS))
         ]
         for m in detail
-        if isinstance(m, str)
+        if m in pools
     }
     return first, [retry_by_pool.get(a.model, ()) for a in ACTIONS], detail
 
@@ -195,6 +228,19 @@ class OnlineClock(Clock):
                     "离线 Router 仅支持 ConvFinQA 原题、高档优化和用户重新生成模式"
                 )
             self.forecaster = forecast
+        if not 0 <= opt.external_weight <= 10 or (
+            opt.external_weight and (cfg.regenerate is None or not opt.predict_queue)
+        ):
+            raise ValueError(
+                "Cluster cost needs queue prediction and user regeneration mode"
+            )
+        if opt.calibrate:
+            from week3.study import MEASURED
+
+            if opt.router not in MEASURED or not cfg.local:
+                raise ValueError(
+                    "Calibration requires a measured router, local scores and benchmark tasks"
+                )
         self.counters = Counter()
 
     def submit(self, t, replica, item):
@@ -295,6 +341,10 @@ class OnlineClock(Clock):
             belief, scores = self.forecaster(
                 opt.router, task.case, turn, step["signal"]
             )
+            if opt.calibrate:
+                from week3.lab.calibrate import calibrated
+
+                scores = calibrated(opt.router, task.case, turn)
             observed = None
             risk = round(state.last_risk, 2)
         elif opt.ideal:
@@ -345,6 +395,18 @@ class OnlineClock(Clock):
             scores,
         )
         plan = choose(viable, first, retry)
+        effects = detail.get("effects", {})
+        if opt.external_weight:
+            original = plan
+            plan = min(
+                viable,
+                key=lambda p: (
+                    p.expected(first, retry) + opt.external_weight * effects[p.first],
+                    -p.p_final,
+                ),
+            )
+            self.counters["changed_now"] += int(plan.first != original.first)
+            self.counters["external_s"] += effects[plan.first]
         actions = action_table(cfg.revised, cfg.tuned, cfg.refined, cfg.optimized)
         i, j = plan.first, plan.backup
         # Draw only after choosing both actions. Same six random numbers as W2 rules.
@@ -419,6 +481,15 @@ class OnlineClock(Clock):
                     trigger=p.trigger,
                     recovery=p.p_recovery,
                     expected_s=p.expected(first, retry),
+                    **(
+                        dict(
+                            external_s=effects[p.first],
+                            objective_s=p.expected(first, retry)
+                            + opt.external_weight * effects[p.first],
+                        )
+                        if opt.external_weight
+                        else {}
+                    ),
                     first_s=first[p.first],
                     backup_s=retry[p.first][p.backup] if p.backup is not None else 0,
                     input=prompt,
@@ -459,7 +530,7 @@ class OnlineClock(Clock):
                 inherited_risk=risk,
                 previous=ACTIONS[prev.action_id].name if prev else None,
                 target=opt.target,
-                options=len(all_plans)
+                options=len(all_plans),
             )
         return call
 
@@ -551,4 +622,8 @@ def simulate(
         generated=sum(c.generated for c in clock.released),
         calls=len(clock.released),
     )
+    if opt.external_weight:
+        metrics.update(
+            changed_now=counts["changed_now"], external_s=counts["external_s"]
+        )
     return metrics, histories, clock.released

@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from week3.lab.paired import LAB_TARGET
 from .custom import model_table
 from week2.lengths import guide
 from . import distribution
@@ -19,6 +20,13 @@ ROOT = Path(__file__).parent
 PREDICT = ROOT.parent / "predict/results"
 W3_RESULTS = ROOT.parents[1] / "week3/results"
 FILES = {
+    **{
+        f"/{key}.png": (
+            "image/png",
+            ROOT.parents[1] / "week3/lab/results" / f"{key}.png",
+        )
+        for key in ("paired", "impact", "people", "rhythm", "calibration")
+    },
     **{
         f"/{key}.png": ("image/png", W3_RESULTS / f"{key}.png")
         for key in ("routers", "overhead", "thresholds", "window", "diagnostics")
@@ -120,7 +128,15 @@ class ReplayHandler(BaseHTTPRequestHandler):
             self.reply(
                 "application/json",
                 json.dumps(
-                    dict(**model_defaults(), target=DEFAULT_TARGET, optimized=True)
+                    dict(
+                        **model_defaults(),
+                        target=(
+                            LAB_TARGET
+                            if self.path == "/controls.json"
+                            else DEFAULT_TARGET
+                        ),
+                        optimized=True,
+                    )
                 ).encode(),
             )
             return

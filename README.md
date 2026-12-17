@@ -10,9 +10,9 @@
 python3 -m week3
 ```
 
-打开 [集群调度](http://127.0.0.1:8954)。默认回放 GPT-6 Luna 的 ConvFinQA 预测，使用高流量、36 / 10 / 2 卡和 94% 首答门槛。按 Ctrl+C 停止服务。
+打开 [集群调度](http://127.0.0.1:8954)。默认使用 GPT-6 Luna、校准＋集群调度、高流量和 36 / 10 / 2 卡。可切换至用户交互模式，按人数和节奏模拟请求。按 Ctrl+C 停止服务。
 
-[第三周汇报 PPT](week3/Week3-多轮财报问答中的八种路由器对比.pptx) · [W3 完整回放和评测](week3/README.md) · [Router 对比图](week3/results/routers.png) · [W2 历史预览](week2/demo/preview/回流预览.mp4)
+[第三周汇报 PPT](week3/Week3-多轮财报问答中的八种路由器对比.pptx) · [交互实验汇报](week3/lab/results/index.html) · [实验方法](week3/lab/README.md) · [W3 初版评测](week3/README.md) · [Router 对比图](week3/results/routers.png) · [W2 历史预览](week2/demo/preview/回流预览.mp4)
 
 ## 项目导航
 
