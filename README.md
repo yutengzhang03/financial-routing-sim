@@ -20,7 +20,7 @@ python3 -m week3
 |---|---|
 | [week1](week1/README.md) | 单轮基线、[连续组批](week1/batch/README.md)和[第一周演示](week1/demo/README.md) |
 | [week2](week2/README.md) | 多轮金融问答、[固定规则](week2/switch/README.md)、[期望耗时路由](week2/predict/README.md)和[对照实验](week2/studies/README.md) |
-| [week3](week3/README.md) | 七个 Router 的 427 轮离线预测、阈值扫描、路由开销与队列对照 |
+| [week3](week3/README.md) | 八个 Router 的 427 轮离线预测、阈值扫描、路由开销与队列对照 |
 | [docs](docs/README.md) | 调研、假设、资料来源和后续仿真设计 |
 | [PLAN.md](PLAN.md) | 四周工作安排与进展 |
 

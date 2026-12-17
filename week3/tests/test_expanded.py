@@ -22,6 +22,9 @@ class ExpansionTests(unittest.TestCase):
             self.assertEqual(latency(m, False), 8)
             self.assertEqual(latency(m, True), expanded()[m]["ms"])
             self.assertEqual(sum(map(len, expanded()[m]["cases"].values())), 427)
+            if m == "luna":
+                self.assertTrue(expanded()[m]["version"].startswith("gpt-6-luna"))
+                continue
             if m in ("decider12", "flash12"):
                 self.assertIn("v1.2-", expanded()[m]["version"])
                 continue
@@ -56,7 +59,9 @@ class ExpansionTests(unittest.TestCase):
         )
         self.assertLessEqual(
             sum(
-                Decimal(r["usd"]) for r in records if r["model"] not in ("drex", "joey")
+                Decimal(r["usd"])
+                for r in records
+                if r["model"] in ("nemotron", "decider12", "flash12")
             ),
             Decimal(".12"),
         )

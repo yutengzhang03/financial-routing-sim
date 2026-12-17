@@ -10,7 +10,7 @@ from week2.switch.policy import BANK
 
 from . import pilot
 
-EXPANDED = ("drex", "joey", "decider12", "flash12", "nemotron")
+EXPANDED = ("drex", "joey", "decider12", "flash12", "nemotron", "luna")
 MODES = ("simulated", "keyword", "jev", "routefm", *EXPANDED)
 PATH = Path(__file__).with_name("fixtures") / "router.json"
 

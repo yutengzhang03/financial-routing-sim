@@ -18,6 +18,7 @@ palette = {
     "decider12": "#0d6f65",
     "flash12": "#b46826",
     "nemotron": "#627d20",
+    "luna": "#017586",
 }
 names = {
     "H": "固定大模型",
@@ -31,6 +32,7 @@ names = {
     "decider12": "Decider 1.2",
     "flash12": "Flash 1.2",
     "nemotron": "Nemotron 8B",
+    "luna": "GPT-6 Luna",
 }
 with (OUT / "summary.csv").open() as f:
     data = {
@@ -65,7 +67,7 @@ def save(fig, key, caption):
 
 def draw():
     fig, (a, b) = canvas(
-        "七种 Router 的速度与准确率对照",
+        "八种 Router 的速度与准确率对照",
         "ConvFinQA   /   13.33 项新任务/秒     ·     同一批任务，持续提交 180 秒后追踪至完成     ·     五组配对均值",
     )
     fig.subplots_adjust(left=0.15, wspace=0.47)

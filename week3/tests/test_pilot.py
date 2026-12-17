@@ -82,6 +82,7 @@ class PilotTests(unittest.TestCase):
                 "decider12",
                 "flash12",
                 "nemotron",
+                "luna",
             ):
                 data = json.loads(gzip.decompress(generate(dict(base, router=m))))
                 self.assertEqual(data["router"], m)

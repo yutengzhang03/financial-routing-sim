@@ -125,7 +125,13 @@ def build(runs):
         print(audits[-1])
     from .router import validate_expanded
 
+    from .openai_decisions import import_luna
+
+    luna, summary, details = import_luna(runs, rows)
+    result["luna"] = luna
+    audits.append(summary)
     validate_expanded(result)
+    write("luna_usage.csv", details)
     (OUT.parent / "fixtures/expanded.json").write_text(
         json.dumps(result, separators=(",", ":"), allow_nan=False) + "\n"
     )
