@@ -8,6 +8,8 @@ from pathlib import Path
 from week2.predict.solver import HIGH_ACTIONS
 from week2.switch.policy import BANK
 
+from . import pilot
+
 MODES = ("simulated", "keyword", "jev", "routefm")
 PATH = Path(__file__).with_name("fixtures") / "router.json"
 
@@ -43,20 +45,40 @@ def load():
     return validate(json.loads(PATH.read_text()))
 
 
+def available(name):
+    return isinstance(name, str) and (
+        name in MODES
+        or (name.startswith(pilot.PREFIX) and name in pilot.load()["models"])
+    )
+
+
 def latency(name, historical):
-    if not isinstance(name, str) or name not in MODES or type(historical) is not bool:
+    if not available(name) or type(historical) is not bool:
         raise ValueError("无效的 Router 模型或延迟设置")
+    if historical and name.startswith(pilot.PREFIX):
+        return pilot.load()["models"][name]["ms"]
     return load()["latency_ms"].get(name, 8.0) if historical else 8.0
 
 
 def forecast(name, case, turn, signal):
     data = load()
     if (
-        name not in MODES[1:]
+        name == "simulated"
+        or not available(name)
         or case not in data["cases"]
         or not 0 <= turn < len(data["cases"][case])
     ):
         raise ValueError("找不到对应的逐轮预测")
+    if name.startswith(pilot.PREFIX):
+        batch = pilot.load()
+        if case not in batch["cases"]:
+            raise ValueError("该轮不属于共同样本")
+        if name != "pilot-routefm":
+            return (
+                normalized(batch["models"][name]["turns"][case][turn]["difficulty"]),
+                None,
+            )
+        name = "routefm"
     diff, scores = data["cases"][case][turn]
     if name == "jev":
         return normalized(diff), None

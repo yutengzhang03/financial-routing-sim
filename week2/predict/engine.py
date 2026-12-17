@@ -182,10 +182,10 @@ class OnlineClock(Clock):
         self.available = available_actions(cfg.cards, opt.six_only)
         self.forecaster = None
         if opt.router != "simulated":
-            from week3.router import forecast, MODES
+            from week3.router import forecast, available
 
             if (
-                opt.router not in MODES
+                not available(opt.router)
                 or opt.ideal
                 or cfg.synthetic
                 or not cfg.optimized
@@ -541,7 +541,9 @@ def simulate(
         quality_switches=counts["quality_switches"],
         predicted_gain_s=counts["switch_gain"],
         confidence=(
-            counts["confidence"] / steps if steps and opt.router != "routefm" else None
+            counts["confidence"] / steps
+            if steps and opt.router not in ("routefm", "pilot-routefm")
+            else None
         ),
         cached=sum(c.cached for c in clock.released),
         switches=sum(c.switch for c in clock.released),

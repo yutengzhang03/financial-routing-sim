@@ -12,7 +12,7 @@ python3 -m week3
 
 打开 [集群调度](http://127.0.0.1:8954)。默认回放 Jev 的 ConvFinQA 预测，使用高流量、36 / 10 / 2 卡和 94% 首答门槛。按 Ctrl+C 停止服务。
 
-[W3 回放和评测](week3/README.md) · [Router 对比图](week3/results/routers.png) · [W2 历史预览](week2/demo/preview/回流预览.mp4)
+[六模型小样本](week3/PILOT.md) · [W3 完整回放和评测](week3/README.md) · [Router 对比图](week3/results/routers.png) · [W2 历史预览](week2/demo/preview/回流预览.mp4)
 
 ## 项目导航
 

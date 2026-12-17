@@ -87,8 +87,11 @@
             >
             <label id="router-label">Router
               <select id="router" aria-label="路由预测来源">
-                <option value="jev" selected>Jev</option>
-                <option value="routefm">RouteFM</option>
+                <optgroup label="完整回放 · 427 轮">
+                  <option value="jev" selected>Jev</option>
+                  <option value="routefm">RouteFM</option>
+                </optgroup>
+                <optgroup id="pilot-options" label="共同样本 · 12 轮"></optgroup>
                 <option value="keyword">关键词估计</option>
                 <option value="simulated">模拟预测</option>
               </select>
@@ -172,6 +175,7 @@
           <label>任务来源<select id="synthetic"><option value="1">模拟用户对话</option><option value="0">ConvFinQA 原题</option></select></label>
           <label>随机种子<input type="number" id="seed" min="1" max="999999" required /></label>
         </div>
+        <p id="pilot-notice" hidden>小样本固定回放同一组财报，难度配比由原题决定。</p>
         <div class="difficulty-control" role="group" aria-labelledby="mix-label">
           <div class="difficulty-caption">
             <span id="mix-label">每轮难度概率</span>
@@ -293,7 +297,8 @@
       </div>
       <div id="figure-tabs" class="chooser">
         <button aria-pressed="true" data-fig="distribution">当前分流</button>
-        <button data-fig="routers">Router 对比</button>
+        <button data-fig="pilot">六模型小样本</button>
+        <button data-fig="routers">完整对比</button>
         <button data-fig="overhead">路由开销</button>
         <button data-fig="thresholds">门槛实验</button>
         <button data-fig="window">预热后排队</button>

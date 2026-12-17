@@ -1,0 +1,630 @@
+{
+  "cases": [
+    "Single_SNA/2012/page_33.pdf-1",
+    "Single_BLL/2010/page_28.pdf-1",
+    "Single_ETR/2015/page_131.pdf-1",
+    "Single_STT/2009/page_73.pdf-3"
+  ],
+  "models": {
+    "pilot-jev": {
+      "label": "Jev",
+      "version": "jev-1.14.0",
+      "ms": 822.413,
+      "turns": {
+        "Single_SNA/2012/page_33.pdf-1": [
+          {
+            "difficulty": [
+              1.0,
+              0.0,
+              0.0
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.03,
+              0.82,
+              0.15
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.01,
+              0.48,
+              0.51
+            ],
+            "direct": "L/off",
+            "choice": "multi"
+          }
+        ],
+        "Single_BLL/2010/page_28.pdf-1": [
+          {
+            "difficulty": [
+              0.79,
+              0.13,
+              0.08
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.02,
+              0.95,
+              0.03
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.04,
+              0.89,
+              0.07
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          }
+        ],
+        "Single_ETR/2015/page_131.pdf-1": [
+          {
+            "difficulty": [
+              0.0,
+              0.94,
+              0.06
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.86,
+              0.11,
+              0.03
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.0,
+              0.23,
+              0.77
+            ],
+            "direct": "L/off",
+            "choice": "multi"
+          }
+        ],
+        "Single_STT/2009/page_73.pdf-3": [
+          {
+            "difficulty": [
+              0.01,
+              0.77,
+              0.22
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.99,
+              0.01,
+              0.0
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.0,
+              0.1,
+              0.9
+            ],
+            "direct": "L/off",
+            "choice": "multi"
+          }
+        ]
+      }
+    },
+    "pilot-lingdt": {
+      "label": "LingDT",
+      "version": "antdigital/lingdt-decision-fast-1.0-20261126",
+      "ms": 1742.7350000000001,
+      "turns": {
+        "Single_SNA/2012/page_33.pdf-1": [
+          {
+            "difficulty": [
+              0.932,
+              0.0674,
+              0.0006
+            ],
+            "direct": "M/low",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.2057,
+              0.7878,
+              0.0065
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.0012,
+              0.7657,
+              0.2331
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          }
+        ],
+        "Single_BLL/2010/page_28.pdf-1": [
+          {
+            "difficulty": [
+              0.9956,
+              0.002,
+              0.0024
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.2899,
+              0.7027,
+              0.0074
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.0045,
+              0.9854,
+              0.0101
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          }
+        ],
+        "Single_ETR/2015/page_131.pdf-1": [
+          {
+            "difficulty": [
+              0.0004,
+              0.9982,
+              0.0014
+            ],
+            "direct": "M/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.3491,
+              0.636,
+              0.0149
+            ],
+            "direct": "L/on_short",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.0015,
+              0.4297,
+              0.5688
+            ],
+            "direct": "L/on_short",
+            "choice": "multi"
+          }
+        ],
+        "Single_STT/2009/page_73.pdf-3": [
+          {
+            "difficulty": [
+              0.889,
+              0.0901,
+              0.0209
+            ],
+            "direct": "L/on_short",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.9899,
+              0.009,
+              0.0012
+            ],
+            "direct": "L/on_short",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.2672,
+              0.2862,
+              0.4466
+            ],
+            "direct": "L/off",
+            "choice": "multi"
+          }
+        ]
+      }
+    },
+    "pilot-decider": {
+      "label": "Decider",
+      "version": "perplexity/pplx-decider-v1.3-20261112",
+      "ms": 990.46,
+      "turns": {
+        "Single_SNA/2012/page_33.pdf-1": [
+          {
+            "difficulty": [
+              0.9258557286406961,
+              0.06696196905069783,
+              0.007182302308606029
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.013288733420768233,
+              0.9414428622017519,
+              0.04526840437747993
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.008427498046826944,
+              0.5718221451393688,
+              0.4197503568138044
+            ],
+            "direct": "M/low",
+            "choice": "single"
+          }
+        ],
+        "Single_BLL/2010/page_28.pdf-1": [
+          {
+            "difficulty": [
+              0.9914664603047435,
+              0.007060240789085044,
+              0.001473298906171422
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.004695596810727233,
+              0.9838898088948427,
+              0.011414594294430112
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.007106175077200478,
+              0.5355598936760931,
+              0.45733393124670646
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          }
+        ],
+        "Single_ETR/2015/page_131.pdf-1": [
+          {
+            "difficulty": [
+              0.0008547898790742891,
+              0.993706515900196,
+              0.0054386942207297825
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.8830111642693166,
+              0.09707608157972336,
+              0.019912754150960155
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.009320156670741842,
+              0.18205915683990564,
+              0.8086206864893526
+            ],
+            "direct": "M/low",
+            "choice": "multi"
+          }
+        ],
+        "Single_STT/2009/page_73.pdf-3": [
+          {
+            "difficulty": [
+              0.006493427428310022,
+              0.9137028219958848,
+              0.07980375057580504
+            ],
+            "direct": "M/low",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.9055546383130665,
+              0.07195045309972195,
+              0.022494908587211523
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.007099741989661513,
+              0.23736397207410712,
+              0.7555362859362315
+            ],
+            "direct": "L/on_short",
+            "choice": "multi"
+          }
+        ]
+      }
+    },
+    "pilot-flash": {
+      "label": "Decider Flash",
+      "version": "perplexity/pplx-decider-flash-v1.3-20261112",
+      "ms": 868.255,
+      "turns": {
+        "Single_SNA/2012/page_33.pdf-1": [
+          {
+            "difficulty": [
+              0.9751711288043524,
+              0.019264575746244683,
+              0.005564295449402998
+            ],
+            "direct": "H/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.07829409413119509,
+              0.8668503227580888,
+              0.054855583110716
+            ],
+            "direct": "H/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.019308893724742378,
+              0.8463247390011496,
+              0.13436636727410817
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          }
+        ],
+        "Single_BLL/2010/page_28.pdf-1": [
+          {
+            "difficulty": [
+              0.9852179846565037,
+              0.010675664186347626,
+              0.004106351157148643
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.012637758914977886,
+              0.9793977927578232,
+              0.007964448327198856
+            ],
+            "direct": "M/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.13288230268069065,
+              0.6515879921819286,
+              0.2155297051373807
+            ],
+            "direct": "M/off",
+            "choice": "single"
+          }
+        ],
+        "Single_ETR/2015/page_131.pdf-1": [
+          {
+            "difficulty": [
+              0.007325442494495621,
+              0.9708046277714975,
+              0.021869929734007046
+            ],
+            "direct": "M/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.9310562587056059,
+              0.052006816053068276,
+              0.01693692524132585
+            ],
+            "direct": "M/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.011906183669844654,
+              0.49522480555176374,
+              0.4928690107783916
+            ],
+            "direct": "H/off",
+            "choice": "single"
+          }
+        ],
+        "Single_STT/2009/page_73.pdf-3": [
+          {
+            "difficulty": [
+              0.0625980601397796,
+              0.7682357522871096,
+              0.16916618757311086
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.9611371168350057,
+              0.027438616569184955,
+              0.011424266595809317
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.013762529264842326,
+              0.6059247963835401,
+              0.3803126743516175
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          }
+        ]
+      }
+    },
+    "pilot-nemotron": {
+      "label": "Nemotron 8B",
+      "version": "nvidia/nemotron-3.5-decision-8b-20261208",
+      "ms": 1063.075,
+      "turns": {
+        "Single_SNA/2012/page_33.pdf-1": [
+          {
+            "difficulty": [
+              0.9983860650423542,
+              0.0008823998161666712,
+              0.0007315351414792029
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.020956253554126777,
+              0.9485525774420566,
+              0.03049116900381663
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.0021442805160347598,
+              0.5762570531261435,
+              0.42159866635782184
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          }
+        ],
+        "Single_BLL/2010/page_28.pdf-1": [
+          {
+            "difficulty": [
+              0.9984131703615522,
+              0.0008552745492132386,
+              0.0007315550892345058
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.002679181253467252,
+              0.9841334264329299,
+              0.013187392313602856
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.0026365748637700494,
+              0.6060610203936714,
+              0.39130240474255856
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          }
+        ],
+        "Single_ETR/2015/page_131.pdf-1": [
+          {
+            "difficulty": [
+              0.003751619126153785,
+              0.977196086883338,
+              0.019052293990508284
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.9938413165993896,
+              0.0033671871811080255,
+              0.0027914962195023344
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.02516257662034857,
+              0.08782602209842762,
+              0.8870114012812239
+            ],
+            "direct": "L/off",
+            "choice": "multi"
+          }
+        ],
+        "Single_STT/2009/page_73.pdf-3": [
+          {
+            "difficulty": [
+              0.0851405050770229,
+              0.8598886401745993,
+              0.05497085474837782
+            ],
+            "direct": "L/off",
+            "choice": "single"
+          },
+          {
+            "difficulty": [
+              0.9983517191137807,
+              0.0009392772332872368,
+              0.0007090036529318739
+            ],
+            "direct": "L/off",
+            "choice": "lookup"
+          },
+          {
+            "difficulty": [
+              0.1491604902854318,
+              0.2966410560119037,
+              0.5541984537026645
+            ],
+            "direct": "L/off",
+            "choice": "multi"
+          }
+        ]
+      }
+    },
+    "pilot-routefm": {
+      "label": "RouteFM",
+      "ms": 253.997,
+      "version": "RouteFM-BGE"
+    }
+  }
+}

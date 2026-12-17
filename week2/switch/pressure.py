@@ -23,9 +23,9 @@ def case_source(seed, mix):
 
 
 class Feedback:
-    def start(self, users, seed, mix):
+    def start(self, users, seed, mix, cases=None):
         self.mix = validate(mix)
-        self.cases = case_source(seed, mix)
+        self.cases = cases if cases is not None else case_source(seed, mix)
         self.plans = []
         self.seed = seed
         for i in range(users):
@@ -79,6 +79,10 @@ def pressure(cfg, users, seed, mix, opt=None):
                 return state.history, task
 
         clock = PredictLoad(cfg, opt, seed, False, False)
+    if opt is not None and opt.router.startswith("pilot-"):
+        from week3.pilot import case_source as matched
+
+        return clock.start(users, seed, mix, matched(seed))
     return clock.start(users, seed, mix)
 
 

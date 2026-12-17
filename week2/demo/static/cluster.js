@@ -21,6 +21,8 @@ const policies = {
 const loads = { light: 450, busy: 650, near: 800, heavy: 900 };
 const newSeed = () => 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 999999;
 const routerNames = {jev:"Jev",routefm:"RouteFM",keyword:"关键词估计",simulated:"模拟预测"};
+const pilotModes = new Map();
+const isPilot = cfg => predictive(cfg.policy) && pilotModes.has(cfg.router);
 const sourceNotes = {
   jev:"Jev 根据财报和对话判断每轮难度，系统从达标方案中选出预计耗时最短的一个。",
   routefm:"RouteFM 预测十个档位的答对率，系统从达标方案中选出预计耗时最短的一个。",
@@ -375,10 +377,14 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     const external = predictive($("policy").value) && $("router").value !== "simulated";
     const original = $("synthetic").value === "0";
     const router = $("router").value;
+    const small = external && original && pilotModes.has(router);
+    $("pilot-notice").hidden = !small;
+    document.querySelector(".difficulty-control").hidden = small;
     $("tuned").disabled = external && original;
     if ($("tuned").disabled) $("tuned").value = "3";
     $("timing-row").hidden = !(external && original && router !== "keyword");
     $("timing-note").textContent = router === "jev" ? "Jev API 约 819 ms / 轮" : "RouteFM 本机约 254 ms / 轮";
+    if (small) $("timing-note").textContent = routerNames[router] + " 约 " + Math.round(pilotModes.get(router).ms) + " ms / 轮";
     if (external && !original) $("mix-help").textContent = "模拟对话没有离线预测，应用后将自动切换到模拟预测。";
   }
   function sourceLabel() {
@@ -504,6 +510,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
       ],
       ["预热 / 回放", cfg.warmup + " 秒 / " + data.horizon + " 秒"],
       ["任务来源 / 种子", (cfg.synthetic ? "模拟用户对话" : "ConvFinQA 原题") + " · " + cfg.seed],
+      isPilot(cfg) ? ["共同样本", "4 份财报 · 12 轮，查值、单运算和复合运算各 4 轮"] :
       [cfg.synthetic ? "每轮概率 · 简 / 中 / 难" : "整题占比 · 简 / 中 / 难", cfg.mix.join("% / ") + "%"],
       ["组批 / 缓存", slotSummary() + " 条 · 2,048 token · " + (cfg.cache ? "同档同副本 30 秒" : "冷启动")],
       ["动画示意", loop ? "外侧回流至多提前 2.3 秒展示，统计按实际入队更新" : "直达路径提前 0.85 秒展示，统计按实际入队更新"],
@@ -607,6 +614,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
       }[data.params.policy] ?? "固定路由",
       0,
       0,
+      radius * 1.8,
     );
     ctx.restore();
   }
@@ -689,7 +697,14 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   }
 
   return {
-    configure(values, models) {
+    configure(values, models, menu) {
+      for (const [id, item] of Object.entries(menu)) {
+        pilotModes.set(id, item);
+        routerNames[id] = item.label;
+        $("pilot-options").append(new Option(item.label + (["pilot-jev","pilot-routefm"].includes(id) ? " · 12轮" : ""), id));
+        sourceNotes[id] = id === "pilot-routefm" ? sourceNotes.routefm :
+          item.label + " 预测每轮难度，系统结合排队和缓存选择达标的最快方案。";
+      }
       // A page refreshed against the previous in-memory service must retain its 16 slots.
       models.forEach((model,i) => { pools[tiers[i].id].limit = model.limit ?? 16; });
       updatePools(cards);
@@ -710,7 +725,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
       data = raw;
       $("settings").disabled = false;
       const cfg = data.params;
-      $("batch-name").textContent = (cfg.synthetic ? "模拟对话" : "ConvFinQA") + " · " + cfg.seed;
+      $("batch-name").textContent = (isPilot(cfg) ? "共同样本 · 12 轮" : cfg.synthetic ? "模拟对话" : "ConvFinQA") + " · " + cfg.seed;
       $("seq-note").textContent = "每列一个副本 · 大 / 中 / 小上限 " + slotSummary();
       const smart = predictive(cfg.policy);
       $("policy-note").textContent = smart
@@ -723,6 +738,11 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
         simulated:"用假设的难度分类器模拟预测，仅用于对照。",
       })[cfg.router] + " 执行模型的答题结果来自仿真。";
       if (smart && ["jev","routefm"].includes(cfg.router)) $("source-detail").textContent += " 120 段对话，共 427 轮。修改长度只影响执行仿真，预测不会重新生成。";
+      if (isPilot(cfg)) {
+        $("source-detail").textContent = routerNames[cfg.router] + " · 共同样本仅含 4 份财报的 12 个问题。"
+          + (cfg.router === "pilot-routefm" ? "复用 RouteFM 已校准的逐档预测。" : "用三类难度分布估算各档答对率，不直接采用模型推荐。")
+          + " 每次打乱后循环回放，不增加独立题量。执行模型答题结果来自仿真。";
+      }
       $("decision-rule").textContent = smart ? `首答门槛 ${cfg.target}%` + (data.routerMs > 8 ? " · " + Math.round(data.routerMs) + " ms" : "") : "";
       $("policy-note").title = smart
         ? "预计耗时包括排队、模型推理和可能的重新生成。若没有方案达标，就选预计答对率最高的方案。"

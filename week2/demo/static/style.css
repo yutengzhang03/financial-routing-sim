@@ -2214,3 +2214,7 @@ td {
  .cluster-config .rate {margin-left:0}
  #timing-row {flex-wrap:wrap}
 }
+
+@media (max-width:600px) {
+  .cluster-config #router {width:130px}
+}

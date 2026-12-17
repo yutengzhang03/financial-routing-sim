@@ -99,7 +99,12 @@ def replay(users, cfg, opt, mix=DEFAULT_MIX, fixed=False, seed=SEED, warmup=0):
     if fixed:
         tasks, _, calls, metrics = replay_data(cfg, users, seed, mix, opt)
     else:
-        tasks = incoming(users, seed, cfg.horizon, mix, cfg.synthetic)
+        if opt.router.startswith("pilot-"):
+            from week3.pilot import workload as matched
+
+            tasks = matched(users, seed, cfg.horizon)
+        else:
+            tasks = incoming(users, seed, cfg.horizon, mix, cfg.synthetic)
         metrics, _, calls = simulate(tasks, seed, opt, cfg, finish_all=False)
         metrics["waiting"] = sum(c.start is None for c in calls)
 
