@@ -42,7 +42,7 @@
 \newcommand{\note}[1]{\par{\small\color{slate}#1\par}}
 \newcommand{\hi}[1]{\textcolor{teal}{\textbf{#1}}}
 \newcommand{\hc}[1]{\textcolor{white}{\sffamily\bfseries #1}}
-\newcommand{\refcode}[2]{\href{https://github.com/yutengzhang03/financial-routing-sim/blob/e8c9e5f/#1}{#2}}
+\newcommand{\refcode}[2]{\href{https://github.com/yutengzhang03/financial-routing-sim/blob/9cb20fc/#1}{#2}}
 \newcommand{\csvref}[2]{\refcode{week3/lab/results/#1.csv}{#2}}
 \newcolumntype{Y}{>{\raggedleft\arraybackslash}X}
 \newcommand{\thead}{\rowcolor{ink}}
@@ -149,12 +149,11 @@ RouteFM-BGE & 91.28\% & 66.34 & 23.211 & +22.71\\
 \end{tabularx}\par
 \note{增幅为相对完全随机的准确率变化。七款 API 与本地 RouteFM 统一计 8 毫秒决策时间。}
 
-\sect{表 2\quad 五种调度策略与三种随机基线}
+\sect{表 2\quad 五种调度策略与两种随机基线}
 \begin{tabularx}{\linewidth}{lYYYY}
 \thead\hc{策略}&\hc{准确率}&\hc{完成（秒）}&\hc{排队（秒）}&\hc{P95（秒）}\\
 \rowcolor{ice}完全随机 & 68.57\% & 59.93 & 23.498 & 131.64\\
 随机可行模型 & 89.33\% & 48.36 & 11.466 & 97.37\\
-随机可行组合 & 91.80\% & 132.89 & 66.984 & 254.90\\
 最短队列 & 89.34\% & 46.08 & 7.252 & 90.85\\
 最低负载率 & 89.31\% & 45.88 & 6.982 & 91.52\\
 期望排队 & 88.20\% & 36.16 & 5.386 & 69.76\\
@@ -164,11 +163,10 @@ RouteFM-BGE & 91.28\% & 66.34 & 23.211 & +22.71\\
 \end{tabularx}\par
 \note{完全随机从全部十种组合中等概率抽取，不使用路由预测。其余各行按八种路由器等权平均，每款五个随机种子。完成时间包含排队与重答。P95 先按每次回放计算，再取均值。}
 
-\hi{随机可行模型}\quad 等概率选模型，再选该模型预计完成最快的可行档位。\\
-\hi{随机可行组合}\quad 等概率选可行组合。某模型的可行档位越多，被选中的概率越高。
+\hi{随机可行模型}\quad 先筛选，再等概率选模型，最后选该模型预计最快的可行档位。按仿真能力表复核，未达质量要求的首答占比由完全随机的 38.11\% 降至 16.04\%。高思考档占首答的 72.57\%，集群边际延迟为 61.56\%。前者准确率高 1.09 个百分点，每段多用 13.73 秒。
 
 \hi{集群边际延迟}\quad 相比完全随机，平均完成时间降低 42.21\%，整段准确率高 19.67 个百分点。相比期望完成，仅增加同批代价，平均每段节省 0.509 秒。
-\note{数据\quad\csvref{baseline_runs}{400 组回放}\quad\csvref{baseline_summary}{逐路由器对照}\quad\refcode{week3/lab/BASELINES.md}{基线定义与复现}}
+\note{数据\quad\csvref{baseline_runs}{345 组回放}\quad\csvref{baseline_summary}{逐路由器对照}\quad\refcode{week3/lab/BASELINES.md}{基线定义与复现}}
 \newpage
 
 \setlength{\parskip}{2pt}\renewcommand{\arraystretch}{1.28}\titleline{03\quad 补充对照}{同批延迟的收益与已知难度对照}
@@ -201,7 +199,6 @@ nodes near coords style={font=\sffamily\scriptsize,text=ink,/pgf/number format/.
 \thead\hc{策略}&\hc{排队（秒）}&\hc{完成（秒）}&\hc{P95（秒）}&\hc{准确率}\\
 \rowcolor{ice}完全随机 & 23.498 & 59.93 & 131.64 & 68.57\%\\
 随机可行模型 & 38.365 & 67.42 & 141.34 & 89.33\%\\
-随机可行组合 & 108.904 & 151.97 & 314.70 & 92.60\%\\
 最短队列 & 7.870 & 33.72 & 68.42 & 88.91\%\\
 最低负载率 & 5.451 & 27.25 & 58.08 & 88.70\%\\
 期望排队 & 5.649 & 26.04 & 57.05 & 88.47\%\\
@@ -211,7 +208,9 @@ nodes near coords style={font=\sffamily\scriptsize,text=ink,/pgf/number format/.
 \end{tabularx}\par
 \note{每秒 15 段。对需要筛选的策略直接提供难度标签。完全随机不使用标签，复用表 2 的结果。}
 
-\hi{准确率的代价}\quad 随机可行组合每段生成 2,471 个 Token，期望完成生成 1,294 个。前者准确率高 4.13 个百分点，平均耗时为后者的 5.84 倍。
+\hi{为什么两表都显示 89.33\%？}\quad 表 2 使用八种路由器预测，表 3 直接给出难度。两组随机可行模型的均值分别为 89.333\% 和 89.334\%，保留两位小数后相同。
+\note{按表 2 选中的档位，将末轮及其必要前序步骤的模拟答对率相乘，再对对话取均值，得到 89.14\%。这项核对沿用同一能力假设，不能验证真实答题水平。}
+
 \sect{表 4\quad 同一状态下遍历所有可行动作}
 \note{以当轮最快方案为基准，统计平均多用时间与相对差距。}
 \begin{tabularx}{\linewidth}{lYYYY}
