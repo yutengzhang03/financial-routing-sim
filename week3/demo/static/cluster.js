@@ -20,7 +20,39 @@ const policies = {
 // while fixed concurrency uses the number of outstanding tasks.
 const loads = { light: 450, busy: 650, near: 800, heavy: 900 };
 const population = { light:800, busy:2400, near:4000, heavy:5600 };
-const variants = {original:"原始路由",calibrated:"仅校准",cluster:"仅集群调度",combined:"校准＋集群"};
+const alphaNames = {boost:"余量增强", guard:"排队保护", ramp:"按批量调节", fixed:"固定 α"};
+const alphaNotes = {
+  boost: "有空余容量时，提高同批延迟的权重，接近饱和时恢复至 1。",
+  guard: "若分流会增加当前请求的预计排队时间，本次 α 降为 0。",
+  ramp: "根据候选副本的请求数调整 α，全部需要排队时降低权重。",
+  fixed: "拖动滑块调节 α。值越大，越重视其他请求的额外等待。",
+};
+
+// A decision is visible only after its simulated timestamp. The trace includes
+// warm-up, and is searchable in either direction when scrubbing the player.
+function displayAlpha(trace, seconds) {
+  const now = Math.floor(seconds * 1e6);
+  let lo = 0, hi = trace.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (trace[mid][0] <= now) lo = mid + 1;
+    else hi = mid;
+  }
+  const i = lo - 1;
+  const line = $("alpha-line");
+  if (line.index === i && line.trace === trace) return;
+  line.index = i;
+  line.trace = trace;
+  const val = i < 0 ? null : trace[i][1];
+  $("alpha-value").textContent = val === null ? "—" : val.toFixed(2);
+  const points = [];
+  for (let j = Math.max(0, i - 19); j <= i; j++) {
+    points.push((59 - (i - j) * 3) + "," + (21 - trace[j][1] * 9).toFixed(2));
+  }
+  line.setAttribute("d", points.length ? "M" + points.join(" L") : "");
+  $("alpha-point").setAttribute("visibility", i < 0 ? "hidden" : "visible");
+  if (i >= 0) $("alpha-point").setAttribute("cy", 21 - val * 9);
+}
 const paceNames = {fast:"快速浏览", normal:"常规阅读", careful:"仔细核对"};
 const newSeed = () => 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 999999;
 const routerNames = {keyword:"关键词估计",simulated:"模拟预测"};
@@ -455,26 +487,43 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     $("router-label").hidden=!smart;
     $("policy").disabled=Boolean(settings.pace);
     for (const op of $("router").options) op.disabled = Boolean(settings.pace) && !routerInfo.has(op.value);
-    $("variant").hidden = !smart || !routerInfo.has($("router").value);
+    $("alpha-control").hidden = !smart;
+    const fixed = $("alpha-mode").value === "fixed";
+    $("alpha-trend").toggleAttribute("hidden", fixed);
+    $("alpha-slider").hidden = !fixed;
+    $("alpha-meter").title = fixed ? "固定 α，范围 0 至 2，松开滑块后重算" : "最近一次路由决策的 α · 折线显示最近 20 次决策";
+    $("alpha-mode").title = alphaNotes[$("alpha-mode").value];
+    if (fixed) showFixed();
     if (smart && $("router").value !== "simulated") {
       if (settings.synthetic) settings.mix=[...defaults.mix];
       settings.synthetic=false;
       settings.tuned=3;
     }
   }
-  $("variant").onchange = $("router").onchange = $("policy").onchange = () => {syncRouter(); change()};
+  function showFixed() {
+    const slider = $("alpha-slider");
+    $("alpha-value").textContent = slider.valueAsNumber.toFixed(2);
+    slider.style.setProperty("--fill", (slider.valueAsNumber * 50) + "%");
+  }
+  $("alpha-slider").oninput = showFixed;
+  $("alpha-slider").onchange = () => { showFixed(); change(); };
+  $("alpha-mode").onchange = $("router").onchange = $("policy").onchange = () => {syncRouter(); change()};
   syncRouter();
 
   async function fetchScenario() {
     const policy = $("policy").value;
-    const params = { ...settings, policy, cards, router: $("router").value, variant: $("variant").hidden ? "original" : $("variant").value, local:true };
+    const params = { ...settings, policy, cards, router: $("router").value, local:true };
+    if (predictive(policy)) {
+      params.alpha_mode = $("alpha-mode").value;
+      if (params.alpha_mode === "fixed") params.alpha = $("alpha-slider").valueAsNumber;
+    }
     const key = JSON.stringify(params);
     if (cache.has(key)) return cache.get(key);
     if (!presets) presets = await (await fetch("/defaults.json")).json();
     const request = { ...params, tuned: params.tuned > 0, refined: params.tuned >= 2, optimized: params.tuned === 3 };
     if (predictive(policy)) request.gap = 1;
     else {
-      delete request.pace; delete request.variant;
+      delete request.pace;
       delete request.target;
       delete request.router;
       delete request.historical;
@@ -486,21 +535,22 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     });
     if (!response.ok) throw new Error(response.status === 400 ? await response.text() : "仿真生成失败");
     const raw = await response.json();
-    const replay = { ...unpack(raw), machine:raw.machine_s, stats:raw.stats, routerMs: raw.router_ms, dialogues: raw.dialogues, distribution: raw.distribution, means: raw.answer_means, counts: raw.task_counts, params, reference: raw.reference };
+    const replay = { ...unpack(raw), trace: raw.alpha_trace, machine:raw.machine_s, stats:raw.stats, routerMs: raw.router_ms, dialogues: raw.dialogues, distribution: raw.distribution, means: raw.answer_means, counts: raw.task_counts, params, reference: raw.reference };
     if (cache.size >= 8) cache.delete(cache.keys().next().value);
     cache.set(key, replay);
     return replay;
   }
   function restore() {
     if (!data) return;
-    const { policy, router, variant, cards: applied, ...config } = data.params;
+    const { policy, router, alpha_mode, alpha, cards: applied, ...config } = data.params;
     cards = applied;
     setCards(cards);
     settings = config;
     updatePools(cards);
     $("policy").value = policy;
     $("router").value = router;
-    $("variant").value = variant;
+    if (alpha_mode) $("alpha-mode").value = alpha_mode;
+    if (alpha != null) $("alpha-slider").value = alpha;
     syncRouter();
     markLoad();
   }
@@ -526,7 +576,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
       ["动画示意", loop ? "外侧回流至多提前 2.3 秒展示，统计按实际入队更新" : "直达路径提前 0.85 秒展示，统计按实际入队更新"],
       ["用户重新生成", `每轮 ${cfg.regenerate}% · 同模型同档 · 最多一次`],
       predictive(cfg.policy)
-        ? ["路由方式", routerNames[cfg.router]+" · "+variants[cfg.variant]+" · "+Math.round(data.routerMs)+" ms / 轮"]
+        ? ["路由方式", routerNames[cfg.router]+" · "+(cfg.alpha_mode === "fixed" ? "固定 α " + cfg.alpha.toFixed(2) : "动态 α · " + alphaNames[cfg.alpha_mode])+" · "+Math.round(data.routerMs)+" ms / 轮"]
         : ["切换 / 能力差距", "2 ms + 传输 + 完整预填充 · " + cfg.gap + "×"],
     ];
   }
@@ -639,6 +689,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     }
     const start = data.params.warmup;
     t += start;
+    if (data.trace && data.params.alpha_mode !== "fixed") displayAlpha(data.trace, t);
     const recentStart = t - 60;
     let prior = 0, recent = 0, rolling = 0, cumulative = 0;
     let entered = 0,
@@ -753,13 +804,9 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
         ? item.version + " · 离线预测覆盖 120 段对话、427 轮。" + method + " 调整长度只影响仿真执行，不会重新请求模型。"
         : cfg.router === "keyword" ? "使用 40 段校准对话估计各类关键词对应的难度分布。" : "用假设的难度分类器模拟预测。";
       $("source-detail").textContent += " 执行模型的答题结果来自仿真。";
-      if (smart && item) {
-        $("policy-note").textContent = {
-          original:"按原始预测选择本次预计耗时最短的可行方案。",
-          calibrated:"用其他财报校准预测，再选择本次预计耗时最短的可行方案。",
-          cluster:"使用原始预测，兼顾本次耗时和同批请求的额外等待。",
-          combined:"用其他财报校准预测，同时考虑本次耗时和同批请求的额外等待。"
-        }[cfg.variant];
+      if (smart) {
+        $("policy-note").textContent = alphaNotes[cfg.alpha_mode];
+        $("source-detail").textContent += " α 表示同批其他请求额外等待的权重。" + alphaNotes[cfg.alpha_mode];
       }
       $("metrics").querySelector(".stat small").textContent = cfg.pace ? "进行中对话" : "在途任务";
       values[7].parentElement.querySelector("small").textContent = cfg.pace ? "近60秒 · 系统耗时" : "近60秒 · 均耗时";

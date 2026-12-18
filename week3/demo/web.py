@@ -13,6 +13,8 @@ from week2.switch.verification import RATE_FIELDS, replay_settings
 from week2.switch.policy import Config
 from week2.predict.engine import Options, simulate
 from week2.predict.solver import ACTIONS
+from week3.alpha.policy import DYNAMIC
+from .live import dynamic_run
 
 SEED = 101
 TARGETS = tuple(range(90, 100))
@@ -30,6 +32,8 @@ def generate(params):
             "optimized",
             "router",
             "historical",
+            "alpha_mode",
+            "alpha",
             "variant",
             "pace",
         },
@@ -58,6 +62,17 @@ def generate(params):
     from week3.study import MEASURED
 
     variant = params.get("variant", "original")
+    # Archived experiments can still call the old interface. The UI sends
+    # only the new controls and uses the same forecasts as the alpha study.
+    mode = params.get("alpha_mode", "fixed")
+    if mode not in ("fixed", *DYNAMIC) or (
+        "variant" in params and ("alpha_mode" in params or "alpha" in params)
+    ):
+        raise ValueError("请选择一种权重策略")
+    if mode != "fixed" and "alpha" in params:
+        raise ValueError("动态权重由调度器计算")
+    if ("alpha_mode" in params or "alpha" in params) and params["policy"] != "predict":
+        raise ValueError("仅期望耗时路由支持权重设置")
     pace = params.get("pace")
     if not isinstance(variant, str) or variant not in VARIANTS:
         raise ValueError("未知的调度方式")
@@ -99,10 +114,15 @@ def generate(params):
     router = params.get("router", "simulated")
     if router not in MODES:
         raise ValueError("演示仅支持覆盖全量题目的路由器")
+    alpha = params.get(
+        "alpha", VARIANTS[variant][1] if "alpha_mode" not in params else 1.0
+    )
+    if type(alpha) not in (int, float) or not 0 <= alpha <= 2:
+        raise ValueError("α 应在 0 到 2 之间")
     opt = Options(
         router=router,
         calibrate=VARIANTS[variant][0],
-        external_weight=VARIANTS[variant][1],
+        external_weight=float(alpha) if mode == "fixed" else 1.0,
         router_ms=latency(router, params.get("historical", False)),
         target=params["target"] / 100,
         ideal=params["policy"] == "ideal",
@@ -117,15 +137,29 @@ def generate(params):
         seed,
         warmup,
         pace,
+        mode,
     )
 
 
 @lru_cache(maxsize=8)
 def replay(
-    users, cfg, opt, mix=DEFAULT_MIX, fixed=False, seed=SEED, warmup=0, pace=None
+    users,
+    cfg,
+    opt,
+    mix=DEFAULT_MIX,
+    fixed=False,
+    seed=SEED,
+    warmup=0,
+    pace=None,
+    mode="fixed",
 ):
     totals = None
-    if pace:
+    trace = []
+    if mode in DYNAMIC:
+        tasks, calls, metrics, totals, trace = dynamic_run(
+            cfg, opt, users, seed, mix, warmup, fixed, pace, mode
+        )
+    elif pace:
         from week3.lab.people import interactive
 
         tasks, calls, metrics, totals = interactive(
@@ -189,6 +223,9 @@ def replay(
         reliability=opt.reliability,
         router_ms=opt.router_ms,
         router=opt.router,
+        alpha_mode=mode,
+        alpha=opt.external_weight if mode == "fixed" else None,
+        alpha_trace=trace,
         arrivals=[micros(t.arrival) for t in tasks],
     )
     return gzip.compress(

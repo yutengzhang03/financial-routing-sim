@@ -312,6 +312,11 @@ if __name__ == "__main__":
 
 def interactive(cfg, opt, people, pace, seed, mix, warmup):
     clock = HumanClock(cfg, opt, seed, PACES[pace], warmup, cfg.horizon, mix)
+    return interactive_payload(clock, people)
+
+
+def interactive_payload(clock, people):
+    cfg = clock.cfg
     metrics = clock.experiment(people)
     # Compact event indices for the web client. Preserve user-keyed RNG throughout execution.
     indices = {task.id: i for i, task in enumerate(clock.tasks)}

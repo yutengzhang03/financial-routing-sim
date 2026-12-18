@@ -2245,7 +2245,39 @@ td {
  #luna-readout table :is(th,td){padding:9px 2px;font-size:12px;white-space:normal}
 }
 
-#variant {max-width:135px; font-size:13px}
-.cluster-config {gap:clamp(7px,1.25vw,18px)}
-@media(max-width:1150px){.cluster-config{flex-wrap:wrap;gap:8px}.cluster-config .rate{font-size:12px}}
-@media(max-width:660px){#variant{padding:6px;width:100%;max-width:none;grid-column:1/-1}}
+/* Keep both alpha modes the same width so playback never shifts the controls. */
+.cluster-config {gap:clamp(7px,1.05vw,16px)}
+#alpha-control, #alpha-meter {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  white-space:nowrap;
+}
+#alpha-mode {font-size:13px; padding-inline:7px; max-width:120px}
+#alpha-meter {gap:6px; font-size:13px; color:var(--muted)}
+.alpha-number {display:flex;align-items:baseline;gap:5px;color:var(--mint);font-size:14px}
+#alpha-value {font-size:15px;font-variant-numeric:tabular-nums;min-width:3.9ch}
+#alpha-trend {width:62px;height:24px;color:#37526a}
+#alpha-slider {
+  appearance:none; margin:0; width:68px; height:5px;
+  border:none; border-radius:6px; padding:0;
+  background:linear-gradient(to right,var(--mint) var(--fill),#314861 var(--fill));
+}
+#alpha-slider::-webkit-slider-thumb {
+  appearance:none; width:12px; height:12px; border-radius:50%;
+  background:#0d1726; border:2px solid var(--mint);
+}
+#alpha-slider::-moz-range-thumb {
+  width:9px; height:9px; border-radius:50%;
+  background:#0d1726; border:2px solid var(--mint);
+}
+@media (max-width:1290px) {
+  .cluster-config {flex-wrap:wrap; gap:8px}
+  .cluster-config .rate {font-size:12px}
+  #alpha-mode {font-size:12px}
+  #alpha-trend, #alpha-slider {width:48px}
+}
+@media (max-width:660px) {
+  #alpha-control {grid-column:1/-1;gap:14px}
+  #alpha-slider, #alpha-trend {width:100px}
+}
