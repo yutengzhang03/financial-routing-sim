@@ -76,6 +76,14 @@ class AlphaReplayTest(unittest.TestCase):
         )
         return json.loads(gzip.decompress(w3.predict({**base, **options})))
 
+    def test_short_warmup(self):
+        for settings in ({}, {"fixed": True}, {"pace": "normal"}):
+            with self.subTest(settings=settings):
+                data = self.replay(warmup=180, horizon=180, alpha_mode="boost", **settings)
+                self.assertEqual((data["warmup"], data["horizon"]), (180, 180))
+                arrivals = [c[5] for c in data["calls"]]
+                self.assertTrue(min(arrivals) < 180e6 < max(arrivals) <= 360e6)
+
     def test_fixed_and_validation(self):
         base = self.replay(alpha_mode="fixed", alpha=0)
         self.assertEqual(base["calls"], self.replay(variant="original")["calls"])

@@ -67,7 +67,7 @@ const sourceNotes = {
   keyword:"按关键词估计每轮难度，再从达标方案中选出预计耗时最短的一个。",
   simulated:policies.predict,
 };
-const defaults = { synthetic:false, historical:false, seed:newSeed(), regenerate: null, local: true, tuned: 3, users: loads.near, fixed: false, input: null, visible: null, horizon: 180, warmup: 300, gap: 1, cache: true, mix: [39, 33, 28], target: null };
+const defaults = { synthetic:false, historical:false, seed:newSeed(), regenerate: null, local: true, tuned: 3, users: loads.near, fixed: false, input: null, visible: null, horizon: 180, warmup: 180, gap: 1, cache: true, mix: [39, 33, 28], target: null };
 const field = (k) => $(k === "cache" ? "warm" : k);
 const editable = Object.keys(defaults).filter(k => !["mix","fixed","local","target"].includes(k));
 const baseCards = tiers.map((tier) => tier.cards);
@@ -314,8 +314,8 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   const custom = new Option("自定义", "");
   custom.disabled = true;
   levelPicker.add(custom);
-  const defaultWaveHorizon = 240;
-  let waveHorizon = defaultWaveHorizon;
+  const waveDefaults = {horizon: 240, warmup: 300};
+  const waveTiming = {...waveDefaults};
   const isWave = () => load === "heavy" && !settings.fixed;
   let load = "near",
     data;
@@ -357,7 +357,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   let draft, initial;
   function restoreForm(config, reference, reset = false) {
     const wave = isWave();
-    draft = { ...config, horizon: wave ? (reset ? defaultWaveHorizon : waveHorizon) : config.horizon };
+    draft = wave ? {...config, ...(reset ? waveDefaults : waveTiming)} : {...config};
     for (const option of $("horizon").options) {
       option.hidden = wave ? +option.value < 120 : +option.value === 240;
       option.disabled = option.hidden;
@@ -458,7 +458,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   $("tune").onsubmit = (e) => {
     e.preventDefault();
     for (const k of editable) {
-      if (k === "horizon" && isWave()) waveHorizon = valueFor(k);
+      if (isWave() && Object.hasOwn(waveTiming, k)) waveTiming[k] = valueFor(k);
       else settings[k] = valueFor(k);
     }
     settings.mix = mixSlider.read();
@@ -548,7 +548,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     const params = { ...settings, policy, cards, router: $("router").value, local:true };
     if (isWave()) {
       params.wave = true;
-      params.horizon = waveHorizon;
+      Object.assign(params, waveTiming);
     }
     if (predictive(policy)) {
       params.alpha_mode = $("alpha-mode").value;
@@ -584,8 +584,10 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     cards = applied;
     setCards(cards);
     if (wave) {
-      waveHorizon = config.horizon;
-      config.horizon = settings.horizon;
+      for (const k of Object.keys(waveTiming)) {
+        waveTiming[k] = config[k];
+        config[k] = settings[k];
+      }
     }
     settings = config;
     load = wave ? "heavy" : selectedLevel();

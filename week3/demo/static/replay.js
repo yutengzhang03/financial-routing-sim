@@ -52,7 +52,8 @@ export function particle(ctx, x, y, tone, r = 3) {
 
 const fmt = (n) => n.toLocaleString("en-US");
 const stat = (label, value) => '<div class="stat"><small>' + label + "</small><b>" + value + "</b></div>";
-const clock = { time: 0, duration: 180, speed: 0.5, loop: false };
+const clock = { time: 0, duration: 180, speed: 1, loop: false };
+const playbackSpeeds = { regular: 1, wave: 0.5 };
 let playing=false,last=0,held=0,loadId=0;
 const cluster = createCluster({ surface, particle, stat, fmt, change: loadCluster, redraw: draw });
 
@@ -158,6 +159,7 @@ async function loadCluster(startPlaying = playing, delay = 0) {
       clock.time = 0;
     }
     clock.duration = data.horizon;
+    clock.speed = playbackSpeeds[data.params.wave ? "wave" : "regular"];
     controls();
     seek(clock.time, resumeAfterLoad && clock.time < clock.duration);
   } catch (e) {
@@ -182,6 +184,7 @@ async function loadCluster(startPlaying = playing, delay = 0) {
 $("seek").oninput = (e) => seek(clock.duration * (Number(e.target.value) / 10000));
 $("speed").onchange = (e) => {
   clock.speed = Number(e.target.value);
+  playbackSpeeds[cluster.summary()?.params.wave ? "wave" : "regular"] = clock.speed;
 };
 $("play").onclick = () => (clock.time >= clock.duration ? seek(0, true) : playback(!playing));
 $("restart").onclick = () => seek(0, true);

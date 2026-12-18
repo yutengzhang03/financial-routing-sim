@@ -32,7 +32,7 @@ def replay_settings(params):
     profile = rates(params)
     warmup = params.get("warmup", 0)
     optimized = params.get("optimized", False)
-    if type(warmup) is not int or warmup not in (0, 300) or type(optimized) is not bool:
+    if type(warmup) is not int or warmup not in (0, 180, 300) or type(optimized) is not bool:
         raise ValueError("预热或思考预算参数不正确")
     if optimized and not profile["refined"]:
         raise ValueError("高档优化需启用微调模型")
