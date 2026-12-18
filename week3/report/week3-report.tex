@@ -46,7 +46,7 @@
 \definecolor{ice}{HTML}{E5F4F1}
 \definecolor{mist}{HTML}{DDE7ED}
 \definecolor{rust}{HTML}{B56026}
-\usepackage[unicode,colorlinks=true,urlcolor=teal,linkcolor=ink,pdftitle={多轮财报问答的三种期望调度目标}]{hyperref}
+\usepackage[unicode,colorlinks=true,urlcolor=teal,linkcolor=ink,pdftitle={多轮财报问答的五种调度策略}]{hyperref}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{4pt}
 \linespread{1.10}
@@ -79,104 +79,101 @@ scaled ticks=false}}
 \setlength{\abovedisplayskip}{7pt}\setlength{\belowdisplayskip}{7pt}
 \setlength{\abovedisplayshortskip}{5pt}\setlength{\belowdisplayshortskip}{5pt}
 \begingroup
-\setlength{\parskip}{6pt}
-\setlength{\abovedisplayskip}{10pt}\setlength{\belowdisplayskip}{10pt}
-\setlength{\abovedisplayshortskip}{7pt}\setlength{\belowdisplayshortskip}{7pt}
-\titleline{01\quad 问题与符号}{多轮财报问答的三种期望调度目标}
-路由器估计各方案的答对率。调度器在满足同一质量要求的方案中，选择模型和思考档位。
+\setlength{\parskip}{3.5pt}
+\setlength{\abovedisplayskip}{6pt}\setlength{\belowdisplayskip}{6pt}
+\setlength{\abovedisplayshortskip}{4pt}\setlength{\belowdisplayshortskip}{4pt}
+\setlength{\jot}{4pt}
+\titleline{01\quad 符号与时间估计}{多轮财报问答中的模型调度}
+每轮从满足质量要求的候选方案中选择模型与思考档位。记一个方案为 $a$，时间单位为秒。
 
-\vspace{5pt}
-\sect{1.1\quad 三个时间量}
-用 $a$ 表示一个候选方案，例如“中模型、低档思考”。以下时间均为执行前的估计，单位为秒。
-
-{\renewcommand{\arraystretch}{1.65}
-\begin{tabularx}{\linewidth}{clX}
-\thead\hc{符号}&\hc{含义}&\hc{回答的问题}\\
-$W(a)$ & 预计排队时间 & 当前请求要等多久才能开始处理？\\
-\rowcolor{ice}$T(a)$ & 预计完成时间 & 从提交到拿到完整回答，用户要等多久？\\
-$D(a)$ & 同批额外延迟 & 加入这条请求后，其他请求合计要多等多久？\\
+\sect{1.1\quad 基本符号}
+{\small\renewcommand{\arraystretch}{1.37}
+\begin{tabularx}{\linewidth}{lXlX}
+\thead\hc{符号}&\hc{含义}&\hc{符号}&\hc{含义}\\
+$B,Q,C$ & 运行数、排队数、并发上限 & $L,K$ & 输入量、缓存命中量\\
+\rowcolor{ice}$v$ & 预填充速度（Token/s） & $\tau_b$ & 批量为 $b$ 时的解码秒数/步\\
+$\ell$ & 本次预计解码步数 & $r_j$ & 请求 $j$ 剩余的解码步数\\
+\rowcolor{ice}$p$ & 请求重答的概率（3\%） & $[x]_+$ & $\max(x,0)$\\
 \end{tabularx}\par}
+\note{各量均取自方案 $a$ 对应的目标副本。下文省略时间分量的参数 $a$。}
 
-\sect{1.2\quad 当前请求需要多长时间？}
-调度器根据前方请求的剩余工作量，预计需要等多久才有空位。首答和重答分别估算。
-\[
-W(a)=\text{首答排队时间}+\text{重答概率}\times\text{重答排队时间}
-\]
+\sect{1.2\quad 期望排队时间 $W(a)$}
+记平均剩余生成量为 $\bar r$，单次入批等待为 $T_{\rm queue}$。副本有空位时，预计等待为零。
+\begin{align*}
+T_{\rm queue}&=\frac{[B+Q-C+1]_+}{C}
+   \left(\bar r\,\tau_C+\frac{L}{v}\right),\\
+W(a)&=(1+p)\,T_{\rm queue}.
+\end{align*}
 
-一次回答的耗时分为五项。
-\[
-\text{单次耗时}
-=\underbrace{\text{路由}+\text{排队}+\text{传输}}_{\text{进入推理前}}
-+\underbrace{\text{预填充}+\text{解码}}_{\text{模型推理}} .
-\]
-\note{预填充处理尚未缓存的输入，解码逐步生成输出。切换模型可能需要重新处理历史上下文。}
+\sect{1.3\quad 期望完成时间 $T(a)$}
+记 $T_{\rm route}$ 为路由耗时，$T_{\rm transfer}$ 为跨模型传输耗时，$T_{\rm prefill}$、$T_{\rm decode}$ 分别为预填充与解码耗时。预计入批规模为 $b=\min(C,B+Q+1)$。
+\begin{align*}
+T_{\rm prefill}&=(L-K)/v, & T_{\rm decode}&=\ell\,\tau_b,\\
+T_{\rm route}&=0.008, & T_{\rm transfer}&=
+\begin{cases}0.002+4L/10^9,&\text{切换模型},\\0,&\text{其他情况}.\end{cases}
+\end{align*}
+用户最多请求一次重答。重答沿用原方案，耗时 $T_{\rm retry}$ 按冷缓存估算。
+\begin{align*}
+T_{\rm retry}&=T_{\rm route}+T_{\rm queue}+L/v+T_{\rm decode},\\[3pt]
+\color{teal}T(a)&\color{teal}=T_{\rm prefill}+T_{\rm decode}+T_{\rm route}+T_{\rm queue}+T_{\rm transfer}+p\,T_{\rm retry}.
+\end{align*}
 
-用户最多要求重新生成一次。重答沿用原方案，按发生概率计入预计完成时间。
-\[
-\boxed{T(a)=\text{首答耗时}+\text{重答概率}\times\text{重答耗时}}
-\]
-\note{实验中的重答概率为 3\%。$T(a)$ 已包含排队时间，两者不再相加。}
-
-\sect{1.3\quad 其他请求为什么会变慢？}
-新请求会占用预填充时间，也可能拖慢同批解码。重叠步数是两条请求一起解码的步数。
-\[
-D(a)\approx
-\underbrace{\text{同批请求数}\times\text{预填充时间}}_{\text{同批请求一起等}}
-+\underbrace{\text{重叠步数之和}\times\text{每步增加的时间}}_{\text{共同解码时多等}} .
-\]
-\note{上式估计一次执行的影响。重答的影响同样按概率计入。}
-
-\vspace{4pt}
-\hi{算例}\quad 同批有 5 条请求，预填充用时 0.06 秒。每条请求与新请求共同解码 40 步，每步多等 0.001 秒。忽略重答，同批请求合计多等
-\[
-D(a)\approx 5\times0.06+5\times40\times0.001=\hi{0.5}\ \text{秒}.
-\]
+\sect{1.4\quad 集群边际延迟 $D(a)$}
+预计有 $n$ 条其他请求与新请求同批。记首答、重答给它们增加的总等待为 $D_0,D_1$。
+\begin{align*}
+D_0&=n\,T_{\rm prefill}
+ +[\tau_{n+1}-\tau_n]_+\sum_{j=1}^{n}\min(\ell,r_j),\\
+D_1&=D_0+\min(B+Q,C-1)\,K/v,\\
+\color{teal}D(a)&\color{teal}=D_0+p\,D_1.
+\end{align*}
+\note{第一项为预填充占用，第二项为解码变慢的时间乘以重叠步数之和。无同批请求时 $D_0=0$。}
 \newpage
-\titleline{02\quad 优化方法}{三个目标，三种选择}
-在可行方案中，$\arg\min$ 表示选取目标值最小的方案。$\alpha$ 表示同批额外延迟的权重。
 
-\sect{2.1\quad 优化目标}
-{\large\begin{align}
-\text{最小化期望排队时间}\qquad
-&\amin_a W(a) \label{eq:W}\\[7pt]
-\text{最小化期望完成时间}\qquad
-&\amin_a T(a) \label{eq:T}\\[7pt]
-\color{teal}\text{计入集群边际延迟}\qquad
-&\color{teal}\amin_a \bigl[T(a)+\alpha D(a)\bigr] \label{eq:C}
-\end{align}}
-\note{式 \eqref{eq:W} 中排队时间相同时，选完成更快的方案。式 \eqref{eq:C} 中，$\alpha=0$ 时只看自己，$\alpha=1$ 时自己和其他用户的时间同等重要。}
+\titleline{02\quad 调度策略}{五种策略如何选择模型与思考档位？}
+记可行模型集合为 $\mathcal M$，可行方案集合为 $\mathcal A$。$\arg\min$ 返回使目标值最小的选项。
 
-\sect{2.2\quad 同一条请求，分别会选哪种方案？}
-下表采用假设值，单位为秒。方案 C 的同批增时沿用上一页的算例。
+\sect{2.1\quad 按副本状态选择模型}
+对模型 $m$，用 $B_m,Q_m,C_m$ 表示其目标副本的运行数、排队数和并发上限。
+\begin{align*}
+\text{最短队列}\qquad
+m_Q^*&=\amin_{m\in\mathcal M} Q_m,\\[5pt]
+\text{最低负载率}\qquad
+m_U^*&=\amin_{m\in\mathcal M}\frac{B_m+Q_m}{C_m}.
+\end{align*}
+\note{并列模型中随机选一个，再选该模型内预计完成最快的可行档位。}
+
+\sect{2.2\quad 按期望时间直接选择方案}
+权重 $\alpha$ 衡量同批其他请求的时间代价。下列三种策略同时选择模型与思考档位。
+\begin{align*}
+\text{期望排队}\qquad
+a_W^*&=\amin_{a\in\mathcal A} W(a),\\[5pt]
+\text{期望完成}\qquad
+a_T^*&=\amin_{a\in\mathcal A} T(a),\\[5pt]
+\color{teal}\text{集群边际延迟}\qquad
+\color{teal}a_C^*&\color{teal}=\amin_{a\in\mathcal A}\bigl[T(a)+\alpha D(a)\bigr].
+\end{align*}
+\note{期望排队并列时选 $T(a)$ 更小的方案。$\alpha=0$ 时只计自身耗时，$\alpha=1$ 时自身与同批延迟等权。}
+
+\sect{2.3\quad 同一条请求的五种选择}
+每个模型只列一个档位。负载率包含排队请求，可超过 100\%。表中时间为假设值（秒）。
 \begin{center}
-\renewcommand{\arraystretch}{1.65}
-\begin{tabularx}{\linewidth}{lYYYY}
-\thead\hc{方案}&\hc{排队 $W$}&\hc{完成 $T$}&\hc{同批增时 $D$}&\hc{$T+D$}\\
-A &\hi{0.0}&7.0&3.0&10.0\\
-B &1.0&\hi{5.0}&4.0&9.0\\
-\rowcolor{ice}C &0.5&6.0&0.5&\hi{6.5}\\
+\renewcommand{\arraystretch}{1.55}
+\begin{tabularx}{\linewidth}{lYYYYYYY}
+\thead\hc{方案}&\hc{$Q$}&\hc{$B/C$}&\hc{负载率}&\hc{$W$}&\hc{$T$}&\hc{$D$}&\hc{$T+D$}\\
+A &\hi{2}&24/24&108.3\%&0.5&7.0&3.0&10.0\\
+B &3&32/32&109.4\%&\hi{0.2}&\hi{5.0}&4.0&9.0\\
+\rowcolor{ice}C &3&48/48&\hi{106.3\%}&0.3&6.0&0.5&\hi{6.5}\\
 \end{tabularx}
 \end{center}
-
-\hi{式 \eqref{eq:W} 选 A}\quad 可以立即开始，但要到第 7 秒才能完成。
-
-\hi{式 \eqref{eq:T} 选 B}\quad 虽然排队 1 秒，仍能在第 5 秒最先完成。
-
-\hi{式 \eqref{eq:C} 选 C}\quad 取 $\alpha=1$。相比 B，当前用户晚 1 秒拿到回答，其他用户合计少等 3.5 秒。
+\hi{最短队列选 A}\quad 只有两条请求在等待。\\
+\hi{最低负载率选 C}\quad 三条请求在等待，但并发上限为 48。\\
+\hi{期望排队和期望完成选 B}\quad 预计排队 0.2 秒，5 秒后完成。\\
+\hi{集群边际延迟选 C}\quad 取 $\alpha=1$，相比 B 晚 1 秒完成，其他请求合计少等 3.5 秒。
 \[
-\text{合计节省}=(5+4)-(6+0.5)=\hi{2.5}\ \text{秒}
+\text{合计节省}=(5+4)-(6+0.5)=\hi{2.5}\ \text{秒}.
 \]
-
-\sect{2.3\quad 如何评价一次选择？}
-\begin{tabularx}{\linewidth}{lX}
-\toprule
-\textbf{单轮} & 从相同的集群状态出发，逐个尝试可行方案，比较当前轮的完成时间。\\
-\textbf{整段} & 在相同任务流下比较整段平均完成时间、累计排队时间和末轮准确率。\\
-\bottomrule
-\end{tabularx}\par
-\note{式 \eqref{eq:C} 只估计当前同批的影响。后续请求和追问仍会改变队列，因此不能保证整场全局最优。}
+\note{边际延迟仅估计当前同批的影响。整段对话在回放时按实际事件计时，不再加算 $D(a)$。}
 \endgroup
-
 
 \newpage
 
@@ -191,20 +188,20 @@ B &1.0&\hi{5.0}&4.0&9.0\\
 \sect{表 1\quad 每段平均排队、完成时间与末轮准确率}
 \begin{tabularx}{\linewidth}{llYYY}
 \thead\hc{新对话/秒}&\hc{调度目标}&\hc{排队（秒）}&\hc{完成（秒）}&\hc{准确率}\\
-7.5 &式 \eqref{eq:W} 期望排队&0.018&15.033&88.07\%\\
-&式 \eqref{eq:T} 期望完成&0.018&15.033&88.07\%\\
-\rowcolor{ice}&式 \eqref{eq:C} 集群边际延迟&0.018&\textbf{14.106}&88.19\%\\
-13.33 &式 \eqref{eq:W} 期望排队&1.894&28.750&88.22\%\\
-&式 \eqref{eq:T} 期望完成&1.923&28.165&88.21\%\\
-\rowcolor{ice}&式 \eqref{eq:C} 集群边际延迟&1.979&\textbf{27.515}&88.32\%\\
-15 &式 \eqref{eq:W} 期望排队&5.386&36.165&88.20\%\\
-&式 \eqref{eq:T} 期望完成&5.188&35.140&88.15\%\\
-\rowcolor{ice}&式 \eqref{eq:C} 集群边际延迟&5.206&\textbf{34.631}&88.24\%\\
+7.5 &期望排队&0.018&15.033&88.07\%\\
+&期望完成&0.018&15.033&88.07\%\\
+\rowcolor{ice}&集群边际延迟&0.018&\textbf{14.106}&88.19\%\\
+13.33 &期望排队&1.894&28.750&88.22\%\\
+&期望完成&1.923&28.165&88.21\%\\
+\rowcolor{ice}&集群边际延迟&1.979&\textbf{27.515}&88.32\%\\
+15 &期望排队&5.386&36.165&88.20\%\\
+&期望完成&5.188&35.140&88.15\%\\
+\rowcolor{ice}&集群边际延迟&5.206&\textbf{34.631}&88.24\%\\
 \bottomrule
 \end{tabularx}\par
-\note{式 \eqref{eq:C} 取 $\alpha=1$。完成时间含排队、跨池传输、推理和重答，不含用户阅读与输入。}
+\note{集群边际延迟策略取 $\alpha=1$。完成时间含排队、跨池传输、推理和重答，不含用户阅读与输入。}
 
-\sect{图 1\quad 从式 \eqref{eq:T} 改为式 \eqref{eq:C}，每段节省的时间}
+\sect{图 1\quad 计入集群边际延迟后，每段节省的时间}
 \begin{center}
 \begin{tikzpicture}
 \begin{axis}[width=.48\linewidth,height=6.8cm,ybar=2pt,bar width=12pt,
@@ -233,7 +230,7 @@ nodes near coords style={font=\sffamily\scriptsize,text=ink,/pgf/number format/.
 \[
 \text{整段节省时间}=0.012+0.634-0.044=\hi{0.602}\ \text{秒}
 \]
-\note{数据\quad \csvref{paired}{配对明细}\quad \csvref{intervals}{差值统计}\quad \refcode{week3/lab/paired.py}{回放配置}。式 \eqref{eq:W} 使用同一批输入重新回放。}
+\note{数据\quad \csvref{paired}{配对明细}\quad \csvref{intervals}{差值统计}\quad \refcode{week3/lab/paired.py}{回放配置}。}
 \newpage
 
 \setlength{\parskip}{2pt}\renewcommand{\arraystretch}{1.28}\titleline{04\quad 补充对照}{权重选择与局部最优差距}
@@ -274,19 +271,19 @@ title={平均完成（秒）},title style={font=\sffamily\small\bfseries}]
 随机选模型 &38.36&67.42&141.34&89.33\%\\
 最短队列 &7.87&33.72&68.42&88.91\%\\
 最低负载率 &\textbf{5.45}&27.25&58.08&88.70\%\\
-式 \eqref{eq:W} 期望排队 &5.65&\textbf{26.04}&57.05&88.47\%\\
-式 \eqref{eq:T} 期望完成 &5.65&\textbf{26.04}&57.05&88.47\%\\
-\rowcolor{ice}式 \eqref{eq:C} 集群边际延迟 &5.66&26.08&\textbf{56.43}&88.48\%\\
+期望排队 &5.65&\textbf{26.04}&57.05&88.47\%\\
+期望完成 &5.65&\textbf{26.04}&57.05&88.47\%\\
+\rowcolor{ice}集群边际延迟 &5.66&26.08&\textbf{56.43}&88.48\%\\
 \bottomrule
 \end{tabularx}\par
-\note{每秒 15 段，关闭时间校准。P95 指整段耗时的第 95 百分位。式 \eqref{eq:C} 的平均完成时间比式 \eqref{eq:T} 多 0.04 秒。}
+\note{每秒 15 段，关闭时间校准。P95 指整段耗时的第 95 百分位。集群边际延迟比期望完成平均多用 0.04 秒。}
 
 \sect{表 3\quad 同一状态下遍历所有可行动作}
-\note{平均多用时间等于原方案与当轮最快方案的平均耗时之差。相对差距以当轮最快方案的平均耗时为基准。}
+\note{平均多用时间是原方案与当轮最快方案的耗时差均值。相对差距以当轮最快方案的平均耗时为基准。}
 \begin{tabularx}{\linewidth}{lYYYY}
 \thead\hc{原策略}&\hc{最快命中率}&\hc{排队最短率}&\hc{平均多用}&\hc{相对差距}\\
-式 \eqref{eq:T} 期望完成 &87.0\%&59.3\%&12.5 ms&0.283\%\\
-式 \eqref{eq:C} 集群边际延迟 &84.3\%&59.7\%&18.7 ms&0.425\%\\
+期望完成 &87.0\%&59.3\%&12.5 ms&0.283\%\\
+集群边际延迟 &84.3\%&59.7\%&18.7 ms&0.425\%\\
 \bottomrule
 \end{tabularx}\par
 \note{每种策略每档抽 100 轮，覆盖三档流量，共回放 4,024 条分支。差距只衡量当前轮。\\
