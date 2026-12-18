@@ -365,6 +365,24 @@ class OnlineClock(Clock):
         state.history.append(c)
         return c
 
+    def select(self, state, prev, viable, first, retry, detail):
+        """Policy hook after quality filtering, before any outcome draw."""
+        opt = self.opt
+        plan = choose(viable, first, retry)
+        effects = detail.get("effects", {})
+        if opt.external_weight:
+            original = plan
+            plan = min(
+                viable,
+                key=lambda p: (
+                    p.expected(first, retry) + opt.external_weight * effects[p.first],
+                    -p.p_final,
+                ),
+            )
+            self.counters["changed_now"] += int(plan.first != original.first)
+            self.counters["external_s"] += effects[plan.first]
+        return plan
+
     def decide(self, state, prev):
         task = state.task
         turn = len(state.status)
@@ -430,19 +448,8 @@ class OnlineClock(Clock):
             cfg.optimized,
             scores,
         )
-        plan = choose(viable, first, retry)
+        plan = self.select(state, prev, viable, first, retry, detail)
         effects = detail.get("effects", {})
-        if opt.external_weight:
-            original = plan
-            plan = min(
-                viable,
-                key=lambda p: (
-                    p.expected(first, retry) + opt.external_weight * effects[p.first],
-                    -p.p_final,
-                ),
-            )
-            self.counters["changed_now"] += int(plan.first != original.first)
-            self.counters["external_s"] += effects[plan.first]
         actions = action_table(cfg.revised, cfg.tuned, cfg.refined, cfg.optimized)
         i, j = plan.first, plan.backup
         # Draw only after choosing both actions. Same six random numbers as W2 rules.
