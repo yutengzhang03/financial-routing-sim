@@ -1,5 +1,7 @@
 # 独立校准、集群调度与用户交互
 
+[三种随机基线与五种调度策略](BASELINES.md) · [八种路由器交叉对照](results/baseline_summary.csv)
+
 [难度预测与系统表现](CURVE.md) · [交互对比](results/curve.html)
 
 [已知难度下的调度与最优差距](IDEAL.md) · [Decode 预测校准与对照](DECODE.md) · [排队预测校准与权重对照](QUEUE.md) · [交互汇报（可直接用浏览器打开）](results/index.html) · [四策略均值](results/macro.csv) · [各 Router 对照](results/summary.csv) · [人数与流量](results/people_summary.csv)

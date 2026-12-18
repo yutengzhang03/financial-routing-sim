@@ -20,6 +20,9 @@ from .calibrate import write
 from .paired import config, SEEDS, RATES, BANK, DEFAULT_MIX, workload, LAB_TARGET
 
 METHODS = ("random", "queue", "load", "expected", "cluster", "length_oracle")
+# Keep the six original series intact for the W3 oracle study.
+BASELINES = ("all10", "random", "feasible10")
+POLICIES = ("queue", "load", "wait", "expected", "cluster")
 HORIZON = 180
 
 
@@ -28,14 +31,17 @@ def stream_hash(tasks):
 
 
 class IdealClock(OnlineClock):
-    def __init__(self, method, seed, horizon=HORIZON):
-        if method not in METHODS:
+    def __init__(self, method, seed, horizon=HORIZON, *, router="ideal"):
+        if method not in (*METHODS, *BASELINES, *POLICIES):
             raise ValueError(method)
         cfg = config(horizon)
         check_capacity(cfg)
+        if method == "all10" and router != "ideal":
+            raise ValueError("Unrestricted random does not consume router forecasts")
         opt = Options(
-            ideal=True,
-            target=LAB_TARGET / 100,
+            router="simulated" if router == "ideal" else router,
+            ideal=router == "ideal",
+            target=0.0 if method == "all10" else LAB_TARGET / 100,
             external_weight=float(method == "cluster"),
         )
         super().__init__(cfg, opt, seed, False, True)
@@ -52,6 +58,23 @@ class IdealClock(OnlineClock):
         if self.method in ("expected", "cluster"):
             return super().select(state, prev, viable, first, retry, detail)
         turn = len(state.status)
+        if self.method in ("all10", "feasible10"):
+            # No preference for short answers. Use a separate RNG per question.
+            if self.method == "all10" and tuple(p.first for p in viable) != tuple(
+                range(10)
+            ):
+                raise ValueError("All ten actions must be available")
+            rng = Random((1 << 96) + (self.seed << 48) + (state.task.id << 12) + turn)
+            return rng.choice(viable)
+        if self.method == "wait":
+            return min(
+                viable,
+                key=lambda p: (
+                    (1 + p.trigger) * detail[p.first][2],
+                    p.expected(first, retry),
+                    -p.p_final,
+                ),
+            )
         if self.method == "length_oracle":
             # Privileged access to realized token counts only. No answer labels,
             # future queue state, or knowledge of whether a retry occurs.
@@ -109,11 +132,16 @@ class IdealClock(OnlineClock):
         )
 
 
+def replay(method, rate, seed, router="ideal"):
+    tasks = workload(rate, seed, HORIZON, DEFAULT_MIX)
+    clock = IdealClock(method, seed, router=router)
+    clock.run([(t, [t]) for t in tasks])
+    return tasks, clock
+
+
 def run(job):
     method, rate, seed = job
-    tasks = workload(rate, seed, HORIZON, DEFAULT_MIX)
-    clock = IdealClock(method, seed)
-    clock.run([(t, [t]) for t in tasks])
+    tasks, clock = replay(method, rate, seed)
     calls = clock.released
     n = len(tasks)
     final = [clock.sessions[t.id].history[-1] for t in tasks]
