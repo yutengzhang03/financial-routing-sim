@@ -18,8 +18,10 @@ const policies = {
 };
 // The existing API calls this field "users". Open traffic uses tasks/min,
 // while fixed concurrency uses the number of outstanding tasks.
-const loads = { light: 450, busy: 650, near: 800, heavy: 900 };
+const loads = { light: 450, busy: 650, near: 945, heavy: 960 };
+const concurrency = { light: 450, busy: 650, near: 800, heavy: 900 };
 const population = { light:800, busy:2400, near:4000, heavy:5600 };
+const presetsFor = cfg => cfg.pace ? population : cfg.fixed ? concurrency : loads;
 const alphaNames = {boost:"余量增强", guard:"排队保护", ramp:"按批量调节", fixed:"固定 α"};
 const alphaNotes = {
   boost: "有空余容量时，提高同批延迟的权重，接近饱和时恢复至 1。",
@@ -438,7 +440,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   };
   $("tune").onreset = (e) => {
     e.preventDefault();
-    restoreForm({ ...defaults, seed: settings.seed, fixed: settings.fixed, pace:settings.pace ? "normal":null, users: (settings.pace ? population : loads)[load] }, presets[load]);
+    restoreForm({ ...defaults, seed: settings.seed, fixed: settings.fixed, pace:settings.pace ? "normal":null, users: presetsFor(settings)[load] }, presets[load]);
   };
   $("tune").onsubmit = (e) => {
     e.preventDefault();
@@ -447,7 +449,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     if(settings.pace) settings.pace=$("pace").value;
     if (settings.synthetic || settings.tuned !== 3) $("router").value = "simulated";
     syncRouter();
-    load = Object.keys(loads).find(key => (settings.pace ? population : loads)[key] === settings.users) ?? load;
+    load = Object.keys(loads).find(key => presetsFor(settings)[key] === settings.users) ?? load;
     $("config").close();
     markLoad();
     change();
@@ -455,7 +457,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   function markLoad() {
     $("flow-mode").value = settings.pace ? "people" : settings.fixed ? "fixed" : "open";
     for (const b of loadButtons) {
-      const count = (settings.pace ? population : loads)[b.dataset.load];
+      const count = presetsFor(settings)[b.dataset.load];
       b.setAttribute("aria-pressed", settings.users === count);
       b.textContent = settings.pace ? fmt(count) + " 人" : settings.fixed ? String(count) : levelName(count);
       b.title = settings.pace ? fmt(count) + " 位独立用户，逐轮等待回复" : settings.fixed ? count + " 项在途" : "平均每秒 " + (count / 60).toFixed(2) + " 项新任务";
@@ -465,15 +467,19 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   for (const btn of loadButtons)
     btn.onclick = () => {
       load = btn.dataset.load;
-      settings.users = (settings.pace ? population : loads)[load];
+      settings.users = presetsFor(settings)[load];
       markLoad();
       change();
     };
   $("flow-mode").onchange = () => {
     const people = $("flow-mode").value === "people";
-    if (Boolean(settings.pace)!==people) settings.users=(people ? population : loads)[load];
+    const previous = presetsFor(settings);
     settings.pace=people ? "normal" : null;
     settings.fixed = $("flow-mode").value === "fixed";
+    const next = presetsFor(settings);
+    // Map the selected level across modes, without treating a rate as a concurrency limit.
+    if (settings.users === previous[load] || previous === population || next === population)
+      settings.users = next[load];
     if (people) {
       $("policy").value = "predict";
       if (!routerInfo.has($("router").value)) $("router").value="luna";
@@ -546,6 +552,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     cards = applied;
     setCards(cards);
     settings = config;
+    load = Object.keys(loads).find(key => presetsFor(settings)[key] === settings.users) ?? load;
     updatePools(cards);
     $("policy").value = policy;
     $("router").value = router;
