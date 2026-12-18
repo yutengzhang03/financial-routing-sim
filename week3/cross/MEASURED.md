@@ -1,6 +1,6 @@
 # 跨题库验证 · 八种真实 Router 的离线回放
 
-[交互报告](results/index.html) · [全量配对结果](results/measured_summary.csv) · [按任务类型](results/measured_types.csv) · [运算分类命中率](results/router_scores.csv) · [调用费用与用量](results/usage.csv)
+[交互报告](results/index.html) · [RouteFM、Joey 与多轮提速原因](why/README.md) · [全量配对结果](results/measured_summary.csv) · [按任务类型](results/measured_types.csv) · [运算分类命中率](results/router_scores.csv) · [调用费用与用量](results/usage.csv)
 
 **每秒 15 题时，三个题库的平均完成时间都缩短了，但收益集中在少数路由器。** 把流量提高到每秒 45 题，FinQA 的平均耗时反而增加 42 毫秒。应按题库、负载和路由器分别判断收益。
 
