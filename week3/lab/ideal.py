@@ -21,7 +21,7 @@ from .paired import config, SEEDS, RATES, BANK, DEFAULT_MIX, workload, LAB_TARGE
 
 METHODS = ("random", "queue", "load", "expected", "cluster", "length_oracle")
 # Keep the six original series intact for the W3 oracle study.
-BASELINES = ("all10", "random", "feasible10")
+BASELINES = ("all10", "random")
 POLICIES = ("queue", "load", "wait", "expected", "cluster")
 HORIZON = 180
 
@@ -58,11 +58,9 @@ class IdealClock(OnlineClock):
         if self.method in ("expected", "cluster"):
             return super().select(state, prev, viable, first, retry, detail)
         turn = len(state.status)
-        if self.method in ("all10", "feasible10"):
+        if self.method == "all10":
             # No preference for short answers. Use a separate RNG per question.
-            if self.method == "all10" and tuple(p.first for p in viable) != tuple(
-                range(10)
-            ):
+            if tuple(p.first for p in viable) != tuple(range(10)):
                 raise ValueError("All ten actions must be available")
             rng = Random((1 << 96) + (self.seed << 48) + (state.task.id << 12) + turn)
             return rng.choice(viable)

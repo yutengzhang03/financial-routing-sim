@@ -1,6 +1,6 @@
 # 独立校准、集群调度与用户交互
 
-[三种随机基线与五种调度策略](BASELINES.md) · [八种路由器交叉对照](results/baseline_summary.csv)
+[两种随机基线与五种调度策略](BASELINES.md) · [八种路由器交叉对照](results/baseline_summary.csv)
 
 [难度预测与系统表现](CURVE.md) · [交互对比](results/curve.html)
 

@@ -4,7 +4,7 @@ import csv
 from types import SimpleNamespace
 from unittest import TestCase
 
-from week3.lab.baselines import HIGH, MEASURED, summarize, METRICS
+from week3.lab.baselines import HIGH, MEASURED, summarize, METRICS, path_probability
 from week3.lab.ideal import IdealClock
 from week2.predict.solver import HIGH_ACTIONS
 from week3.lab.calibrate import OUT
@@ -29,9 +29,28 @@ class BaselineTests(TestCase):
             c.select(state, None, choices[:-1], None, None, None)
         with self.assertRaises(ValueError):
             IdealClock("all10", 301, router="luna")
-        f = IdealClock("feasible10", 301)
-        self.assertGreater(f.opt.target, 0)
-        self.assertEqual(f.select(state, None, choices[7:8], None, None, None).first, 7)
+
+    def test_random_model_filters_before_selecting_effort(self):
+        # One candidate model, two eligible levels. Always take its faster level.
+        clock = IdealClock("random", 301)
+        plans = [
+            SimpleNamespace(first=i, p_final=0.97, expected=lambda *_, i=i: 2 - i)
+            for i in (0, 1)
+        ]
+        detail = {"L": (None,)}
+        state = SimpleNamespace(task=SimpleNamespace(id=1), status=[])
+        self.assertGreater(clock.opt.target, 0.0)
+        self.assertEqual(clock.select(state, None, plans, None, None, detail).first, 1)
+
+    def test_shared_ancestors_count_once(self):
+        steps = [
+            dict(difficulty=0, parents=deps) for deps in ([], [0], [0], [], [1, 2])
+        ]
+        self.assertAlmostEqual(
+            path_probability(steps, [0] * 5), HIGH_ACTIONS[0].success[0] ** 4
+        )
+        with self.assertRaises(ValueError):
+            path_probability(steps, [0])
 
     def test_matched_results(self):
         rows = read("baseline_runs")
@@ -42,8 +61,8 @@ class BaselineTests(TestCase):
                 v[key] = float(v[key])
             self.assertEqual(sum(int(v[a.name]) for a in HIGH_ACTIONS), int(v["steps"]))
             self.assertAlmostEqual(sum(v[m + "_wait"] for m in "HML"), v["wait"])
-        self.assertEqual(len(rows), 400)
-        self.assertEqual(len(summarize(rows)), 87)
+        self.assertEqual(len(rows), 345)
+        self.assertEqual(len(summarize(rows)), 75)
         with self.assertRaises(ValueError):
             summarize(rows[:-1])
         for x, y in zip(summarize(rows), read("baseline_summary"), strict=True):
@@ -56,7 +75,7 @@ class BaselineTests(TestCase):
         summaries = read("baseline_summary")
         for method, acc, seconds in (
             ("all10", 0.68569, 59.92774),
-            ("feasible10", 0.92600, 151.96940),
+            ("random", 0.89334, 67.42263),
             ("wait", 0.88466, 26.04295),
         ):
             r = next(

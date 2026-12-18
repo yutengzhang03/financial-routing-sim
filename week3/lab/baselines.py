@@ -3,6 +3,7 @@
 from concurrent.futures import ProcessPoolExecutor
 from itertools import product
 from statistics import fmean
+from math import prod
 from collections import Counter
 from week1.engine import percentile
 from week2.predict.solver import HIGH_ACTIONS
@@ -25,6 +26,8 @@ METRICS = (
     "M_wait",
     "L_wait",
     "below",
+    "expected_accuracy",
+    "high_effort",
 )
 
 
@@ -32,6 +35,23 @@ def jobs():
     # The all10 baseline is independent of forecasts: run it only once per stream.
     yield from product(["ideal"], METHODS, RATES, SEEDS)
     yield from product(MEASURED, METHODS[1:], [HIGH], SEEDS)
+
+
+def path_probability(steps, choices):
+    """Conditional success given selected actions, using each ancestor once.
+
+    Applies to these local policies: choices don't look at realized correctness,
+    and optional regeneration repeats the action with the same marginal success.
+    """
+    if not steps or len(steps) != len(choices):
+        raise ValueError("Need one choice per turn")
+    needed = {len(steps) - 1}
+    for i in reversed(range(len(steps))):
+        if i in needed:
+            needed.update(steps[i]["parents"])
+    return prod(
+        HIGH_ACTIONS[choices[i]].success[steps[i]["difficulty"]] for i in sorted(needed)
+    )
 
 
 def run(job):
@@ -73,6 +93,17 @@ def run(job):
             for m in "HML"
         },
         below=fmean(below(x) for x in first),
+        expected_accuracy=fmean(
+            path_probability(
+                BANK[t.case],
+                [x.action_id for x in c.sessions[t.id].history if not x.retry],
+            )
+            for t in tasks
+        ),
+        high_effort=fmean(
+            HIGH_ACTIONS[x.action_id].level in {"high", "max", "on_long", "xhigh"}
+            for x in first
+        ),
         **{a.name: counts[i] for i, a in enumerate(HIGH_ACTIONS)}
     )
 
