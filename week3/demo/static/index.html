@@ -37,7 +37,7 @@
               <button data-load="light">低流量</button>
               <button data-load="busy">中流量</button>
               <button data-load="near" aria-pressed="true">高流量</button>
-              <button data-load="heavy">峰值流量</button>
+              <button data-load="heavy">分时流量</button>
             </div>
           </div>
         </div>
@@ -148,7 +148,7 @@
         </button>
       </div>
       <footer>
-        <span id="caption"></span><button id="info"><i data-icon="info"></i>数据与假设</button>
+        <div role="group" id="phase-nav" aria-label="跳转到流量阶段" hidden></div><span id="caption"></span><button id="info"><i data-icon="info"></i>数据与假设</button>
       </footer>
     </main>
     <dialog id="config">
@@ -159,6 +159,7 @@
         </div>
         <h3>任务流量与长度</h3>
         <div class="fields">
+          <div id="phase-info" class="wide-field" hidden></div>
           <label id="level-field">流量档位<select id="traffic-level"></select></label>
           <label id="concurrency-field" hidden><span id="count-label">在途任务数（60–2,400）</span><input id="users" type="number" min="60" max="2400" required /></label>
           <label id="pace-field" hidden>使用节奏<select id="pace">
@@ -226,6 +227,7 @@
             <option value="90">90 秒</option>
             <option value="120">120 秒</option>
             <option value="180" selected>180 秒</option>
+            <option value="360" hidden>360 秒</option>
           </select></label>
         </div>
         <label id="timing-row">路由耗时

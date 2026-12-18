@@ -18,10 +18,13 @@ const policies = {
 };
 // The existing API calls this field "users". Open traffic uses tasks/min,
 // while fixed concurrency uses the number of outstanding tasks.
-const loads = { light: 450, busy: 650, near: 945, heavy: 960 };
+const loads = { light: 450, busy: 650, near: 945 };
 const concurrency = { light: 450, busy: 650, near: 800, heavy: 900 };
-const population = { light:800, busy:2400, near:4000, heavy:5600 };
+const population = { light:800, busy:2400, near:4000 };
 const presetsFor = cfg => cfg.pace ? population : cfg.fixed ? concurrency : loads;
+export const phaseNames = ["高峰", "低峰", "中流量"];
+const phaseLabel = (p, people) => people ? fmtCount(p.count) + " 人" : (p.count / 60).toFixed(2) + " 项/秒";
+const fmtCount = n => n.toLocaleString("en-US");
 const alphaNames = {boost:"余量增强", guard:"排队保护", ramp:"按批量调节", fixed:"固定 α"};
 const alphaNotes = {
   boost: "有空余容量时，提高同批延迟的权重，接近饱和时恢复至 1。",
@@ -304,13 +307,15 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   };
 
   const loadButtons = [...$("loads").children];
-  const levels = new Map(loadButtons.map(b => [loads[b.dataset.load], b.textContent]));
+  const levels = new Map(loadButtons.filter(b => b.dataset.load in loads).map(b => [loads[b.dataset.load], b.textContent]));
   const levelName = count => levels.get(count) ?? "自定义";
   const levelPicker = $("traffic-level");
   for (const [count, name] of levels) levelPicker.add(new Option(name, count));
   const custom = new Option("自定义", "");
   custom.disabled = true;
   levelPicker.add(custom);
+  let waveHorizon = 360;
+  const isWave = () => load === "heavy" && !settings.fixed;
   let load = "near",
     data;
   const cache = new Map();
@@ -350,7 +355,14 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   let presets;
   let draft, initial;
   function restoreForm(config, reference) {
-    draft = { ...config };
+    const wave = isWave();
+    draft = { ...config, horizon: wave ? waveHorizon : config.horizon };
+    for (const option of $("horizon").options) {
+      option.hidden = wave ? +option.value < 180 : +option.value === 360;
+      option.disabled = option.hidden;
+    }
+    $("phase-info").hidden = !wave;
+    if (wave) $("phase-info").textContent = "分时流量 · " + phaseSummary(data);
     mixSlider.set(config.mix);
     const smart = predictive($("policy").value);
     $("synthetic").disabled = Boolean(config.pace);
@@ -364,15 +376,15 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     $("quality-note").textContent=config.pace ? "上一轮回复后再阅读、思考和输入。选择使用节奏会改变请求间隔。" : "使用同一批任务比较调度方式。仿真按实际回答传递上游错误。";
     $("pace-field").hidden=!config.pace;
     $("pace").value=config.pace || "normal";
-    $("flow-label").parentElement.hidden=Boolean(config.pace);
+    $("flow-label").parentElement.hidden=wave || Boolean(config.pace);
     $("count-label").textContent=config.pace ? "活跃人数（60–5,600）" : "在途任务数（60–2,400）";
     $("users").max=config.pace ? 5600 : 2400;
-    $("concurrency-field").hidden = !(config.fixed || config.pace);
-    $("level-field").hidden = Boolean(config.fixed || config.pace);
-    $("users").disabled = !(config.fixed || config.pace);
+    $("concurrency-field").hidden = wave || !(config.fixed || config.pace);
+    $("level-field").hidden = wave || Boolean(config.fixed || config.pace);
+    $("users").disabled = wave || !(config.fixed || config.pace);
     levelPicker.value = levels.has(config.users) ? config.users : "";
     $("flow-label").textContent = config.fixed ? "压测方式" : "每秒新任务（项）";
-    $("request-rate").disabled = Boolean(config.fixed || config.pace);
+    $("request-rate").disabled = wave || Boolean(config.fixed || config.pace);
     $("request-rate").placeholder = config.fixed ? "30 秒升至目标，完成即补入" : "";
     $("request-rate").value = config.fixed ? "" : (draft.users / 60).toFixed(2);
     initial = Object.fromEntries(editable.map((k) => [k, Number(field(k).value)]));
@@ -440,25 +452,38 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   };
   $("tune").onreset = (e) => {
     e.preventDefault();
-    restoreForm({ ...defaults, seed: settings.seed, fixed: settings.fixed, pace:settings.pace ? "normal":null, users: presetsFor(settings)[load] }, presets[load]);
+    restoreForm({ ...defaults, seed: settings.seed, fixed: settings.fixed, pace:settings.pace ? "normal":null, users: presetsFor(settings)[isWave() ? "near" : load] }, presets[isWave() ? "near" : load]);
   };
   $("tune").onsubmit = (e) => {
     e.preventDefault();
-    for (const k of editable) settings[k] = valueFor(k);
+    for (const k of editable) {
+      if (k === "horizon" && isWave()) waveHorizon = valueFor(k);
+      else settings[k] = valueFor(k);
+    }
     settings.mix = mixSlider.read();
     if(settings.pace) settings.pace=$("pace").value;
     if (settings.synthetic || settings.tuned !== 3) $("router").value = "simulated";
     syncRouter();
-    load = Object.keys(loads).find(key => presetsFor(settings)[key] === settings.users) ?? load;
+    if (!isWave()) load = selectedLevel();
     $("config").close();
     markLoad();
     change();
   };
+  function selectedLevel() {
+    const counts = presetsFor(settings);
+    return Object.keys(counts).find(key => counts[key] === settings.users) ?? "near";
+  }
   function markLoad() {
     $("flow-mode").value = settings.pace ? "people" : settings.fixed ? "fixed" : "open";
     for (const b of loadButtons) {
+      if (b.dataset.load === "heavy" && !settings.fixed) {
+        b.textContent = "分时流量";
+        b.title = "高峰 → 低峰 → 中流量，各占回放的三分之一";
+        b.setAttribute("aria-pressed", isWave());
+        continue;
+      }
       const count = presetsFor(settings)[b.dataset.load];
-      b.setAttribute("aria-pressed", settings.users === count);
+      b.setAttribute("aria-pressed", !isWave() && settings.users === count);
       b.textContent = settings.pace ? fmt(count) + " 人" : settings.fixed ? String(count) : levelName(count);
       b.title = settings.pace ? fmt(count) + " 位独立用户，逐轮等待回复" : settings.fixed ? count + " 项在途" : "平均每秒 " + (count / 60).toFixed(2) + " 项新任务";
     }
@@ -467,19 +492,20 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   for (const btn of loadButtons)
     btn.onclick = () => {
       load = btn.dataset.load;
-      settings.users = presetsFor(settings)[load];
+      settings.users = presetsFor(settings)[isWave() ? "near" : load];
       markLoad();
       change();
     };
   $("flow-mode").onchange = () => {
     const people = $("flow-mode").value === "people";
     const previous = presetsFor(settings);
+    const wasWave = isWave();
     settings.pace=people ? "normal" : null;
     settings.fixed = $("flow-mode").value === "fixed";
     const next = presetsFor(settings);
     // Map the selected level across modes, without treating a rate as a concurrency limit.
-    if (settings.users === previous[load] || previous === population || next === population)
-      settings.users = next[load];
+    if (wasWave || isWave() || settings.users === previous[load] || previous === population || next === population)
+      settings.users = next[isWave() ? "near" : load];
     if (people) {
       $("policy").value = "predict";
       if (!routerInfo.has($("router").value)) $("router").value="luna";
@@ -519,6 +545,10 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   async function fetchScenario() {
     const policy = $("policy").value;
     const params = { ...settings, policy, cards, router: $("router").value, local:true };
+    if (isWave()) {
+      params.wave = true;
+      params.horizon = waveHorizon;
+    }
     if (predictive(policy)) {
       params.alpha_mode = $("alpha-mode").value;
       if (params.alpha_mode === "fixed") params.alpha = $("alpha-slider").valueAsNumber;
@@ -541,18 +571,23 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     });
     if (!response.ok) throw new Error(response.status === 400 ? await response.text() : "仿真生成失败");
     const raw = await response.json();
-    const replay = { ...unpack(raw), trace: raw.alpha_trace, machine:raw.machine_s, stats:raw.stats, routerMs: raw.router_ms, dialogues: raw.dialogues, distribution: raw.distribution, means: raw.answer_means, counts: raw.task_counts, params, reference: raw.reference };
+    if (params.wave && !raw.phases?.length) throw new Error("请重启 W3 Demo 以使用分时流量");
+    const replay = { ...unpack(raw), phases: raw.phases || [], trace: raw.alpha_trace, machine:raw.machine_s, stats:raw.stats, routerMs: raw.router_ms, dialogues: raw.dialogues, distribution: raw.distribution, means: raw.answer_means, counts: raw.task_counts, params, reference: raw.reference };
     if (cache.size >= 8) cache.delete(cache.keys().next().value);
     cache.set(key, replay);
     return replay;
   }
   function restore() {
     if (!data) return;
-    const { policy, router, alpha_mode, alpha, cards: applied, ...config } = data.params;
+    const { policy, router, alpha_mode, alpha, wave, cards: applied, ...config } = data.params;
     cards = applied;
     setCards(cards);
+    if (wave) {
+      waveHorizon = config.horizon;
+      config.horizon = settings.horizon;
+    }
     settings = config;
-    load = Object.keys(loads).find(key => presetsFor(settings)[key] === settings.users) ?? load;
+    load = wave ? "heavy" : selectedLevel();
     updatePools(cards);
     $("policy").value = policy;
     $("router").value = router;
@@ -561,13 +596,16 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     syncRouter();
     markLoad();
   }
+  function phaseSummary(replay) {
+    return replay.phases.map((p,i) => phaseNames[i] + " " + phaseLabel(p, replay.params.pace)).join(" → ");
+  }
   function details() {
     if (!data) return [];
     const cfg = data.params;
     return [
       [
         cfg.pace ? "用户交互" : cfg.fixed ? "固定并发压测" : "持续请求",
-        cfg.pace ? fmt(cfg.users)+" 人 · "+paceNames[cfg.pace]+" · "+data.rate.toFixed(2)+" 段新对话/秒 · "+data.stats.call_rate.toFixed(2)+" 次调用/秒" : cfg.fixed ? fmt(cfg.users) + " 项在途 · 30 秒升至目标，完成即补入" : levelName(cfg.users) + " · " + data.rate.toFixed(2) + " 项/秒 · " + data.horizon + " 秒",
+        cfg.wave ? phaseSummary(data) : cfg.pace ? fmt(cfg.users)+" 人 · "+paceNames[cfg.pace]+" · "+data.rate.toFixed(2)+" 段新对话/秒 · "+data.stats.call_rate.toFixed(2)+" 次调用/秒" : cfg.fixed ? fmt(cfg.users) + " 项在途 · 30 秒升至目标，完成即补入" : levelName(cfg.users) + " · " + data.rate.toFixed(2) + " 项/秒 · " + data.horizon + " 秒",
       ],
       [
         "每轮输入 / 可见输出",
@@ -694,6 +732,16 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
       active[pool.id] = Array.from({ length: pool.count }, () => []);
       waiting[pool.id] = Array(pool.count).fill(0);
     }
+    if (data.phases.length) {
+      const i = data.phases.findLastIndex(p => t >= p.start);
+      const stage = data.phases[i];
+      if (data.stage !== i) {
+        data.stage = i;
+        $("rate").textContent = phaseNames[i] + " · " + phaseLabel(stage, data.params.pace);
+        $("rate").title = phaseSummary(data);
+        Array.from($("phase-nav").children).forEach((btn,j) => btn.setAttribute("aria-current", i === j ? "step" : "false"));
+      }
+    }
     const start = data.params.warmup;
     t += start;
     if (data.trace && data.params.alpha_mode !== "fixed") displayAlpha(data.trace, t);
@@ -794,6 +842,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     draw,
     apply(raw) {
       data = raw;
+      data.stage = -1;
       $("settings").disabled = false;
       const cfg = data.params;
       $("batch-name").textContent = (cfg.synthetic ? "模拟对话" : "ConvFinQA · 427 轮题库") + " · " + cfg.seed;
@@ -830,7 +879,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
         " · 思考另计 · " +
         (cfg.cache ? "前缀缓存" : "冷启动");
       updatePools(cfg.cards);
-      $("rate").textContent = cfg.pace ? data.rate.toFixed(2)+" 对话/秒 · "+data.stats.call_rate.toFixed(2)+" 调用/秒" : cfg.fixed ? fmt(cfg.users) + " 并发 · 完成即补入" : levelName(cfg.users) + " · " + data.rate.toFixed(2) + " 项 / 秒";
+      if (!cfg.wave) $("rate").textContent = cfg.pace ? data.rate.toFixed(2)+" 对话/秒 · "+data.stats.call_rate.toFixed(2)+" 调用/秒" : cfg.fixed ? fmt(cfg.users) + " 并发 · 完成即补入" : levelName(cfg.users) + " · " + data.rate.toFixed(2) + " 项 / 秒";
     },
   };
 }

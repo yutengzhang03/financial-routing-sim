@@ -58,6 +58,7 @@ class Next:
 @dataclass
 class Record:
     start: Start
+    paused: float = 0.0
     reading: float = 0.0
     thinking: float = 0.0
     typing: float = 0.0
@@ -85,6 +86,10 @@ class HumanClock(OnlineClock):
         thinking = self.pace.think_s * who.rng.lognormvariate(-0.125, 0.5)
         return typing, thinking
 
+    # The standard lab experiment keeps a constant population. The W3 demo
+    # may inject a schedule for temporary absences, in simulated seconds.
+    offline_time = None
+
     def start_task(self, who, at, first=False):
         assert not who.active
         grp = who.rng.choices(range(3), weights=self.mix)[0]
@@ -92,6 +97,8 @@ class HumanClock(OnlineClock):
         typing, thinking = self.compose(who, k, 0)
         idle = 0 if first else self.pace.idle_s * who.rng.expovariate(1)
         when = at + idle + typing + thinking
+        if self.offline_time:
+            when += self.offline_time(who.user, at, when, self.warmup, self.stop)
         if when >= self.stop:
             return
         tid = who.seq * 65536 + who.user
@@ -167,7 +174,12 @@ class HumanClock(OnlineClock):
             rec.thinking += thinking
             if self.cfg.cache and not review and not c.retry:
                 self.pools[c.model][c.replica].cache = (c, now, 0)
-            self.push(now + read + typing + thinking, None, Next(c))
+            ready = now + read + typing + thinking
+            if self.offline_time:
+                pause = self.offline_time(who.user, now, ready, self.warmup, self.stop)
+                rec.paused += pause
+                ready += pause
+            self.push(ready, None, Next(c))
         else:
             # Count completions in real time and score the entire arrival cohort separately.
             if self.warmup <= now < self.stop:
@@ -183,6 +195,7 @@ class HumanClock(OnlineClock):
                     abs(
                         elapsed
                         - machine
+                        - rec.paused
                         - (rec.reading - read)
                         - (rec.typing - rec.start.typing)
                         - (rec.thinking - rec.start.thinking)
@@ -310,8 +323,9 @@ if __name__ == "__main__":
     main()
 
 
-def interactive(cfg, opt, people, pace, seed, mix, warmup):
+def interactive(cfg, opt, people, pace, seed, mix, warmup, *, offline_time=None):
     clock = HumanClock(cfg, opt, seed, PACES[pace], warmup, cfg.horizon, mix)
+    clock.offline_time = offline_time
     return interactive_payload(clock, people)
 
 

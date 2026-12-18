@@ -1,5 +1,5 @@
 import { setupDistribution, showQuality } from "./distribution.js";
-import { createCluster } from "./cluster.js";
+import { createCluster, phaseNames } from "./cluster.js";
 
 const $ = (id) => document.getElementById(id);
 const icons = {
@@ -72,7 +72,22 @@ function controls() {
   $("speed").value = clock.speed;
   $("end").textContent = clock.duration.toFixed(2) + "s";
   $("loop").setAttribute("aria-pressed", clock.loop);
-  const warm = cluster.summary()?.params.warmup || 0;
+  const replay = cluster.summary();
+  const nav = $("phase-nav");
+  nav.replaceChildren();
+  nav.hidden = !replay?.phases.length;
+  if (!nav.hidden) {
+    replay.phases.forEach((phase, i) => {
+      const button = document.createElement("button");
+      button.textContent = phaseNames[i] + " " + phase.start + "–" + phase.end + "s";
+      button.title = "跳转到第 " + phase.start + " 秒";
+      button.onclick = () => seek(phase.start, playing);
+      nav.append(button);
+    });
+    $("caption").textContent = replay.params.pace ? "系统耗时不含用户读写与离线时间。" : "阶段切换时保留队列和缓存。";
+    return;
+  }
+  const warm = replay?.params.warmup || 0;
   $("caption").textContent = (warm ? `已预热 ${warm} 秒，保留在途任务。` : "从空集群开始。") +
     (cluster.summary()?.params.pace ? "显示整段的系统耗时，扣除用户阅读、思考和输入。流量取回放期均值。" : "均耗时按最近 60 秒完成的任务计算，悬停可看累计均值。");
 }
@@ -133,12 +148,13 @@ async function loadCluster(startPlaying = playing, delay = 0) {
     if (id !== loadId) return;
     const data = await cluster.load();
     if (id !== loadId) return;
+    const switchWave = Boolean(cluster.summary()?.params.wave) !== Boolean(data.params.wave);
     cluster.apply(data);
     $("charts").disabled = false;
 
     $("loading").hidden = true;
     $("cluster").removeAttribute("aria-busy");
-    if (clock.duration !== data.horizon) {
+    if (switchWave || clock.duration !== data.horizon) {
       clock.time = 0;
     }
     clock.duration = data.horizon;

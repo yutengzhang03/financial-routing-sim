@@ -2281,3 +2281,13 @@ td {
   #alpha-control {grid-column:1/-1;gap:14px}
   #alpha-slider, #alpha-trend {width:100px}
 }
+
+#phase-nav {display:flex; gap:clamp(8px,1.6vw,24px); align-items:center}
+#phase-nav button {padding:3px 0;font:inherit; font-variant-numeric:tabular-nums; color:var(--muted)}
+#phase-nav button[aria-current="step"], #phase-nav button:hover {color:var(--mint)}
+#phase-nav button[aria-current="step"] {font-weight:600}
+#phase-nav:not([hidden]) + #caption {margin-right:auto; margin-left:12px}
+#cluster[aria-busy] #phase-nav {pointer-events:none}
+#phase-info {color:var(--mint);font-size:13px;line-height:1.6}
+@media(max-width:900px){#phase-nav:not([hidden]) + #caption {display:none}}
+@media(max-width:560px){footer:has(#phase-nav:not([hidden])) {flex-wrap:wrap} #phase-nav {width:100%;justify-content:space-between;gap:3px}}

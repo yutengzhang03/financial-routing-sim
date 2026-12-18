@@ -11,10 +11,10 @@ from week2.switch.hardware import model_table
 from week2.lengths import guide
 from week2.switch import distribution
 from week2.switch.verification import defaults as model_defaults, DEFAULT_TARGET
-from .web import generate as predict
+from .web import generate as predict, rules
 from week2.switch.policy import Config
 from week2.switch.mix import CARDS
-from week2.switch.web import generate, defaults
+from week2.switch.web import defaults
 
 ROOT = Path(__file__).parent
 W3_RESULTS = ROOT.parent / "results"
@@ -48,7 +48,7 @@ FILES = {
 class ReplayHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         handlers = {
-            "/simulate": generate,
+            "/simulate": rules,
             "/predict": predict,
         }
         if self.path not in handlers:

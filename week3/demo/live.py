@@ -2,7 +2,7 @@
 
 from random import Random
 from week2.predict.engine import OnlineClock, Session, check_capacity
-from week2.switch.conversation import incoming
+from .traffic import dialogue_stream, offline_time
 from week2.switch.pressure import Feedback
 from week3.alpha.policy import choose_dynamic
 from week3.lab.people import HumanClock, PACES, interactive_payload
@@ -55,11 +55,13 @@ class ConcurrencyReplay(Feedback, TrafficReplay):
     pass
 
 
-def dynamic_run(cfg, opt, users, seed, mix, warmup, fixed, pace, mode):
+def dynamic_run(cfg, opt, users, seed, mix, warmup, fixed, pace, mode, wave=False):
     if pace:
         clock = PeopleReplay(
             cfg, opt, seed, PACES[pace], warmup, cfg.horizon, mix, mode=mode
         )
+        if wave:
+            clock.offline_time = offline_time
         return (*interactive_payload(clock, users), clock.trace)
 
     check_capacity(cfg)
@@ -69,7 +71,7 @@ def dynamic_run(cfg, opt, users, seed, mix, warmup, fixed, pace, mode):
         plans, calls = clock.start(users, seed, mix)
         tasks = [t for t, _ in plans]
     else:
-        tasks = incoming(users, seed, cfg.horizon, mix, cfg.synthetic)
+        tasks = dialogue_stream(users, seed, cfg, mix, warmup, wave)
         for task in tasks:
             clock.begin(task)
         clock.run([(t, [t]) for t in tasks])
