@@ -67,7 +67,7 @@ const sourceNotes = {
   keyword:"按关键词估计每轮难度，再从达标方案中选出预计耗时最短的一个。",
   simulated:policies.predict,
 };
-const defaults = { synthetic:false, historical:false, seed:newSeed(), regenerate: null, local: true, tuned: 3, users: loads.near, fixed: false, input: null, visible: null, horizon: 180, warmup: 180, gap: 1, cache: true, mix: [39, 33, 28], target: null };
+const defaults = { synthetic:false, historical:false, seed:newSeed(), regenerate: null, local: true, tuned: 3, users: loads.near, fixed: false, input: null, visible: null, horizon: 90, warmup: 180, gap: 1, cache: true, mix: [39, 33, 28], target: null };
 const field = (k) => $(k === "cache" ? "warm" : k);
 const editable = Object.keys(defaults).filter(k => !["mix","fixed","local","target"].includes(k));
 const baseCards = tiers.map((tier) => tier.cards);

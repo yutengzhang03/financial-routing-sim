@@ -2291,3 +2291,12 @@ td {
 #phase-info {color:var(--mint);font-size:13px;line-height:1.6}
 @media(max-width:900px){#phase-nav:not([hidden]) + #caption {display:none}}
 @media(max-width:560px){footer:has(#phase-nav:not([hidden])) {flex-wrap:wrap} #phase-nav {width:100%;justify-content:space-between;gap:3px}}
+
+@media (max-width: 480px) {
+  .player {gap: 6px; padding-inline: 8px}
+  .player #speed {font-size: 11px; width: 95px; padding-inline: 3px}
+  .player .time {gap: 4px}
+}
+@media (max-width: 380px) {
+  .player .time span {display: none}
+}
