@@ -7,11 +7,17 @@ OPEN = (945, 240, 800)  # New dialogues per minute, not individual calls.
 PEOPLE = (4000, 800, 3200)
 
 
+def boundaries(horizon):
+    # 4:3:5 gives the trailing 60-second window time to recover after the trough.
+    return (0, horizon // 3, horizon * 7 // 12, horizon)
+
+
 def stages(wave, people, horizon):
     if not wave:
         return []
+    limits = boundaries(horizon)
     return [
-        dict(start=i * horizon // 3, end=(i + 1) * horizon // 3, count=count)
+        dict(start=limits[i], end=limits[i + 1], count=count)
         for i, count in enumerate(PEOPLE if people else OPEN)
     ]
 
@@ -47,9 +53,9 @@ def offline_time(user, start, ready, warmup, stop):
     """Only pause users' clocks. Submitted calls keep running and KV ages."""
     if user < PEOPLE[1]:
         return 0.0
-    third = (stop - warmup) / 3
-    leave = warmup + third
-    resume = warmup + 2 * third if user < PEOPLE[2] else stop
+    _, low, mid, _ = boundaries(stop - warmup)
+    leave = warmup + low
+    resume = warmup + mid if user < PEOPLE[2] else stop
     if ready < leave or start >= resume:
         return 0.0
     return resume - max(start, leave)

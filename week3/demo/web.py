@@ -136,7 +136,7 @@ def generate(params, *, rule=False):
         if type(v) is not int or not lo <= v <= hi:
             raise ValueError("参数超出支持范围")
     if (not rule and params["target"] not in TARGETS) or params["horizon"] not in (
-        (180, 360, 600) if wave else (90, 120, 180, 600)
+        (120, 180, 240, 600) if wave else (90, 120, 180, 600)
     ):
         raise ValueError("请选择可用的质量门槛和时长")
     warmup, profile = replay_settings(params)

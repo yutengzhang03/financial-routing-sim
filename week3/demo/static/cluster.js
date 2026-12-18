@@ -314,7 +314,8 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   const custom = new Option("自定义", "");
   custom.disabled = true;
   levelPicker.add(custom);
-  let waveHorizon = 360;
+  const defaultWaveHorizon = 240;
+  let waveHorizon = defaultWaveHorizon;
   const isWave = () => load === "heavy" && !settings.fixed;
   let load = "near",
     data;
@@ -354,11 +355,11 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   const mixSlider = allocationControl(() => {}, true);
   let presets;
   let draft, initial;
-  function restoreForm(config, reference) {
+  function restoreForm(config, reference, reset = false) {
     const wave = isWave();
-    draft = { ...config, horizon: wave ? waveHorizon : config.horizon };
+    draft = { ...config, horizon: wave ? (reset ? defaultWaveHorizon : waveHorizon) : config.horizon };
     for (const option of $("horizon").options) {
-      option.hidden = wave ? +option.value < 180 : +option.value === 360;
+      option.hidden = wave ? +option.value < 120 : +option.value === 240;
       option.disabled = option.hidden;
     }
     $("phase-info").hidden = !wave;
@@ -452,7 +453,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   };
   $("tune").onreset = (e) => {
     e.preventDefault();
-    restoreForm({ ...defaults, seed: settings.seed, fixed: settings.fixed, pace:settings.pace ? "normal":null, users: presetsFor(settings)[isWave() ? "near" : load] }, presets[isWave() ? "near" : load]);
+    restoreForm({ ...defaults, seed: settings.seed, fixed: settings.fixed, pace:settings.pace ? "normal":null, users: presetsFor(settings)[isWave() ? "near" : load] }, presets[isWave() ? "near" : load], true);
   };
   $("tune").onsubmit = (e) => {
     e.preventDefault();
@@ -478,7 +479,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     for (const b of loadButtons) {
       if (b.dataset.load === "heavy" && !settings.fixed) {
         b.textContent = "分时流量";
-        b.title = "高峰 → 低峰 → 中流量，各占回放的三分之一";
+        b.title = "高峰 → 低峰 → 中流量，时长比例为 4 : 3 : 5";
         b.setAttribute("aria-pressed", isWave());
         continue;
       }
