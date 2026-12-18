@@ -11,7 +11,6 @@ from week2.switch.hardware import allocation
 from week2.switch.distribution import distribution, answer_means
 from week2.switch.verification import RATE_FIELDS, replay_settings
 from week2.switch.policy import Config, POLICIES, SETTINGS
-from week2.switch.web import generate as constant_rule
 from week2.switch.engine import simulate as simulate_rule
 from .traffic import dialogue_stream, offline_time, stages
 from week2.predict.engine import Options, simulate
@@ -24,11 +23,7 @@ TARGETS = tuple(range(90, 100))
 
 
 def rules(params):
-    if not isinstance(params, dict) or "wave" not in params:
-        return constant_rule(params)
-    if params["wave"] is False:
-        return constant_rule({k: v for k, v in params.items() if k != "wave"})
-    if any(
+    if not isinstance(params, dict) or any(
         k in params
         for k in (
             "target",
@@ -136,7 +131,7 @@ def generate(params, *, rule=False):
         if type(v) is not int or not lo <= v <= hi:
             raise ValueError("参数超出支持范围")
     if (not rule and params["target"] not in TARGETS) or params["horizon"] not in (
-        (120, 180, 240, 600) if wave else (90, 120, 180, 600)
+        (40, 60, 90, 120, 180, 240, 600) if wave else (30, 60, 90, 120, 180, 600)
     ):
         raise ValueError("请选择可用的质量门槛和时长")
     warmup, profile = replay_settings(params)
@@ -162,7 +157,7 @@ def generate(params, *, rule=False):
         cfg = replace(cfg, policy=params["policy"], gap=params["gap"])
         if cfg.policy in ("H", "M", "L") and not cfg.layout[cfg.policy]:
             raise ValueError("该模型池没有 GPU，请先分配显卡。")
-        return replay(users, cfg, None, mix, False, seed, warmup, wave=wave)
+        return replay(users, cfg, None, mix, load_mode(params), seed, warmup, wave=wave)
 
     from week3.router import MODES, latency
 
@@ -213,7 +208,9 @@ def replay(
     totals = None
     trace = []
     phases = stages(wave, bool(pace), cfg.horizon - warmup)
-    if opt is None:
+    if opt is None and fixed:
+        tasks, _, calls, metrics = replay_data(cfg, users, seed, mix)
+    elif opt is None:
         tasks = dialogue_stream(users, seed, cfg, mix, warmup, wave)
         metrics, _, calls = simulate_rule(tasks, seed, cfg, trace=True)
     elif mode in DYNAMIC:

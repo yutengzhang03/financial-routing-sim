@@ -8,7 +8,7 @@ PEOPLE = (4000, 800, 3200)
 
 
 def boundaries(horizon):
-    # 4:3:5 gives the trailing 60-second window time to recover after the trough.
+    # Keep the trough shorter. Integer boundaries also drive user pauses.
     return (0, horizon // 3, horizon * 7 // 12, horizon)
 
 

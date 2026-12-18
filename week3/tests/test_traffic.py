@@ -42,6 +42,9 @@ class TestTraffic(unittest.TestCase):
 
     def test_short_phases(self):
         for length, ends in [
+            (40, [13, 23, 40]),
+            (60, [20, 35, 60]),
+            (90, [30, 52, 90]),
             (120, [40, 70, 120]),
             (180, [60, 105, 180]),
             (240, [80, 140, 240]),
@@ -54,6 +57,51 @@ class TestTraffic(unittest.TestCase):
             self.assertEqual(
                 offline_time(800, 0, ends[0], 0, length), ends[1] - ends[0]
             )
+
+    def test_short_demo_horizons(self):
+        args = dict(
+            users=60,
+            cards=[36, 10, 2],
+            gap=1,
+            cache=True,
+            seed=301,
+            input=None,
+            visible=None,
+            warmup=0,
+            optimized=True,
+            refined=True,
+        )
+        for fixed in (False, True):
+            for f, policy in [
+                (rules, dict(policy="joint")),
+                (generate, dict(policy="predict", target=95, alpha_mode="boost")),
+            ]:
+                x = json.loads(
+                    gzip.decompress(f(dict(args, **policy, horizon=30, fixed=fixed)))
+                )
+                self.assertEqual((x["horizon"], x["fixed"]), (30, fixed))
+                self.assertTrue(x["calls"])
+                self.assertLessEqual(max(c[5] for c in x["calls"]), 30e6)
+        for pace in [None, "normal"]:
+            x = json.loads(
+                gzip.decompress(
+                    generate(
+                        dict(
+                            args,
+                            policy="predict",
+                            router="luna",
+                            alpha_mode="boost",
+                            target=95,
+                            pace=pace,
+                            wave=True,
+                            horizon=40,
+                        )
+                    )
+                )
+            )
+            self.assertEqual(x["horizon"], 40)
+            self.assertEqual([p["end"] for p in x["phases"]], [13, 23, 40])
+            self.assertLessEqual(max(c[5] for c in x["calls"]), 40e6)
 
     def test_presets_and_pairing(self):
         args = dict(

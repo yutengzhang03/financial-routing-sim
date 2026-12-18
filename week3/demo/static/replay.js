@@ -52,8 +52,8 @@ export function particle(ctx, x, y, tone, r = 3) {
 
 const fmt = (n) => n.toLocaleString("en-US");
 const stat = (label, value) => '<div class="stat"><small>' + label + "</small><b>" + value + "</b></div>";
-const playbackSpeeds = { regular: 3, wave: 6 };
-const clock = { time: 0, duration: 90, speed: playbackSpeeds.regular, loop: false };
+const clock = { time: 0, duration: 30, speed: 1, loop: false };
+const playbackSpeeds = { regular: 1, wave: 0.5 };
 let playing=false,last=0,held=0,loadId=0;
 const cluster = createCluster({ surface, particle, stat, fmt, change: loadCluster, redraw: draw });
 
@@ -67,12 +67,9 @@ function playback(on) {
 }
 
 function controls() {
-  // Keep the timeline and the rolling window in simulation seconds.
-  $("speed").replaceChildren(...[0.25, 0.5, 1, 2, 3, 4, 6, 8].map(n => {
-    const seconds = Number((clock.duration / n).toFixed(1));
-    return new Option(n + "× · " + seconds + " 秒", n);
-  }));
-  $("speed").title = "播放倍速及播完一轮所需时间";
+  $("speed").innerHTML = [0.25, 0.5, 1, 2, 4, 8]
+    .map((n) => '<option value="' + n + '">' + n + "×</option>")
+    .join("");
   $("speed").value = clock.speed;
   $("end").textContent = clock.duration.toFixed(2) + "s";
   $("loop").setAttribute("aria-pressed", clock.loop);

@@ -67,7 +67,7 @@ const sourceNotes = {
   keyword:"按关键词估计每轮难度，再从达标方案中选出预计耗时最短的一个。",
   simulated:policies.predict,
 };
-const defaults = { synthetic:false, historical:false, seed:newSeed(), regenerate: null, local: true, tuned: 3, users: loads.near, fixed: false, input: null, visible: null, horizon: 90, warmup: 180, gap: 1, cache: true, mix: [39, 33, 28], target: null };
+const defaults = { synthetic:false, historical:false, seed:newSeed(), regenerate: null, local: true, tuned: 3, users: loads.near, fixed: false, input: null, visible: null, horizon: 30, warmup: 180, gap: 1, cache: true, mix: [39, 33, 28], target: null };
 const field = (k) => $(k === "cache" ? "warm" : k);
 const editable = Object.keys(defaults).filter(k => !["mix","fixed","local","target"].includes(k));
 const baseCards = tiers.map((tier) => tier.cards);
@@ -314,7 +314,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
   const custom = new Option("自定义", "");
   custom.disabled = true;
   levelPicker.add(custom);
-  const waveDefaults = {horizon: 240, warmup: 300};
+  const waveDefaults = {horizon: 40, warmup: 300};
   const waveTiming = {...waveDefaults};
   const isWave = () => load === "heavy" && !settings.fixed;
   let load = "near",
@@ -359,7 +359,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     const wave = isWave();
     draft = wave ? {...config, ...(reset ? waveDefaults : waveTiming)} : {...config};
     for (const option of $("horizon").options) {
-      option.hidden = wave ? +option.value < 120 : +option.value === 240;
+      option.hidden = wave ? +option.value === 30 : [40, 240].includes(+option.value);
       option.disabled = option.hidden;
     }
     $("phase-info").hidden = !wave;
