@@ -1,0 +1,178 @@
+% !TeX program = xelatex
+% XeLaTeX, TeX Live 2026. No external files required.
+\documentclass[UTF8,zihao=-4,fontset=fandol,a4paper]{ctexart}
+\usepackage[left=22mm,right=22mm,top=23mm,bottom=22mm,headheight=15pt,headsep=8mm,footskip=11mm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,tabularx,fancyhdr}
+\usepackage[table]{xcolor}
+\definecolor{navy}{HTML}{102D44}
+\definecolor{teal}{HTML}{00776D}
+\definecolor{muted}{HTML}{466176}
+\definecolor{foam}{HTML}{E6F5F2}
+\usepackage[unicode,colorlinks=true,urlcolor=teal,linkcolor=teal,pdftitle={多轮财报问答中的集群边际延迟与模型路由}]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\linespread{1.16}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small\sffamily\color{teal}\bfseries W3\quad 金融大模型路由}
+\fancyhead[R]{\small\sffamily\color{muted}多轮财报问答\quad / \quad 计算实验}
+\fancyfoot[L]{\small\sffamily\color{muted}ConvFinQA\quad / \quad 48 张 H100 集群仿真}
+\fancyfoot[R]{\sffamily\color{teal}\bfseries\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\newcommand{\topic}[2]{{\sffamily\color{teal}\bfseries #1}\par
+{\fontsize{20}{27}\selectfont\sffamily\bfseries\color{navy}#2}\par\vspace{3pt}}
+\newcommand{\subt}[1]{\par\vspace{5pt}{\sffamily\bfseries\color{teal}\large #1}\par\nobreak}
+\newcommand{\tinymsg}[1]{\par{\small\color{muted}#1\par}}
+\newcommand{\key}[1]{{\sffamily\bfseries\color{teal}#1}}
+\newcommand{\tabhead}{\rowcolor{navy}\color{white}}
+\newcommand{\hcell}[1]{\textcolor{white}{\sffamily\bfseries #1}}
+\newcommand{\src}[2]{\href{https://github.com/yutengzhang03/financial-routing-sim/blob/c84c4d8/#1}{#2}}
+\newcommand{\reporef}[2]{\src{week3/lab/results/#1}{#2}}
+\renewcommand{\arraystretch}{1.38}
+\setlength{\tabcolsep}{5pt}
+\newcommand{\E}{\mathbb E}
+\newcommand{\A}{\mathcal A_i}
+\newcommand{\T}{\widehat T_i}
+\newcommand{\D}{\widehat D_i}
+\newcommand{\pr}{\mathrm{pre}}
+\newcommand{\re}{\mathrm{retry}}
+\newcommand{\dec}{\mathrm{dec}}
+\newcommand{\ct}{\mathrm{ctrl}}
+\newcommand{\qa}{\mathrm{queue}}
+\newcommand{\marg}{\mathrm{marg}}
+\newcolumntype{Y}{>{\raggedleft\arraybackslash}X}
+\begin{document}\color{navy}
+\raggedbottom
+\topic{01\quad 研究问题与决策模型}{多轮财报问答中的集群边际延迟与模型路由}
+一个财报问题进入正在解码的批次后，其他用户也要等它处理输入。若调度器只比较新请求自身的完成时间，就会遗漏这部分代价。本周在原有模型与思考档位选择中加入同批额外等待，检验它能否缩短整段对话的平均系统耗时。
+
+\key{主要结果}\quad 八种路由器的真实预测分别在三档负载、五个种子下回放。计入同批延迟后，120 组配对的平均完成时间均缩短，三档流量分别节省 0.927、0.649 和 0.509 秒。直接提供真实难度时，平均完成时间没有进一步缩短。
+
+\subt{一个动作同时指定模型和思考档位}
+第 $i$ 轮到来时，调度器观察问题、对话历史、当前批量、排队请求和缓存状态 $s_i$。动作 $a=(m,e)$ 指定模型 $m$ 与思考档位 $e$。七种路由器提供难度概率 $b_i(d)$，以仿真能力表 $q_{a,d}$ 估计本轮在上游正确时的条件答对率。RouteFM 直接提供十档估计。
+\begin{equation}
+\widehat p_i(a)=\sum_{d\in\{\text{简单、中等、困难}\}} b_i(d)\,q_{a,d},
+\qquad \A=\{a:\widehat p_i(a)\geq q_{\min}\}.
+\end{equation}
+所有策略使用相同质量要求。若集合为空，保留预计答对率最高的动作。主实验未触发此回退。沿用模型时优先复用原副本，切换时选择运行与等待请求合计最少的目标副本。
+
+\subt{基线估计当前请求何时完成}
+记 $L_i$ 为输入长度，$K_i$ 为预计可复用的前缀长度，$v_m$ 为预填充吞吐，$\ell_i$ 为首个 Token 后预计还要解码的步数。调度与跨池传输计入 $t_{\ct}$，$\widehat W_i$ 为入批等待，$\tau_m$ 为给定预计批量 $B$ 和上下文 $\bar L$ 时的单步解码时间。
+\begin{align}
+\widehat t_i(a)&=t_{\ct}(a)+\widehat W_i(a)
+ +\frac{L_i-K_i}{v_m}+\ell_i\,\tau_m(B,\bar L),\\
+\T(a)&=\widehat t_i(a)+\rho\,\widehat t_i^{\,\re}(a),
+\qquad a_{\mathrm{self}}=\arg\min_{a\in\A}\T(a).
+\end{align}
+每轮最多重新生成一次，模拟用户以概率 $\rho$ 主动触发，沿用同一动作并按冷缓存估时。原策略已经计算本轮排队。下页推导额外加入的同批延迟。
+\subt{仿真中的候选模型与硬件分配}
+\begin{tabularx}{\linewidth}{lYYYY}
+\tabhead\hcell{模型}&\hcell{卡数}&\hcell{副本数}&\hcell{单副本并发}&\hcell{可选档位}\\
+DeepSeek-V4-Flash &36&9&24&3\\
+\rowcolor{foam}Qwen4-35B-A3B &10&10&32&4\\
+Qwen3.5-4B &2&2&48&3\\
+\bottomrule
+\end{tabularx}\par
+\tinymsg{表中容量和并发均为仿真假设，未使用生产集群测量值。}
+\tinymsg{方法与实现\quad \src{week2/predict/solver.py}{候选动作及答对率} \quad \src{week2/predict/engine.py}{执行时间与缓存估算} \quad \src{week3/router.py}{八种路由器的输入}}
+\newpage
+
+\topic{02\quad 方法与理论}{把同批请求的时间损失计入一次决策}
+\subt{从平均完成时间到边际代价}
+固定 $N$ 段对话，令 $C_k$ 为完成时刻、$A_k$ 为发起时刻。最小化平均系统耗时等价于最小化 $\sum_{k=1}^{N}(C_k-A_k)$。考虑当前轮的一次调度决策。令 $S_i$ 为预计会与新请求共同执行的请求集合，$T_j^{+a}$ 和 $T_j^0$ 分别表示加入和不加入动作 $a$ 时，已有请求 $j$ 的剩余完成时间。只保留当前轮及同批请求的影响，局部增量为
+\begin{equation}
+\Delta_i(a)=\E\!\left[T_i(a)+
+  \sum_{j\in S_i}\!\left(T_j^{+a}-T_j^0\right)\,\middle|\,s_i\right].
+\end{equation}
+对同一决策，已有请求的基准时间不随候选动作变化。用可观察量近似额外延迟，并用无量纲权重 $\alpha$ 调节两种时间的相对重要性，得到本周的选模规则。
+\begin{equation}
+\color{teal}\boxed{\displaystyle
+a_i^\star=\arg\min_{a\in\A}\bigl\{\T(a)+\alpha\,\D(a)\bigr\}.}
+\end{equation}
+$\alpha=0$ 回到自身期望耗时，$\alpha=1$ 对自身与同批的每秒延迟等权。该近似忽略未来到达与追问形成的连锁效应，不能据此证明整场全局最优。
+
+\subt{同批延迟如何计算}
+设 $n=|S_i|$，$r_j$ 是请求 $j$ 的预计剩余步数，$t_{\pr}=(L_i-K_i)/v_m$。新增预填充会占用同一副本的处理时间。批量增大还可能增加每个共同解码步的耗时。
+\begin{align}
+d_i(a)&\approx
+\underbrace{n\,t_{\pr}}_{\text{预填充占用}}
++\underbrace{[\tau_{n+1}-\tau_n]_+\sum_{j\in S_i}\min(\ell_i,r_j)}_{\text{重叠解码期间的额外等待}},\\
+\D(a)&=d_i(a)+\rho\,d_i^{\,\re}(a),\qquad [x]_+=\max(x,0).
+\end{align}
+$\tau_n$ 与 $\tau_{n+1}$ 分别按插入前后的批量及平均上下文估算。满批时结合队首和现有请求的预计剩余量，保留最多 $B_{\max}-1$ 个可能共存的请求。$\D$ 只用于选模，回放仍由事件时钟计时，避免重复计算延迟。
+
+\subt{其他对照策略}
+最短队列比较等待人数 $Q_m$，最低负载比较 $(Q_m+B_m)/B_{m,\max}$，其中 $B_m$ 为运行数。两者与随机策略均先选可行模型，再选该模型预计最快的可行档位。
+\subt{一个选模算例}
+假设 A 自身用 5 秒，同批合计多等 4 秒。B 自身用 6 秒，同批只多等 0.5 秒。两者目标值分别为 $5+4\alpha$ 与 $6+0.5\alpha$。当 $\alpha>2/7$ 时，调度器选择 B。取 $\alpha=1$，当前请求多用 1 秒，同批其他请求合计少等 3.5 秒，净节省 2.5 秒。
+\tinymsg{计算依据\quad \src{week3/lab/external.py}{同批干扰估算} \quad \src{week2/switch/engine.py}{连续组批事件时钟} \quad \src{week3/lab/ideal.py}{调度策略对照}}
+\newpage
+\topic{03\quad 主实验}{八种路由器在相同任务流上的配对结果}
+\textbf{实验设置}\quad ConvFinQA 提供 120 段财报对话、427 轮问题。按第一页的配置固定模型与硬件。统一按 8 毫秒计入路由耗时，$\rho=3\%$。只有路由预测来自实际调用或本地推理。执行模型的答题结果与集群时间均由仿真生成。
+
+每组持续提交 180 秒并追踪至完成。两策略共用任务、到达时刻与随机种子，只改变 $\alpha$。每段系统耗时包含所有轮次的等待、处理和重答，不含用户阅读和输入。正确性按末轮判定，保留前序错误传播。先按组求均值，再对路由器与种子等权平均。
+
+\subt{把同批代价的权重从 0 调到 1}
+\par\begin{tabularx}{\linewidth}{lYYYYY}
+\tabhead\hcell{新对话/秒}&\hcell{原耗时}&\hcell{新耗时}&\hcell{节省（秒）}&\hcell{排队变化}&\hcell{准确率变化}\\
+7.5 &15.033&14.106&0.927&$-0.0004$&$+0.118$\\
+\rowcolor{foam}13.33 &28.165&27.515&0.649&$+0.0560$&$+0.104$\\
+15 &35.140&34.631&0.509&$+0.0179$&$+0.096$\\
+\bottomrule
+\end{tabularx}\par
+\tinymsg{表 1\quad 原始预测，时间单位为秒/段，准确率变化单位为百分点。差值按未舍入值计算。}
+
+\key{120 组平均耗时均下降。}每档流量有八种路由器和五个随机种子。每个种子先对八种路由器的配对差取均值，再按五个种子的 $t$ 区间估算，三档节省时间的 95\% 区间依次为 $[0.890,0.963]$、$[0.617,0.681]$ 和 $[0.462,0.556]$ 秒。区间仅反映回放随机性。
+
+\subt{高负载下的时间与准确率}
+\par\begin{tabularx}{\linewidth}{lYYYYY}
+\tabhead\hcell{路由器}&\hcell{原耗时}&\hcell{新耗时}&\hcell{节省}&\hcell{原准确率}&\hcell{新准确率}\\
+Nemotron 8B &23.02&22.64&0.376&85.85\%&86.08\%\\
+GPT-6 Luna &23.73&23.16&0.574&85.17\%&85.34\%\\
+\rowcolor{foam}Decider 1.2 &24.49&24.03&0.452&88.32\%&88.36\%\\
+Decider Flash 1.2 &25.51&24.90&0.610&86.80\%&86.90\%\\
+Drex Max Finance &28.64&28.19&0.449&89.01\%&89.07\%\\
+Jev 1.14 &30.66&30.22&0.445&87.99\%&88.13\%\\
+Joey 1 &58.23&57.57&0.659&90.77\%&90.78\%\\
+RouteFM-BGE &66.84&66.34&0.507&91.27\%&91.28\%\\
+\bottomrule
+\end{tabularx}\par
+\tinymsg{表 2\quad 每秒 15 段新对话，使用原始预测。准确率是整段模拟作答准确率。}
+在 $\alpha=1$ 下，Drex 比 Decider 平均多用 4.15 秒，模拟准确率高 0.71 个百分点。RouteFM 准确率最高，但一段对话需 66.34 秒。这里不含各家 API 的网络时延。
+\tinymsg{数据\quad \reporef{paired.csv}{逐组明细}\quad \reporef{summary.csv}{路由器对照}\quad \reporef{intervals.csv}{配对区间}}
+\newpage
+
+\topic{04\quad 补充实验与适用边界}{哪些因素决定了调度收益？}
+\subt{排队略长，为什么完成更快？}
+先按 79 份财报做五折交叉校准，将每种路由器、每个动作的预测映射到模拟能力表。复用第三页相同的 120 组任务流，计入同批影响后各组均提速，三档平均节省 0.828、0.602 和 0.413 秒。两套对照共享题目和种子，不能视为独立样本。
+
+每秒 13.33 段时，大模型首答占比从 35.3\% 升至 39.5\%。每段排队多 0.044 秒，但后续生成从 30.628 秒降至 29.995 秒，其中其他请求的预填充占用减少约 0.205 秒。
+\[
+\underbrace{\Delta T}_{\text{总耗时}}\simeq
+\underbrace{0.044}_{\text{排队}}-\underbrace{0.012}_{\text{入批至首个 Token}}
+-\underbrace{0.634}_{\text{后续生成}}=-0.602\ \text{秒}.
+\]
+
+\subt{权重越大，收益越高吗？}
+固定答对率和排队预测校准，使用 Decider、Luna、Joey 和 RouteFM。每秒 15 段时，$\alpha=0.25$ 的平均排队最短，$\alpha=1$ 的平均完成时间最短。
+\par\begin{tabularx}{\linewidth}{lYYYYY}
+\tabhead\hcell{同批权重 $\alpha$}&\hcell{0}&\hcell{0.25}&\hcell{0.5}&\hcell{1}&\hcell{2}\\
+累计排队（秒）&7.474&\mbox{\key{7.382}}&7.390&7.538&7.907\\
+整段耗时（秒）&44.175&43.900&43.769&\mbox{\key{43.713}}&43.742\\
+模拟准确率&89.99\%&89.98\%&89.99\%&90.02\%&90.03\%\\
+\bottomrule
+\end{tabularx}\par
+固定 $\alpha=1$，先校准排队，再校准生成。单轮平均绝对误差分别下降约 42.0\% 和 1.5\%，整段耗时却分别多了 0.074 和 0.059 秒。耗时预测更准，未必改变候选排序或缩短整场时间。
+
+\subt{已知真实难度时，局部选择已接近最快}
+每秒 15 段时，最短队列、最低负载、只看自身与计入同批的平均耗时依次为 33.72、27.25、26.04 和 26.08 秒。计入同批后，P95 均值从 57.05 降至 56.43 秒，平均值未改善。
+
+三档流量各抽 100 轮，恢复决策前的集群快照并遍历可行动作，未来请求按原流量继续到达。只看自身的策略有 261 轮选中最快方案，每轮平均多用 12.5 毫秒，相对差距 0.283\%。困难轮仅有大模型两个档位可选。下式只比较当轮损失，不能外推成全局最优差距。
+\[
+\overline R=\frac{1}{300}\sum_{i=1}^{300}\Big(T_i(a_{\mathrm{self}})-\min_{a\in\mathcal A_i}T_i(a)\Big)=0.0125\ \text{秒}.
+\]
+
+\subt{为什么更准确的难度预测未必让用户少等？}
+固定 $\alpha=0$，把模拟分类信号的命中率从 95\% 提至 100\%。高负载下，大模型处理的困难轮次从 83.8\% 升至 100\%，每段平均排队从 0.238 升至 5.649 秒。整段准确率只从 88.38\% 变为 88.47\%。这个结果取决于能力表与副本分配。
+\par\key{结论}\quad 在真实预测回放中，同批代价改善了平均完成时间。建议保留可调权重，同时监测每个模型池的排队、批量与尾延迟。生产收益仍需真实流量和硬件验证。
+\tinymsg{复核\quad \src{week3/lab/README.md}{主实验}\quad \src{week3/lab/QUEUE.md}{排队与权重}\quad \src{week3/lab/DECODE.md}{生成预测}\quad \src{week3/lab/IDEAL.md}{决策分叉}\quad \src{week3/lab/CURVE.md}{难度预测}}
+\end{document}
