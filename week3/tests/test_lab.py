@@ -5,7 +5,7 @@ from unittest import TestCase
 from unittest.mock import patch
 import gzip, json
 from week2.predict.engine import simulate
-from week2.predict.web import generate
+from week3.demo.web import generate
 from week2.switch.policy import BANK
 from week2.switch.mix import workload, CARDS, DEFAULT_MIX
 from week3.lab.calibrate import calibrated, fit, fold_map, report

@@ -2,15 +2,16 @@
 
 在 48 张 H100 的假设环境中，对比大、中、小模型的路由、思考强度、平均耗时和任务准确率。演示运行在本机 CPU 上，不调用外部模型。结果只描述当前仿真假设。
 
-## 运行当前 Demo
+## 本机演示
 
-在仓库根目录使用 Python 3.10 或以上版本运行以下命令。
+在仓库根目录使用 Python 3.10 或以上版本运行。两周可以在不同终端同时启动，按 Ctrl+C 停止对应服务。
 
-```bash
-python3 -m week3
-```
+|演示|启动命令|本机地址|
+|---|---|---|
+|[W2 多步路由](week2/demo/README.md)|`python3 -m week2.demo`|[打开 W2](http://127.0.0.1:8954)|
+|[W3 路由模型对照](week3/demo/README.md)|`python3 -m week3.demo`|[打开 W3](http://127.0.0.1:8955)|
 
-打开 [集群调度](http://127.0.0.1:8954)。默认使用 GPT-6 Luna、校准＋集群调度、高流量和 36 / 10 / 2 卡。可切换至用户交互模式，按人数和节奏模拟请求。按 Ctrl+C 停止服务。
+W3 也支持原命令 `python3 -m week3`。默认使用 GPT-6 Luna、校准＋集群调度、高流量和 36 / 10 / 2 卡。可切换至用户交互模式，按人数和节奏模拟请求。按 Ctrl+C 停止服务。
 
 [第三周汇报 PPT](week3/Week3-多轮财报问答中的八种路由器对比.pptx) · [交互实验汇报](week3/lab/results/index.html) · [实验方法](week3/lab/README.md) · [W3 初版评测](week3/README.md) · [Router 对比图](week3/results/routers.png) · [W2 历史预览](week2/demo/preview/回流预览.mp4)
 

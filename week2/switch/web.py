@@ -8,9 +8,9 @@ from pathlib import Path
 from week2.switch.conversation import parameters, incoming, metadata, MIX
 from week2.switch.pressure import load_mode, replay_data
 from week2.switch.mix import CARDS, DEFAULT_MIX, validate, workload, CLASS
-from week2.demo.custom import allocation
-from week2.demo.distribution import distribution, answer_means
-from week2.demo.verification import RATE_FIELDS, replay_settings, DEFAULT_PERCENT
+from week2.switch.hardware import allocation
+from week2.switch.distribution import distribution, answer_means
+from week2.switch.verification import RATE_FIELDS, replay_settings, DEFAULT_PERCENT
 from .engine import simulate
 from .policy import BANK, POLICIES, SETTINGS, Config, chain, stream
 

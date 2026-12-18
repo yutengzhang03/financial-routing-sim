@@ -6,10 +6,10 @@ import unittest
 from unittest.mock import patch
 from week2.predict.engine import Options, simulate
 from week2.predict.solver import HIGH_ACTIONS
-from week2.predict.web import generate
+from week3.demo.web import generate
 from week2.switch.mix import CARDS, DEFAULT_MIX, workload
 from week2.switch.policy import Config, BANK
-from week2.demo.__main__ import FILES
+from week3.demo.server import FILES
 from week3.router import EXPANDED, load, forecast, latency, validate
 from week3.prepare import partition, report
 from week3.study import OUT, SEEDS

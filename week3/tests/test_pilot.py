@@ -2,8 +2,8 @@ import unittest
 import csv, json, gzip
 from copy import deepcopy
 from collections import Counter
-from week2.demo.__main__ import FILES
-from week2.predict.web import generate
+from week3.demo.server import FILES
+from week3.demo.web import generate
 from week2.switch.policy import BANK
 from week3.router import forecast, latency
 from week3.pilot import load, validate, menu, workload

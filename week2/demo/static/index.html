@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <title>Finroute Studio · W3 路由模型对照</title>
+    <title>Finroute Studio · W2 多步路由</title>
     <link rel="stylesheet" href="/style.css" />
     <link rel="icon" href="data:," />
   </head>
@@ -30,7 +30,6 @@
             <button id="resample" title="生成新一批模拟对话，切换路由策略时保持本批不变" disabled>换一批</button>
             <select id="flow-mode" aria-label="请求模式">
               <option value="open" selected>持续请求</option>
-              <option value="people">用户交互</option>
               <option value="fixed">固定并发压测</option>
             </select>
             <div class="chooser" id="loads">
@@ -86,19 +85,7 @@
                 <option value="H">始终用大模型</option>
               </select></label
             >
-            <label id="router-label">Router
-              <select id="router" aria-label="路由预测来源">
-                <optgroup id="full-options" label="ConvFinQA · 427 轮"></optgroup>
-                <option value="keyword">关键词估计</option>
-                <option value="simulated">模拟预测</option>
-              </select>
-            </label>
-            <select id="variant" aria-label="调度方式">
-              <option value="original">原始路由</option>
-              <option value="calibrated">仅校准</option>
-              <option value="cluster">仅集群调度</option>
-              <option selected value="combined">校准＋集群</option>
-            </select>
+            <span id="decision-rule"></span>
             <span class="rate" id="rate"></span>
             <button id="settings"><i data-icon="sliders"></i>仿真参数</button>
           </div>
@@ -147,10 +134,7 @@
         <h3>任务流量与长度</h3>
         <div class="fields">
           <label id="level-field">流量档位<select id="traffic-level"></select></label>
-          <label id="concurrency-field" hidden><span id="count-label">在途任务数（60–2,400）</span><input id="users" type="number" min="60" max="2400" required /></label>
-          <label id="pace-field" hidden>使用节奏<select id="pace">
-            <option value="fast">快速浏览</option><option value="normal" selected>常规阅读</option><option value="careful">仔细核对</option>
-          </select></label>
+          <label id="concurrency-field" hidden>在途任务数（60–2,400）<input id="users" type="number" min="60" max="2400" required /></label>
           <label
             ><span id="flow-label">每秒新任务（项）</span><input id="request-rate" type="number" min="1" max="40" step="0.01" required
           /></label>
@@ -209,16 +193,25 @@
               <option value="0">原假设</option>
             </select>
           </label>
+          <label id="local-field">首答门槛口径
+            <select id="local">
+              <option value="1">仅评估本步</option>
+              <option value="0">计入上游风险</option>
+            </select>
+          </label>
+          <label id="target-field">首答正确率门槛（%）
+            <select id="target">
+              <option>90</option><option>91</option><option>92</option><option>93</option>
+              <option selected>94</option><option>95</option><option>96</option>
+              <option>97</option><option>98</option><option>99</option>
+            </select>
+          </label>
           <label>回放时长<select id="horizon">
             <option value="90">90 秒</option>
             <option value="120">120 秒</option>
             <option value="180" selected>180 秒</option>
           </select></label>
         </div>
-        <label id="timing-row">路由耗时
-          <select id="historical"><option value="0">统一 8 ms</option><option value="1">历史中位数</option></select>
-          <small id="timing-note"></small>
-        </label>
         <p id="quality-note"></p>
         <div class="actions">
           <label class="risk-setting">预热时长<select id="warmup">
@@ -254,11 +247,9 @@
       <table>
         <tbody id="assumptions"></tbody>
       </table>
-      <h3>路由预测来源</h3>
-      <p id="source-detail"></p>
       <h3>用户对话与难度识别</h3>
       <p>每段 1–8 轮。第二轮可追问或换角度，之后还能回看更早的回答。关联问题有 20% 概率沿用所指轮次的难度，否则按滑块概率抽取。ConvFinQA 只提供输入与前缀长度参考。原题模式按对话平均运算难度分组。</p>
-      <p>仅在选择“模拟预测”时，分类器有 90% 概率识别正确，另两类各 5%。这是场景假设。路由器还会结合问句线索估计难度分布。策略间共享种子，重新播放保留当前批次。</p>
+      <p>模拟分类器有 90% 概率识别正确，另两类各 5%。这是场景假设。路由器还会结合问句线索估计难度分布。策略间共享种子，重新播放保留当前批次。</p>
       <h3>模型生成量 = 回答 + 额外思考</h3>
       <p id="material-note"></p>
       <table id="length-guide"><thead><tr><th>每轮 token</th><th>简单</th><th>中等</th><th>困难</th></tr></thead>
@@ -279,7 +270,7 @@
         <thead><tr><th>模型</th><th>思考强度</th><th>简单</th><th>中等</th><th>困难</th></tr></thead>
         <tbody id="quality-rows"></tbody>
       </table>
-      <p>表中为上游正确时的本步解题率假设。高档优化只调整中小模型的思考预算和解题率，不改变路由优先级。后续步骤仍可能受上游错误影响。整题准确率按最后一问统计。</p>
+      <p>表中为上游正确时的本步解题率假设。高档优化只调整中小模型的思考预算和解题率，不改变路由优先级。两种门槛口径下，依赖错误答案的步骤都会受到影响。整题准确率按最后一问统计。</p>
     </dialog>
     <dialog id="results">
       <div class="dialog-heading">
@@ -288,24 +279,14 @@
       </div>
       <div id="figure-tabs" class="chooser">
         <button aria-pressed="true" data-fig="distribution">当前分流</button>
-        <button data-fig="paired">策略对照</button>
-        <button data-fig="calibration">独立校准</button>
-        <button data-fig="impact">集群调度</button>
-        <button data-fig="people">人数与流量</button>
-        <button data-fig="rhythm">使用节奏</button>
-        <button data-fig="diagnostics">难度判断</button>
-        <button data-fig="luna">Luna 诊断</button>
+        <button data-fig="effort">高档分流</button><button data-fig="dialogues">对话难度</button>
+        <button data-fig="refinement">上版微调</button>
+        <button data-fig="tuning">上版对照</button>
+        <button data-fig="mix">历史负载</button>
+        <button data-fig="prediction">历史策略</button>
+        <button data-fig="frontier">质量门槛</button>
+        <button data-fig="users">固定规则</button><button data-fig="tradeoff">七种策略</button>
       </div>
-      <section id="luna-panel" hidden aria-label="GPT-6 Luna 运算难度诊断">
-        <div class="dist-controls">
-          <b>GPT-6 Luna · 真实 API 判断</b>
-          <div class="chooser" id="luna-modes" role="group" aria-label="评分口径">
-            <button data-mode="reference" aria-pressed="true">累计运算</button>
-            <button data-mode="remaining" aria-pressed="false">本轮新增</button>
-          </div>
-        </div>
-        <div id="luna-readout" aria-live="polite"></div>
-      </section>
       <section id="distribution">
         <div class="dist-controls">
           <span id="dist-scope"></span>
@@ -319,8 +300,8 @@
       </section>
       <img id="figure" hidden alt="任务流量与路由策略对比图" />
       <p id="report-footer" hidden>
-        <span id="report-type"></span>
-        <a href="/combined.pdf" target="_blank">原短回答汇报 ↗</a>
+        <span id="report-type"></span> ·
+        <a href="/combined.pdf" target="_blank">原短回答汇报 ↗</a> ·
         <a href="/brief.pdf" target="_blank">规则简报 ↗</a>
       </p>
     </dialog>
