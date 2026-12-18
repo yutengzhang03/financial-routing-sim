@@ -11,6 +11,29 @@ class AlphaTest(unittest.TestCase):
         cls.rows = [r for m in POLICIES for r in load(OUT / f"{m}.csv")]
         cls.grid = check(cls.rows)
 
+    def test_w2_only(self):
+        from week3.alpha.single import turns, lengths, predictions
+        from week2.baseline.day3 import CASES
+        from week2.switch.policy import BANK
+        from week3.router import forecast
+
+        self.assertEqual({r["dataset"] for r in self.rows}, {"ConvFinQA", "dialogue"})
+        self.assertEqual(len(turns()), 427)
+        self.assertEqual({c for c, _, _ in turns().values()}, set(BANK))
+        snapshot = set(CASES)
+        with lengths():
+            for k, (case, j, step) in turns().items():
+                self.assertEqual(step["parents"], ())
+                for model in "HML":
+                    self.assertEqual(CASES[k, model][0], CASES[case, model][j])
+                self.assertEqual(
+                    predictions("jev", k, 0, step["signal"]),
+                    forecast("jev", case, j, step["signal"]),
+                )
+        self.assertEqual(snapshot, set(CASES))
+        with self.assertRaises(ValueError):
+            run(("unknown", 15, "jev", 301, "boost"))
+
     def test_weight_boundaries(self):
         for n, a in ((0, 0), (1, 0), (2, 0.5), (3, 1), (40, 1)):
             self.assertEqual(weight("ramp", n, False, False, False, 0.5), a)
@@ -22,13 +45,13 @@ class AlphaTest(unittest.TestCase):
         self.assertEqual(weight("boost", 1, False, False, False, 0.05), 0)
 
     def test_matched_grid_and_frozen_baselines(self):
-        self.assertEqual(len(self.grid), 600)
-        self.assertEqual(len(self.rows), 3600)
+        self.assertEqual(len(self.grid), 280)
+        self.assertEqual(len(self.rows), 1680)
         for r in self.rows:
             self.assertTrue(0 <= float(r["alpha"]) <= 2)
             self.assertLessEqual(float(r["zero"]) + float(r["one"]), 1 + 1e-12)
             self.assertAlmostEqual(sum(float(r[m]) for m in "HML"), 1)
-        for multi, n, wins in ((False, 480, 277), (True, 120, 120)):
+        for multi, n, wins in ((False, 160, 97), (True, 120, 120)):
             g = [v for k, v in self.grid.items() if (k[0] == "dialogue") == multi]
             self.assertEqual(len(g), n)
             self.assertEqual(summary(g, "cluster")["wins_vs0"], wins)
@@ -48,7 +71,7 @@ class AlphaTest(unittest.TestCase):
     def test_reproduce_decisions(self):
         for ds, q, m, s, k in [
             ("ConvFinQA", 7.5, "routefm", 301, "ramp"),
-            ("FinQA", 15, "joey", 302, "guard"),
+            ("ConvFinQA", 15, "joey", 302, "guard"),
             ("dialogue", 450, "jev", 301, "boost"),
         ]:
             new = run((ds, q, m, s, k))

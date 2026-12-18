@@ -3,7 +3,7 @@
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import nullcontext
 import csv
-from functools import lru_cache
+from math import ceil
 from itertools import product
 from pathlib import Path
 from statistics import fmean
@@ -18,9 +18,7 @@ from week3.lab.ideal import (
     stream_hash,
     RATES as MULTI,
 )
-from week3.cross.common import DATASETS, read, quant
-from week3.cross.experiment import RATES, stream, lengths
-from week3.cross.measured import predictions
+from .single import RATES, stream, lengths, predictions
 from week3.study import MEASURED
 
 OUT = Path(__file__).parent / "results"
@@ -86,11 +84,6 @@ class Adaptive(IdealClock):
         return result
 
 
-@lru_cache(None)
-def items(ds):
-    return [r for r in read("items.csv") if r["part"] == "eval" and r["dataset"] == ds]
-
-
 def run(job):
     ds, q, router, z, policy = job
     multi = ds == "dialogue"
@@ -98,10 +91,11 @@ def run(job):
     if multi:
         tasks = workload(q, z, HORIZON, DEFAULT_MIX)
     else:
-        rows = items(ds)
-        tasks = stream(rows, "natural", q, z)
+        if ds != "ConvFinQA":
+            raise ValueError(ds)
+        tasks = stream(q, z, HORIZON)
         clock.forecaster = predictions
-    with nullcontext() if multi else lengths(rows):
+    with nullcontext() if multi else lengths():
         clock.run([(t, [t]) for t in tasks])
     calls = clock.released
     last = [clock.sessions[t.id].history[-1] for t in tasks]
@@ -133,7 +127,7 @@ def run(job):
         steps=steps,
         calls=len(calls),
         seconds=fmean(tt),
-        p95=quant(tt),
+        p95=sorted(tt)[ceil(0.95 * n) - 1],
         wait=sum(c.start - c.arrival for c in calls) / n,
         accuracy=fmean(c.correct for c in last),
         tokens=sum(c.output for c in calls) / n,
@@ -145,7 +139,7 @@ def run(job):
 def jobs():
     return [
         (ds, r, m, s, k)
-        for ds in (*DATASETS, "dialogue")
+        for ds in ("ConvFinQA", "dialogue")
         for r in (MULTI if ds == "dialogue" else RATES)
         for s, m, k in product(SEEDS, MEASURED, POLICIES)
     ]

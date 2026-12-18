@@ -2,8 +2,11 @@
 
 from math import asinh
 from matplotlib.colors import LinearSegmentedColormap
-from week3.cross.plot import ink, muted, teal, rust, plt
+from week2.switch.plot import plt
 from .summarize import load, OUT
+
+
+ink, muted, teal, rust = "#102D44", "#536D82", "#00776D", "#B5622B"
 
 
 def main():
@@ -27,7 +30,7 @@ def main():
     f.text(
         0.042,
         0.829,
-        "固定 α = 1 为基准    /    毫秒，正值为节省，负值为增加    /    每档单轮 120 组，多轮 40 组",
+        "固定 α = 1 为基准    /    毫秒，正值为节省，负值为增加    /    单轮与多轮各档均为 40 组",
         size=12,
         color=muted,
     )
@@ -72,7 +75,7 @@ def main():
     f.text(
         0.042,
         0.049,
-        "三个金融题库的单轮回放与 ConvFinQA 多轮回放，共用 8 款 Router 和 5 个种子。耗时来自仿真。",
+        "ConvFinQA 同一批 120 段对话、427 轮问题，共用 8 款 Router 和 5 个种子。耗时来自仿真。",
         size=10.5,
         color=muted,
     )
