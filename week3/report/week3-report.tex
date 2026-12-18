@@ -3,6 +3,20 @@
 % Reproduce the minimum-wait policy, table 1: remove the leading comment marker from
 % the following Python block, run as a separate script with gf2 on PYTHONPATH.
 % Source revision c84c4d8. No external model queries.
+% Figure 2 reproduction, separate Python block, run from gf2:
+% from dataclasses import replace
+% from statistics import fmean
+% from itertools import product
+% from week3.lab.paired import config, workload, DEFAULT_MIX, MEASURED, SEEDS, simulate, options
+% for alpha in (0,.25,.5,1,2):
+%     sample=[]
+%     for name,seed in product(MEASURED,SEEDS):
+%         tasks=workload(900,seed,180,DEFAULT_MIX)
+%         opt=replace(options(name,"original"),external_weight=alpha)
+%         stats,_,calls=simulate(tasks,seed,opt,config(180),finish_all=True)
+%         sample.append((sum(c.start-c.arrival for c in calls)/len(tasks),stats["mean_s"],stats["accuracy"]))
+%     print(alpha,*map(fmean,zip(*sample)))
+% End figure 2. Table 1 code follows.
 % from week3.lab import paired
 % from week3.lab.paired import RATES,SEEDS,MEASURED
 % from week2.predict import engine
@@ -173,71 +187,63 @@ D(a)&=D_{\rm first}+p_{\rm retry}\,D_{\rm retry}.
 \sect{图 1\quad 计入集群边际延迟后，每段节省的时间}
 \begin{center}
 \begin{tikzpicture}
-\begin{axis}[width=.48\linewidth,height=6.8cm,ybar=2pt,bar width=12pt,
+\begin{axis}[width=.48\linewidth,height=6.8cm,ybar,bar width=26pt,
 xmin=.45,xmax=3.55,xtick={1,2,3},xticklabels={7.5,13.33,15},
-ymin=0,ymax=1.16,ytick={0,.25,.5,.75,1},ymajorgrids,title={三档流量的平均节省（秒）},title style={font=\sffamily\small\bfseries},
-xlabel={每秒新对话数},legend image code/.code={\fill[#1] (0cm,-.08cm) rectangle (.26cm,.15cm);},legend columns=1,legend style={at={(.99,.99)},anchor=north east,legend cell align=left},
-nodes near coords,nodes near coords style={font=\sffamily\scriptsize,text=ink,/pgf/number format/.cd,fixed,precision=2,fixed zerofill}]
+ymin=0,ymax=1.15,ytick={0,.25,.5,.75,1},ymajorgrids,title={三档流量的平均节省（秒）},title style={font=\sffamily\small\bfseries},
+xlabel={每秒新对话数},
+nodes near coords,nodes near coords style={font=\sffamily\scriptsize,text=ink,/pgf/number format/.cd,fixed,precision=3,fixed zerofill}]
 \addplot[fill=teal,draw=teal] coordinates {(1,.927) (2,.649) (3,.509)};
-\addplot[fill=blue,draw=blue] coordinates {(1,.828) (2,.602) (3,.413)};
-\legend{原始预测,校准答对率后}
 \end{axis}
 \end{tikzpicture}\hfill
 \begin{tikzpicture}
 \begin{axis}[width=.47\linewidth,height=6.8cm,xbar,bar width=8pt,
 xmin=0,xmax=.87,ymin=.4,ymax=8.6,ytick={1,...,8},xtick={0,.2,.4,.6,.8},
 yticklabels={Nemotron,Jev,Drex,Decider,RouteFM,Luna,Flash,Joey},
-xmajorgrids,xlabel={原始预测，15 段/秒},title={各路由器的平均节省（秒）},
+xmajorgrids,xlabel={每秒 15 段新对话},title={各路由器的平均节省（秒）},
 title style={font=\sffamily\small\bfseries},nodes near coords,
 nodes near coords style={font=\sffamily\scriptsize,text=ink,/pgf/number format/.cd,fixed,precision=3,fixed zerofill}]
 \addplot[fill=teal,draw=teal] coordinates {(.376,1) (.445,2) (.449,3) (.452,4) (.507,5) (.574,6) (.610,7) (.659,8)};
 \end{axis}
 \end{tikzpicture}
 \end{center}
-\hi{两种设置下各有 120/120 组平均耗时下降。}\quad $8$ 种路由器 $\times\,3$ 档流量 $\times\,5$ 个种子。
-\note{校准组每秒 13.33 段时，排队增加 0.044 秒，入批至首个 Token 与后续生成分别节省 0.012、0.634 秒。}
+\hi{120 组配对实验的平均完成时间均缩短。}\quad 8 种路由器 $\times$ 3 档流量 $\times$ 5 个种子。
+\note{每秒 13.33 段时，计入同批延迟后，平均排队时间由 1.923 秒增至 1.979 秒，其他系统耗时减少 0.705 秒。}
 \[
-\text{整段节省时间}=0.012+0.634-0.044=\hi{0.602}\ \text{秒}
+\text{每段净节省}=0.705-0.056=\hi{0.649}\ \text{秒}.
 \]
 \note{数据\quad \csvref{paired}{配对明细}\quad \csvref{intervals}{差值统计}\quad \refcode{week3/lab/paired.py}{回放配置}。}
 \newpage
 
 \setlength{\parskip}{2pt}\renewcommand{\arraystretch}{1.28}\titleline{03\quad 补充对照}{权重选择与局部最优差距}
 \sect{图 2\quad 权重 $\alpha$ 对排队和完成时间的影响}
-\note{每秒 15 段，Decider、Luna、Joey、RouteFM 等权。固定答对率和排队预测校准。}
+\note{每秒 15 段，八种路由器等权。每档权重均使用相同的 40 组任务流。}
 \begin{center}
 \begin{tikzpicture}
 \begin{axis}[width=.482\linewidth,height=4.8cm,xmin=-.1,xmax=2.1,
-xtick={0,.25,.5,1,2},xticklabels={0,0.25,0.5,1,2},ymin=7.3,ymax=8.0,
-ytick={7.4,7.6,7.8,8.0},ymajorgrids,xlabel={同批权重 $\alpha$},
+xtick={0,.25,.5,1,2},xticklabels={0,0.25,0.5,1,2},ymin=5.10,ymax=5.40,
+ytick={5.1,5.2,5.3,5.4},ymajorgrids,xlabel={同批权重 $\alpha$},
 title={平均排队（秒）},title style={font=\sffamily\small\bfseries}]
-\addplot[blue,very thick,mark=*,mark size=2.1pt] coordinates {(0,7.474) (.25,7.382) (.5,7.390) (1,7.538) (2,7.907)};
-\node[anchor=south west,text=blue,font=\small\bfseries] at (axis cs:.27,7.42) {7.382};
+\addplot[blue,very thick,mark=*,mark size=2.1pt] coordinates {(0,5.188) (.25,5.142) (.5,5.147) (1,5.206) (2,5.349)};
+\node[anchor=south west,text=blue,font=\small\bfseries] at (axis cs:.26,5.17) {5.142};
 \end{axis}
 \end{tikzpicture}\hfill
 \begin{tikzpicture}
 \begin{axis}[width=.482\linewidth,height=4.8cm,xmin=-.1,xmax=2.1,
-xtick={0,.25,.5,1,2},xticklabels={0,0.25,0.5,1,2},ymin=43.62,ymax=44.25,
-ytick={43.7,43.9,44.1},ymajorgrids,xlabel={同批权重 $\alpha$},
+xtick={0,.25,.5,1,2},xticklabels={0,0.25,0.5,1,2},ymin=34.50,ymax=35.24,
+ytick={34.6,34.8,35.0,35.2},ymajorgrids,xlabel={同批权重 $\alpha$},
 title={平均完成（秒）},title style={font=\sffamily\small\bfseries}]
-\addplot[teal,very thick,mark=*,mark size=2.1pt] coordinates {(0,44.175) (.25,43.900) (.5,43.769) (1,43.713) (2,43.742)};
-\node[anchor=south,text=teal,font=\small\bfseries] at (axis cs:1,43.77) {43.713};
+\addplot[teal,very thick,mark=*,mark size=2.1pt] coordinates {(0,35.140) (.25,34.881) (.5,34.737) (1,34.631) (2,34.591)};
+\node[anchor=south,text=teal,font=\small\bfseries] at (axis cs:1.88,34.64) {34.591};
 \end{axis}
 \end{tikzpicture}
 \end{center}
-\noindent\makebox[.48\linewidth]{\hi{排队最短 $\alpha=0.25$}}\hfill\makebox[.48\linewidth]{\hi{完成最快 $\alpha=1$}}
-\par\vspace{2pt}
-{\small\renewcommand{\arraystretch}{1.16}
-\begin{tabularx}{\linewidth}{lYYY}
-\thead\hc{固定 $\alpha=1$，依次校准（秒）}&\hc{原平均绝对误差}&\hc{新平均绝对误差}&\hc{整段耗时变化}\\
-排队预测 &0.753&0.437&$+0.074$ 秒\\
-\rowcolor{ice}生成预测 &3.286&3.238&$+0.059$ 秒\\
-\end{tabularx}\par}
+\noindent\makebox[.48\linewidth]{\hi{排队最短 $\alpha=0.25$}}\hfill\makebox[.48\linewidth]{\hi{完成最快 $\alpha=2$}}
+\note{从 $\alpha=1$ 调至 $2$，每段平均只快 0.040 秒，排队却多了 0.143 秒。以上极值只针对所测五档。}
 
 \sect{表 2\quad 已知真实难度时的策略对照}
 \begin{tabularx}{\linewidth}{lYYYY}
 \thead\hc{策略}&\hc{排队（秒）}&\hc{完成（秒）}&\hc{P95（秒）}&\hc{准确率}\\
-随机选模型 &38.36&67.42&141.34&89.33\%\\
+可行模型中随机选 &38.36&67.42&141.34&89.33\%\\
 最短队列 &7.87&33.72&68.42&88.91\%\\
 最低负载率 &\textbf{5.45}&27.25&58.08&88.70\%\\
 期望排队 &5.65&\textbf{26.04}&57.05&88.47\%\\
@@ -245,7 +251,9 @@ title={平均完成（秒）},title style={font=\sffamily\small\bfseries}]
 \rowcolor{ice}集群边际延迟 &5.66&26.08&\textbf{56.43}&88.48\%\\
 \bottomrule
 \end{tabularx}\par
-\note{每秒 15 段，关闭时间校准。P95 指整段耗时的第 95 百分位。}
+\note{每秒 15 段。P95 指整段耗时的第 95 百分位。随机基线先筛选可行模型，再随机选模型并取该模型最快的可行档位。}
+\hi{为什么随机基线准确率最高？}\quad 中等难度下，期望完成策略有 99.6\% 选择中模型低档（假设答对率 95.5\%）。随机基线约三分之二选择小模型长思考或大模型高档（96.5\%、97.0\%）。\par
+\note{两组共用作答随机数。13,595 段回放中，随机基线多答对 118 段，平均每段多用 41.38 秒。}
 
 \sect{表 3\quad 同一状态下遍历所有可行动作}
 \note{以当轮最快方案为基准，统计平均多用时间与相对差距。}
@@ -256,5 +264,5 @@ title={平均完成（秒）},title style={font=\sffamily\small\bfseries}]
 \bottomrule
 \end{tabularx}\par
 \note{每种策略每档抽 100 轮，覆盖三档流量，共回放 4,024 条分支。差距只衡量当前轮。\\
-数据\quad \csvref{queue_summary}{权重实验}\quad \csvref{decode_summary}{生成校准}\quad \csvref{ideal_summary}{理想难度对照}\quad \csvref{ideal_branches}{分叉记录}\quad \csvref{ideal_regret}{局部最优差距}}
+数据\quad \refcode{week3/lab/ideal.py}{随机基线}\quad \refcode{week2/predict/solver.py}{能力假设}\quad \csvref{ideal_summary}{理想难度对照}\quad \csvref{ideal_branches}{分叉记录}\quad \csvref{ideal_regret}{局部最优差距}}
 \end{document}
