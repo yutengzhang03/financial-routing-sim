@@ -1,0 +1,9 @@
+{
+  "conv_blocked_issuers": 67,
+  "test_fin_pool": 254,
+  "dev_fin_pool": 55,
+  "fin_eval_also_outside_full_conv_dev_issuers": 221,
+  "train_fin_pool": 266,
+  "tat_pool": 1558,
+  "tat_parse_excluded": 3
+}

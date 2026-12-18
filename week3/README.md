@@ -1,10 +1,12 @@
 # W3 · 八个 Router 的全量回放
 
-最新实验见[校准、集群调度与用户节奏](lab/README.md)和[交互结果](lab/results/index.html)。本页下方的图表保留初版实验设置，便于对照。
+[跨题库单轮回放 · FinQA、TAT-QA 和 ConvFinQA](cross/README.md) · [按题型的结果](cross/results/by_type.csv)
+
+前期实验见[校准、集群调度与用户节奏](lab/README.md)和[交互结果](lab/results/index.html)。本页下方的图表保留初版实验设置，便于对照。
 
 在项目根目录运行 `python3 -m week3`，打开 [集群调度](http://127.0.0.1:8954)。选择「期望耗时路由」，默认选中 GPT-6 Luna。切换 Router 即可在同一批任务上比较。固定种子可复现，「换一批」只重抽任务和执行随机数。动画不调用外部模型。
 
-**覆盖范围**　每个真实 Router 都有 120 段 ConvFinQA 对话、427 个唯一问题的预测。另保留关键词与模拟预测两种基线。界面中的 427 轮表示题库容量。给定时间窗口按流量从题库取样，独立题量不会随反复回放增加。旧的 12 轮记录仅供[历史核查](PILOT.md)，已移除小样本菜单、接口和图表入口。
+**覆盖范围**　每个真实 Router 都有 120 段 ConvFinQA 对话、427 个带轮次标识的问题（426 个唯一输入）的预测。另保留关键词与模拟预测两种基线。界面中的 427 轮表示题库容量。给定时间窗口按流量从题库取样，独立题量不会随反复回放增加。旧的 12 轮记录仅供[历史核查](PILOT.md)，已移除小样本菜单、接口和图表入口。
 
 [演示截图](results/demo.png) · [真实 API 用量](results/api_summary.csv) · [分类结果](results/classification.csv) · [各档预测误差](results/errors.csv) · [汇总](results/summary.csv) · [逐次实验](results/runs.csv) · [预热窗口](results/window.csv)
 
