@@ -87,48 +87,53 @@ scaled ticks=false}}
 记可行模型为 $m\in\mathcal M$，模型与思考档位的可行组合为 $a\in\mathcal A$。时间单位为秒。
 
 \sect{1.1\quad 符号}
-{\small\renewcommand{\arraystretch}{1.42}
+{\small\renewcommand{\arraystretch}{1.35}
 \begin{tabularx}{\linewidth}{lXlX}
 \thead\hc{符号}&\hc{含义}&\hc{符号}&\hc{含义}\\
-$B,Q,C$ & 运行数、排队数、并发上限 & $L,K$ & 输入量、缓存命中量\\
-\rowcolor{ice}$b,\ \tau_b$ & 批量及对应的单步解码时间 & $v$ & 预填充速度（Token/s）\\
-$\ell,\ \bar r$ & 本次解码步数、平均剩余步数 & $n,\ r_j$ & 同批其他请求数、第 $j$ 条剩余步数\\
-\rowcolor{ice}$p,\ \alpha$ & 重答概率（3\%）、同批权重 & $[x]_+$ & $\max(x,0)$\\
+$N_{\rm run},N_{\rm queue}$ & 运行数、排队数 & $L_{\rm in},L_{\rm hit}$ & 输入量、缓存命中量（Token）\\
+\rowcolor{ice}$B,B_{\max}$ & 批量、并发上限 & $v_{\rm prefill}$ & 预填充速度（Token/s）\\
+$N_{\rm peer}$ & 同批其他请求数 & $t_{\rm step}(B)$ & 单步解码时间\\
+\rowcolor{ice}$L_{\rm decode}$ & 本次解码步数 & $L_{{\rm rem},j},\bar L_{\rm rem}$ & 剩余步数（第 $j$ 条、均值）\\
+$p_{\rm retry}=3\%$ & 重答概率 & $\alpha$ & 同批延迟权重\\
 \end{tabularx}\par}
 
 \sect{1.2\quad 三个时间量}
-\hi{期望排队 $W(a)$}\quad 有空位时等待为零，满批时按剩余工作量估计。
+\hi{期望排队 $W(a)$}\quad $N_{\rm total}=N_{\rm run}+N_{\rm queue}$。
 \[
-T_{\rm queue}=\frac{[B+Q-C+1]_+}{C}\left(\bar r\,\tau_C+\frac{L}{v}\right),
-\qquad W(a)=(1+p)\,T_{\rm queue}.
+T_{\rm queue}=\frac{[N_{\rm total}-B_{\max}+1]_+}{B_{\max}}
+ \left(\bar L_{\rm rem}\,t_{\rm step}(B_{\max})+\frac{L_{\rm in}}{v_{\rm prefill}}\right),
+\qquad W(a)=(1+p_{\rm retry})\,T_{\rm queue}.
 \]
 
-\hi{期望完成 $T(a)$}\quad 预计批量 $b=\min(C,B+Q+1)$。重答沿用原方案，按冷缓存估时。
+\hi{期望完成 $T(a)$}\quad $B=\min(B_{\max},N_{\rm total}+1)$。重答沿用原方案，按冷缓存估时。
 \begin{align*}
-T_{\rm prefill}&=(L-K)/v,& T_{\rm decode}&=\ell\,\tau_b,\\
+T_{\rm prefill}&=(L_{\rm in}-L_{\rm hit})/v_{\rm prefill},& T_{\rm decode}&=L_{\rm decode}\,t_{\rm step}(B),\\
 T_{\rm route}&=0.008,& T_{\rm transfer}&=
-\begin{cases}0.002+4L/10^9,&\text{切换模型},\\0,&\text{其他情况}.\end{cases}
+\begin{cases}0.002+4L_{\rm in}/10^9,&\text{切换模型},\\0,&\text{其他情况}.\end{cases}
 \end{align*}
 \begin{align*}
-T_{\rm retry}&=T_{\rm route}+T_{\rm queue}+L/v+T_{\rm decode},\\
-T(a)&=T_{\rm prefill}+T_{\rm decode}+T_{\rm route}+T_{\rm queue}+T_{\rm transfer}+p\,T_{\rm retry}.
+T_{\rm retry}&=T_{\rm route}+T_{\rm queue}+L_{\rm in}/v_{\rm prefill}+T_{\rm decode},\\
+T(a)&=T_{\rm prefill}+T_{\rm decode}+T_{\rm route}+T_{\rm queue}+T_{\rm transfer}+p_{\rm retry}\,T_{\rm retry}.
 \end{align*}
 
-\hi{同批额外延迟 $D(a)$}\quad $D_0,D_1$ 分别为首答与重答使其他请求多等的总时间。
+\hi{同批额外延迟 $D(a)$}
 \begin{align*}
-D_0&=n\,T_{\rm prefill}+[\tau_{n+1}-\tau_n]_+\sum_{j=1}^{n}\min(\ell,r_j),\\
-D_1&=D_0+\min(B+Q,C-1)\,K/v,\qquad D(a)=D_0+p\,D_1 .
+D_{\rm first}&=N_{\rm peer}\,T_{\rm prefill}+
+  [t_{\rm step}(N_{\rm peer}+1)-t_{\rm step}(N_{\rm peer})]_+
+  \sum_{j=1}^{N_{\rm peer}}\min(L_{\rm decode},L_{{\rm rem},j}),\\
+D_{\rm retry}&=D_{\rm first}+\min(N_{\rm total},B_{\max}-1)\,L_{\rm hit}/v_{\rm prefill},\\
+D(a)&=D_{\rm first}+p_{\rm retry}\,D_{\rm retry}.
 \end{align*}
 
 \sect{1.3\quad 五种优化目标}
-\noindent\begin{minipage}[t]{.445\linewidth}
+\noindent\begin{minipage}[t]{.465\linewidth}
 \hi{按目标副本状态选模型}
 \begin{align*}
-\text{最短队列}\quad &\amin_{m\in\mathcal M} Q_m,\\[8pt]
-\text{最低负载率}\quad &\amin_{m\in\mathcal M}\frac{B_m+Q_m}{C_m}.
+\text{最短队列}\quad &\amin_{m\in\mathcal M} N_{\rm queue}(m),\\[8pt]
+\text{最低负载率}\quad &\amin_{m\in\mathcal M}\frac{N_{\rm total}(m)}{B_{\max}(m)}.
 \end{align*}
 \end{minipage}\hfill
-\begin{minipage}[t]{.54\linewidth}
+\begin{minipage}[t]{.515\linewidth}
 \hi{按预计时间选模型与思考档位}
 \begin{align*}
 \text{期望排队}\quad &\amin_{a\in\mathcal A} W(a),\\[3pt]
@@ -136,8 +141,7 @@ D_1&=D_0+\min(B+Q,C-1)\,K/v,\qquad D(a)=D_0+p\,D_1 .
 \color{teal}\text{集群边际延迟}\quad &\color{teal}\amin_{a\in\mathcal A}\bigl[T(a)+\alpha D(a)\bigr].
 \end{align*}
 \end{minipage}\par
-\note{下标 $m$ 表示模型的目标副本。选定模型后取预计完成最快的档位。\\
-期望排队并列时取 $T$ 较小者。$\alpha=1$ 时自身与同批延迟等权。}
+\note{选定模型后取预计完成最快的档位。$W(a)$ 并列时取 $T(a)$ 较小者。$\alpha=1$ 时自身与同批延迟等权。}
 \endgroup
 
 \newpage
