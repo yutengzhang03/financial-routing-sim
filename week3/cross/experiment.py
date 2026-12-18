@@ -84,14 +84,16 @@ def metrics(calls, task_map):
     )
 
 
-def run(job):
+def run(job, router="ideal", forecaster=None):
     dataset, scenario, rate, seed, method = job
     rows = [
         r for r in read("items.csv") if r["part"] == "eval" and r["dataset"] == dataset
     ]
     lookup = {key(r): r for r in rows}
     tasks = stream(rows, scenario, rate, seed)
-    clock = IdealClock(method, seed)
+    clock = IdealClock(method, seed, router=router)
+    if forecaster is not None:
+        clock.forecaster = forecaster
     with lengths(rows):
         clock.run([(t, [t]) for t in tasks])
     calls = clock.released

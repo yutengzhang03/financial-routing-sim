@@ -1,5 +1,7 @@
 # 跨题库回放 · 理想难度预测
 
+[八种真实 Router 结果与费用](MEASURED.md) · [交互报告](results/index.html)
+
 **三套题库的输入长度和运算分布不同，调度效果也随负载变化。** 每秒 15 题时，计入同批增时后，各题库的平均完成时间变化均小于 3 毫秒。每秒 60 题时，FinQA 的平均完成时间增加 0.346 秒。现有结果未显示同批成本在理想标签、独立单轮场景中稳定提速。
 
 [题目索引与实测长度](results/items.csv) · [Token 分位数](results/tokens.csv) · [全策略结果](results/summary.csv) · [按题型和证据来源](results/by_type.csv) · [API 预算](results/budget.csv)
@@ -54,9 +56,11 @@ H 为 DeepSeek-V4-Flash，M 为 Qwen4-35B-A3B-FP8，L 为 Qwen3.5-4B。用前期
 
 [逐次回放](results/runs.csv)与[分组明细](results/groups.csv)中的 wait 指累计等待入批，seconds 已包含排队。wait_p95 和 p95 分别为等待和总耗时的第 95 百分位。window 为 180 秒内完成题数除以 180，throughput 为总题数除以最后完成时刻。q60、q120、q180 是各时点未入批的请求数。汇总表先分场统计再对种子等权，delta 为当前策略减期望完成，lo、hi 只描述种子不确定性，未校正多重比较。
 
-## 3. 下一批真实预测的预算（未执行）
+## 3. 真实预测的事前预算（已完成）
 
-600 道新增评估题，每题一次决策，同时判断难度和候选档位。已有 ConvFinQA 结果复用。本地 RouteFM 600 次不产生 API 费用。七种 API 共 4,200 次。按旧批次的实际输入和本批实测长度调整后约 0.261 美元，按原批次平均费用量级约 0.305 美元。建议本批新增费用硬上限 0.50 美元，需另行确认。预留 120 题不在本批内，若后续运行另增约 0.051–0.061 美元。
+实际完成 4,200 次 API 调用和 600 次本地预测，计费估算 0.246347 美元。下方为调用前预算。
+
+600 道新增评估题，每题一次决策，同时判断难度和候选档位。已有 ConvFinQA 结果复用。本地 RouteFM 600 次不产生 API 费用。七种 API 共 4,200 次。按旧批次的实际输入和本批实测长度调整后约 0.261 美元，按原批次平均费用量级约 0.305 美元。本批授权上限 0.50 美元。预留 120 题不在本批内，若后续运行另增约 0.051–0.061 美元。
 
 |模型|预计美元 / 600 次|
 |---|---:|
@@ -89,4 +93,4 @@ python3 -m week3.cross.fetch week3/cross/data
 uv run --no-project --with transformers==4.57.3 --with tokenizers==0.22.2 --with tiktoken==0.12.0 python -m week3.cross.prepare week3/cross/data/raw week3/cross/data/assets
 ```
 
-[固定数据版本和 SHA-256](sources.json) · [分词器版本与哈希](../../week2/benchmark/summary.json) · [抽样审计](results/audit.json)。提交物只保留公开来源标识、散列、标签、统计和代码。原文保留在本地数据目录。
+[固定数据版本和 SHA-256](sources.json) · [分词器版本与哈希](../../week2/benchmark/summary.json) · [抽样审计](results/audit.json)。提交物只保留公开来源标识、散列、标签、统计和代码。原始数据可由固定版本重新下载。

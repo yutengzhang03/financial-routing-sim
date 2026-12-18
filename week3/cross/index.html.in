@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>跨题库回放 · 对照实验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f8;color:#122f43;font:15px/1.55 -apple-system,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1190px;margin:auto;padding:28px 24px 42px}header{background:#112e44;padding:26px 32px;color:white;border-radius:16px}
+small{color:#78dfc3;font-weight:650;letter-spacing:1.7px}h1{font-size:29px;margin:7px 0 6px}p{margin:5px 0;color:#536d80}header p{color:#c2d7e5}
+nav,.row,fieldset{display:flex;align-items:center;gap:8px;flex-wrap:wrap}nav,.row{justify-content:space-between}nav{margin:20px 0 15px}fieldset{padding:0;border:0;margin:0}
+button,select{border:1px solid #cbdce2;border-radius:8px;background:white;padding:7px 13px;font:inherit;color:#36526b;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#00776d;border-color:#00776d}button:focus-visible{outline:3px solid #be7934}
+section{border:1px solid #dce7ed;border-radius:14px;background:white;margin:16px 0;overflow:hidden}.row{padding:14px 19px}
+table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:right}td,th{padding:8px 17px;border-top:1px solid #e2edf1}th{background:#f3f8fa;font-size:13px;color:#49657a;font-weight:600}
+td:first-child,th:first-child{text-align:left;font-weight:600}.scroll{overflow-x:auto}tr.active{background:#e6f6f2}tr:hover{background:#f2f6f8}
+h2{font-size:18px;margin:0}.pos{color:#00776d}.neg{color:#a94b17}.note,footer{font-size:13px;color:#526b80}.note{padding:10px 19px}
+#insight{font-size:17px;font-weight:600;color:#174b59}#detail tr:last-child{font-weight:650;background:#e6f6f2}
+img{width:100%;display:block}summary{cursor:pointer;color:#00776d;font-weight:bold;padding:7px 0}
+@media(max-width:760px){main{padding:15px 8px}header{padding:19px}h1{font-size:22px}button,select{padding:5px 9px;font-size:13px}th,td{padding:7px 11px;font-size:13px}table :is(td,th):first-child{position:sticky;left:0;background:#fff}}
+</style>
+<main>
+<header><small>WEEK 03　 /　 跨题库验证</small><h1>同批等待成本对金融问答的影响</h1>
+<p>三套公开题库 · 八种真实路由器 · 固定 48 张 H100 · 独立单轮 · 下游作答与系统耗时为仿真</p></header>
+<nav><fieldset id="data"></fieldset><fieldset id="rate">每秒新问题</fieldset></nav>
+<p id="insight" aria-live="polite"></p>
+<section><div class="row"><h2>各题库的配对结果</h2><span>八款等权平均 · 正值表示节省时间</span></div>
+<div class="scroll"><table id="comparison"></table></div></section>
+<section><div class="row"><h2 id="caption"></h2><select id="sort" aria-label="排序"><option value="cluster_seconds">按完成时间</option><option value="seconds_delta">按节省时间</option><option value="cluster_accuracy">按模拟准确率</option></select></div>
+<div class="scroll"><table id="detail"></table></div>
+<div class="note">命中按题库原始轮次计算，RouteFM 直接给出各档评分。其余指标按任务流采样。平均排队已计入完成时间。</div></section>
+<section><div class="row"><h2>按题型比较</h2><span>八款路由器等权平均</span></div><div class="scroll"><table id="types"></table></div></section>
+<footer>两组固定输入、到达时刻和随机数。期望完成只看自身，集群策略还计入同批其他请求多等的时间。统一按 8 毫秒计路由成本。每组持续提交 180 秒并追踪至完成。ConvFinQA 保留标准历史，按轮独立提交，不与此前整段对话准确率直接比较。所有数据已嵌入本页，可离线查看。</footer>
+</main><script>
+const a=__DATA__,el=id=>document.getElementById(id),f=(x,d=3)=>(+x).toFixed(d),pct=x=>x===""||x===undefined?"—":f(100*x,2)+"%";
+let ds="FinQA",q=15;
+for(const [id,values] of [["data",a.ds],["rate",a.rates]])for(const v of values){const b=document.createElement("button");b.textContent=v;b.onclick=()=>{if(id==="data")ds=v;else q=v;show()};el(id).append(b)}
+const save=x=>'<b class="'+(x.seconds_delta<=0?'pos':'neg')+'">'+(x.seconds_delta<=0?'+':'')+f(-1000*x.seconds_delta,1)+'</b>';
+const tab=(heads,rows)=>'<thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr class="'+(r[0]===ds?'active':'')+'">'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody>';
+const typ={'lookup':'查值','single':'单运算','multi':'复合运算','span':'片段抽取','count':'计数','multi-span':'多片段抽取','arithmetic':'算术','table_op':'表格函数'};
+function show(){
+document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String([ds,String(q)].includes(b.textContent))));
+const full=a.rows.filter(x=>+x.rate===q),pool=full.filter(x=>x.router==='macro8'),r=pool.find(x=>x.dataset===ds);
+el('insight').textContent=ds+' · 每段平均'+(+r.seconds_delta<0?'节省':'增加')+f(Math.abs(1000*r.seconds_delta),1)+' 毫秒，40 组中有 '+r.seconds_lower+' 组提速。';
+el('comparison').innerHTML=tab(['题库','期望完成 (s)','集群策略 (s)','节省 (ms)','提速组数','原准确率','新准确率','末时点排队数'],pool.map(x=>[x.dataset,f(x.expected_seconds),f(x.cluster_seconds),save(x),x.seconds_lower+'/40',pct(x.expected_accuracy),pct(x.cluster_accuracy),f(x.cluster_q180,1)]));
+el('caption').textContent=ds+' · 各路由器的选择效果';
+const sort=el('sort').value,t=full.filter(x=>x.dataset===ds&&x.router!=='macro8').sort((a,b)=>(a[sort]-b[sort])*(sort==='cluster_accuracy'?-1:1));
+el('detail').innerHTML=tab(['Router','难度命中','期望完成 (s)','集群策略 (s)','节省 (ms)','新排队 (s)','新排队 P95 (s)','新准确率'],[...t,r].map(x=>[a.names[x.router],pct(a.scores.find(y=>y.dataset===ds&&y.router===x.router)?.hit),f(x.expected_seconds),f(x.cluster_seconds),save(x),f(x.cluster_wait),f(x.cluster_wait_p95),pct(x.cluster_accuracy)]));
+const group=a.types.filter(x=>x.dataset===ds&&+x.rate===q&&x.axis==='category');
+el('types').innerHTML=tab(['类别','期望完成 (s)','集群策略 (s)','原准确率','新准确率','新排队 (s)'],group.filter(x=>x.method==='cluster').map(x=>{let y=group.find(v=>v.label===x.label&&v.method==='expected');return [typ[x.label],f(y.seconds),f(x.seconds),pct(y.accuracy),pct(x.accuracy),f(x.wait)]}));
+}
+el('sort').onchange=show;show();
+</script></html>

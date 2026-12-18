@@ -1,5 +1,7 @@
 # W3 · 八个 Router 的全量回放
 
+[八种路由器跨题库结果](cross/MEASURED.md) · [交互报告](cross/results/index.html)
+
 [跨题库单轮回放 · FinQA、TAT-QA 和 ConvFinQA](cross/README.md) · [按题型的结果](cross/results/by_type.csv)
 
 前期实验见[校准、集群调度与用户节奏](lab/README.md)和[交互结果](lab/results/index.html)。本页下方的图表保留初版实验设置，便于对照。
