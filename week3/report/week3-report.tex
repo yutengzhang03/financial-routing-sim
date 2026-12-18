@@ -26,7 +26,7 @@
 \definecolor{ice}{HTML}{E5F4F1}
 \definecolor{mist}{HTML}{DDE7ED}
 \definecolor{rust}{HTML}{B56026}
-\usepackage[unicode,colorlinks=true,urlcolor=teal,linkcolor=ink,pdftitle={多轮财报问答的五种调度策略}]{hyperref}
+\usepackage[unicode,colorlinks=true,urlcolor=teal,linkcolor=ink,pdftitle={多轮财报问答的五种调度策略与相关工作}]{hyperref}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{4pt}
 \linespread{1.10}
@@ -58,15 +58,59 @@ scaled ticks=false}}
 \begin{document}\color{ink}\raggedbottom
 \setlength{\abovedisplayskip}{7pt}\setlength{\belowdisplayskip}{7pt}
 \setlength{\abovedisplayshortskip}{5pt}\setlength{\belowdisplayshortskip}{5pt}
+\newcommand{\paper}[2]{\href{#1}{\textsf{#2}}}
+\newcolumntype{Z}{>{\raggedright\arraybackslash}X}
+\titleline{01\quad 相关工作与方案选择}{从单个请求的完成时间到同批请求的总等待}
+一条财报追问加入正在解码的批次后，其他用户也会等它处理输入。选择模型和思考档位时，本项目同时估算当前用户的响应时间和同批其他用户合计多等的时间。
+
+\sect{1.1\quad 已有方案与本项目的设计取舍}
+\note{共梳理 15 篇论文。下表按决策环节对照，点击研究名称可查看原文。}
+{\small\renewcommand{\arraystretch}{1.26}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{31mm}>{\raggedright\arraybackslash}p{57mm}Z}
+\thead\hc{代表工作}&\hc{已有方案的做法}&\hc{本项目的取舍}\\
+\paper{https://aclanthology.org/2025.emnlp-industry.170/}{IPR} &
+先预测回答质量，再按用户可接受的质量损失控制调用费用。&
+先按预测答对率筛选，再比较可行组合的预计耗时。\\
+\rowcolor{ice}\paper{https://proceedings.mlr.press/v306/xue26h.html}{R2-Router} 与 \paper{https://arxiv.org/html/2606.11440v2}{INFRAMIND} &
+前者联合选择模型与输出预算。后者根据负载和剩余时间逐步选择模型与推理策略。&
+把三种模型与思考档位配成十个候选项。每轮结合队列和缓存逐项比较。\\
+\paper{https://euromlsys.eu/pdf/euromlsys25-20.pdf\#page=4}{Jain 等} \newline \textsf{EuroMLSys 2025} &
+分别估计预填充与解码干扰，用两者的加权惩罚训练派发策略。&
+把两类干扰统一换算成秒。权重改为平衡自身耗时与其他用户的总等待。\\
+\rowcolor{ice}\paper{https://arxiv.org/html/2605.06914v2}{PACE} 与 \paper{https://esa.hi.is/pub/files/hyytia-peva-2011-author.pdf\#page=8}{Hyytiä 等} &
+前者估算新增分支的单步增时。后者在处理器共享队列中按服务时间重叠量派发任务。&
+取两条请求剩余步数的较小值，乘以每步增加的耗时，再对同批请求求和。\\
+\paper{https://arxiv.org/html/2610.14686v1}{Vesta} &
+把额外服务量对后续请求的排队影响折为拥塞代价，结合缓存复用和迁移选实例。&
+估计当前同批请求的损失。后续请求的排队代价留待独立验证。\\
+\bottomrule
+\end{tabularx}\par}
+\sect{1.2\quad 多轮历史与硬件约束}
+{\small
+\hi{质量与历史}\quad \paper{https://proceedings.nips.cc/paper_files/paper/2025/hash/4dd1d9b841712bd37b833559f041530c-Abstract-Conference.html}{MESS+} 约束长期服务质量，\paper{https://aclanthology.org/2026.acl-long.2045/}{MTRouter} 学习历史与模型的联合表示，\paper{https://arxiv.org/abs/2611.10848}{MultiTurnRoute} 按可复用前缀估价。本项目按轮筛选，只对未命中的输入计算预填充时间。\par
+\hi{部署与时延}\quad \paper{https://arxiv.org/abs/2604.10907}{RouterWise} 联合优化部署和路由，\paper{https://arxiv.org/abs/2606.17949}{RouteBalance} 联合选模型与实例，\paper{https://arxiv.org/abs/2608.14575}{HW-Router} 利用硬件状态，\paper{https://arxiv.org/abs/2607.18253}{BEAR} 预测首个 Token 的等待，\paper{https://arxiv.org/abs/2612.25546}{Ozbas 与 Bastopcu} 联合分配路由概率与推理预算。本项目固定 48 张卡，按当前批次估算完整响应时间。\par}
+
+\sect{1.3\quad 从自身耗时到集群边际延迟}
+\hi{工程实现}\quad 将预测与调度分开。七款 API 的难度分布和本地 RouteFM 的逐档评分，都转换为十个候选方案的预计答对率。调度器再用同一套时间模型逐项比较。\par
+\hi{对照设计}\quad 第二周只比较自身完成时间。第三周固定路由预测、质量筛选与请求流，只在选模时加入同批额外等待。下表为整段平均完成时间。\par
+{\small\renewcommand{\arraystretch}{1.35}
+\begin{tabularx}{\linewidth}{Xrrr}
+\thead\hc{每秒 15 段新对话}&\hc{只计自身}&\hc{加入同批代价}&\hc{每段耗时变化}\\
+八种路由器的真实预测回放 &35.14 秒&34.63 秒&\hi{减少 0.51 秒}\\
+\rowcolor{ice}直接给定每轮真实难度 &26.04 秒&26.08 秒&增加 0.04 秒\\
+\bottomrule
+\end{tabularx}\par}
+\note{本项目比较了五种调度策略和两条随机基线，详见表 1 至表 4。文献只作设计对照，未复现论文系统。表中差值均来自本项目仿真。}
+\newpage
 \begingroup
 \setlength{\parskip}{4pt}
 \setlength{\abovedisplayskip}{6pt}\setlength{\belowdisplayskip}{6pt}
 \setlength{\abovedisplayshortskip}{4pt}\setlength{\belowdisplayshortskip}{4pt}
 \setlength{\jot}{5pt}
-\titleline{01\quad 方法}{多轮财报问答中的五种调度策略}
+\titleline{02\quad 方法}{多轮财报问答中的五种调度策略}
 记可行模型为 $m\in\mathcal M$，模型与思考档位的可行组合为 $a\in\mathcal A$。时间单位为秒。
 
-\sect{1.1\quad 符号}
+\sect{2.1\quad 符号}
 {\small\renewcommand{\arraystretch}{1.35}
 \begin{tabularx}{\linewidth}{lXlX}
 \thead\hc{符号}&\hc{含义}&\hc{符号}&\hc{含义}\\
@@ -77,7 +121,7 @@ $N_{\rm peer}$ & 同批其他请求数 & $t_{\rm step}(B)$ & 单步解码时间\
 $p_{\rm retry}=3\%$ & 重答概率 & $\alpha$ & 同批延迟权重\\
 \end{tabularx}\par}
 
-\sect{1.2\quad 三个时间量}
+\sect{2.2\quad 三个时间量}
 \hi{期望排队 $W(a)$}\quad $N_{\rm total}=N_{\rm run}+N_{\rm queue}$。
 \[
 T_{\rm queue}=\frac{[N_{\rm total}-B_{\max}+1]_+}{B_{\max}}
@@ -105,7 +149,7 @@ D_{\rm retry}&=D_{\rm first}+\min(N_{\rm total},B_{\max}-1)\,L_{\rm hit}/v_{\rm 
 D(a)&=D_{\rm first}+p_{\rm retry}\,D_{\rm retry}.
 \end{align*}
 
-\sect{1.3\quad 五种优化目标}
+\sect{2.3\quad 五种优化目标}
 \noindent\begin{minipage}[t]{.465\linewidth}
 \hi{按目标副本状态选模型}
 \begin{align*}
@@ -130,7 +174,7 @@ D(a)&=D_{\rm first}+p_{\rm retry}\,D_{\rm retry}.
 \setlength{\parskip}{4pt}
 \setlength{\abovedisplayskip}{7pt}\setlength{\belowdisplayskip}{7pt}
 \setlength{\jot}{3pt}
-\titleline{02\quad 真实预测回放}{更换路由器或调度策略，结果相差多少？}
+\titleline{03\quad 真实预测回放}{更换路由器或调度策略，结果相差多少？}
 \note{ConvFinQA 120 段对话、427 轮问答。每秒发起 15 段，持续 180 秒，追踪至完成。大、中、小模型分配 36、10、2 张卡。复用路由预测，整段准确率与耗时均为仿真。}
 \renewcommand{\arraystretch}{1.24}
 \sect{表 1\quad 固定集群边际延迟策略，比较八种路由器}
@@ -165,11 +209,11 @@ RouteFM-BGE & 91.28\% & 66.34 & 23.211 & +22.71\\
 
 \hi{随机可行模型}\quad 先筛选，再等概率选模型，最后选该模型预计最快的可行档位。按仿真能力表复核，未达质量要求的首答占比由完全随机的 38.11\% 降至 16.04\%。高思考档占首答的 72.57\%，集群边际延迟为 61.56\%。前者准确率高 1.09 个百分点，每段多用 13.73 秒。
 
-\hi{集群边际延迟}\quad 相比完全随机，平均完成时间降低 42.21\%，整段准确率高 19.67 个百分点。相比期望完成，仅增加同批代价，平均每段节省 0.509 秒。
+\hi{集群边际延迟}\quad 相对完全随机，整段准确率高 19.67 个百分点，平均完成时间降低 42.21\%。这包含质量筛选和选模的共同收益。仅在期望完成策略上增加同批代价，每段节省 0.509 秒。
 \note{数据\quad\csvref{baseline_runs}{345 组回放}\quad\csvref{baseline_summary}{逐路由器对照}\quad\refcode{week3/lab/BASELINES.md}{基线定义与复现}}
 \newpage
 
-\setlength{\parskip}{2pt}\renewcommand{\arraystretch}{1.28}\titleline{03\quad 补充对照}{同批延迟的收益与已知难度对照}
+\setlength{\parskip}{2pt}\renewcommand{\arraystretch}{1.28}\titleline{04\quad 补充对照}{同批延迟的收益与已知难度对照}
 \sect{图 1\quad 计入集群边际延迟后，每段节省的时间}
 \begin{center}
 \begin{tikzpicture}
@@ -208,7 +252,7 @@ nodes near coords style={font=\sffamily\scriptsize,text=ink,/pgf/number format/.
 \end{tabularx}\par
 \note{每秒 15 段。对需要筛选的策略直接提供难度标签。完全随机不使用标签，复用表 2 的结果。}
 
-\hi{为什么两表都显示 89.33\%？}\quad 表 2 使用八种路由器预测，表 3 直接给出难度。两组随机可行模型的均值分别为 89.333\% 和 89.334\%，保留两位小数后相同。
+\hi{评估口径}\quad 表 2 使用八种路由器预测，表 3 直接给出难度。两组随机可行模型的均值分别为 89.333\% 和 89.334\%，保留两位小数后相同。
 \note{按表 2 选中的档位，将末轮及其必要前序步骤的模拟答对率相乘，再对对话取均值，得到 89.14\%。这项核对沿用同一能力假设，不能验证真实答题水平。}
 
 \sect{表 4\quad 同一状态下遍历所有可行动作}
