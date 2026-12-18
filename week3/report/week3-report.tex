@@ -1,6 +1,6 @@
 % !TeX program = xelatex
 % Single-file report. Compile with XeLaTeX; all figures use embedded data.
-% Reproduce policy (1), table 1: remove the leading comment marker from
+% Reproduce the minimum-wait policy, table 1: remove the leading comment marker from
 % the following Python block, run as a separate script with gf2 on PYTHONPATH.
 % Source revision c84c4d8. No external model queries.
 % from week3.lab import paired
@@ -46,7 +46,7 @@
 \definecolor{ice}{HTML}{E5F4F1}
 \definecolor{mist}{HTML}{DDE7ED}
 \definecolor{rust}{HTML}{B56026}
-\usepackage[unicode,colorlinks=true,urlcolor=teal,pdftitle={多轮财报问答的三种期望调度目标}]{hyperref}
+\usepackage[unicode,colorlinks=true,urlcolor=teal,linkcolor=ink,pdftitle={多轮财报问答的三种期望调度目标}]{hyperref}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{4pt}
 \linespread{1.10}
@@ -54,7 +54,7 @@
 \fancyhead[L]{\small\sffamily\color{teal}\bfseries W3\quad 金融大模型路由}
 \fancyhead[R]{\small\sffamily\color{slate}多轮财报问答\quad / \quad 调度策略对照}
 \fancyfoot[L]{\small\sffamily\color{slate}ConvFinQA\quad / \quad 48 张 H100 集群仿真}
-\fancyfoot[R]{\sffamily\color{teal}\bfseries\thepage\quad / \quad 4}
+\fancyfoot[R]{\sffamily\color{teal}\bfseries\thepage\quad / \quad \pageref*{LastPage}}
 \renewcommand{\headrulewidth}{0.35pt}
 \newcommand{\titleline}[2]{{\sffamily\bfseries\color{teal}#1}\par
 {\sffamily\fontsize{20}{26}\selectfont\bfseries #2}\par}
@@ -74,7 +74,7 @@
 \newcommand{\J}{\widehat T_i}
 \newcommand{\D}{\widehat D_i}
 \newcommand{\A}{\mathcal A_i}
-\newcommand{\ind}{\mathbf 1}
+\newcommand{\ind}{\mathbf{1}}
 \newcommand{\score}{\widehat p_i}
 \newcommand{\st}{\mathrm{st}}
 \newcommand{\rt}{\mathrm{re}}
@@ -89,123 +89,159 @@ tick style={draw=none},tick label style={font=\sffamily\footnotesize,text=slate}
 grid style={draw=mist},label style={font=\sffamily\small,text=slate},
 legend style={draw=none,font=\sffamily\footnotesize,fill=none},
 scaled ticks=false}}
+\usepackage{lastpage}
 \begin{document}\color{ink}\raggedbottom
 \setlength{\abovedisplayskip}{7pt}\setlength{\belowdisplayskip}{7pt}
 \setlength{\abovedisplayshortskip}{5pt}\setlength{\belowdisplayshortskip}{5pt}
-\titleline{01\quad 决策规则}{多轮财报问答的三种期望调度目标}
-每轮选择模型 $m$ 与思考档位 $e$。动作 $a=(m,e)$，当前集群状态为 $s_i$，时间单位为秒。
+% The primitive quantities precede every derived cost. Times are in seconds.
+\newcommand{\EE}{\widehat{\mathbb E}}
+\newcommand{\Aall}{\mathcal A}
+\newcommand{\Mi}{\mathcal M_i}
+\newcommand{\rn}{\operatorname{round}}
+\newcommand{\theorysection}[2]{\par\vspace{4pt}{\sffamily\bfseries\large\color{teal}#1\quad #2}\par\nobreak}
+\setlength{\parskip}{2.6pt}
+\setlength{\abovedisplayskip}{5pt}\setlength{\belowdisplayskip}{5pt}
+\setlength{\abovedisplayshortskip}{4pt}\setlength{\belowdisplayshortskip}{4pt}
+\setlength{\jot}{3pt}
+\titleline{01\quad 问题定义}{多轮财报问答的三种期望调度目标}
+每轮选择模型 $m$ 与思考档位 $e$，记动作 $a=(m,e)$。下文时间以秒计，长度以 Token 计。
 
-\sect{三种目标，共用可行集合 $\A$}
-\begin{align}
-\text{最小化期望排队时间}\quad
- a_i^{W}&=\amin_{a\in\A}\ \W(a), \tag{1}\\[4pt]
-\text{最小化期望完成时间}\quad
- a_i^{T}&=\amin_{a\in\A}\ \J(a), \tag{2}\\[4pt]
-\color{teal}\text{计入集群边际延迟}\quad
- \color{teal}a_i^{C}&\color{teal}=\amin_{a\in\A}
- \ \bigl[\J(a)+\alpha\D(a)\bigr].\tag{3}
-\end{align}
-\note{式 (1) 并列时取 $\J$ 最小者。式 (3) 中 $\alpha=0$ 退化为式 (2)，$\alpha=1$ 时自身与同批延迟等权。}
+\theorysection{1.1}{符号与约定}
+{\small\renewcommand{\arraystretch}{1.21}
+\begin{tabularx}{\linewidth}{lXlX}
+\thead\hc{符号}&\hc{含义}&\hc{符号}&\hc{含义}\\
+$i,\ j,\ k$ & 当前请求、同批请求、历史轮次 & $s_i$ & 决策时可见的集群状态\\
+\rowcolor{ice}$a=(m,e)$& 动作（模型、思考档位） & $\Aall,\ \A$& 全部动作、当前可行动作\\
+$d,\ \pi_i(d)$& 难度类别及其预测概率 & $q_{a,d},\ q_{\min}$& 条件答对率、最低质量要求\\
+\rowcolor{ice}$r,\ \RR_m$ & 副本、模型的副本集合 & $B_r,\ Q_r,\ C_r$& 运行数、排队数、并发上限\\
+$L_i,\ K_i$& 输入长度、命中前缀长度 & $V_i,\ h_a$ & 可见输出预算、思考预算\\
+\rowcolor{ice}$\widehat O_j,\ g_j$ & 预计总输出量、已生成量 & $v_m,\ \tau_m(b,x)$ & 预填充吞吐、单步解码时间\\
+$b,\ x$ & 批量、平均上下文长度 & $\rho,\ \alpha$ & 重答概率、同批延迟权重\\
+\rowcolor{ice}$\W,\ \J$ & 单轮期望排队与完成时间 & $\D$ & 同批其他请求的期望增时\\
+\bottomrule
+\end{tabularx}\par}
+\note{帽号表示基于 $s_i$ 的估计。$\ind_E$ 表示事件 $E$ 的指示函数，$[z]_+=\max(z,0)$。}
 
-\sect{可行集合与副本选择}
-\begin{align*}
-\score(a)&=
+\theorysection{1.2}{从难度概率到候选动作}
+$d=0,1,2$ 依次表示简单、中等、困难。记 $\score(a)$ 为本轮预计答对率，$p^{\rm dir}_{i,a}$ 为直接评分。
+\begin{equation}\label{eq:quality}
+\score(a)=
 \begin{cases}
-\sum_{d=0}^2 b_i(d)\,q_{a,d},&\text{路由器输出难度分布},\\
-p_{i,a}^{\rm direct},&\text{RouteFM 直接给出逐档估计},
+\sum_{d=0}^2\pi_i(d)\,q_{a,d},&\text{输出难度分布},\\
+p^{\rm dir}_{i,a},&\text{RouteFM 直接评分},
 \end{cases}
-&\A&=\{a:\score(a)\ge q_{\min}\},\\[3pt]
-r_i(m)&=\begin{cases}
-r_{\rm prev},&m=m_{\rm prev},\\
-\amin_{r\in\RR_m}(B_r+Q_r),&\text{首轮或切换模型}.
+\quad \A=\{a\in\Aall:\score(a)\ge q_{\min}\}.
+\end{equation}
+\note{若 $\A$ 为空，保留预计答对率最高的动作。记 $m(a)$ 为动作所属模型，$\Mi=\{m(a):a\in\A\}$。}
+
+\theorysection{1.3}{选择目标副本}
+上轮模型和副本为 $m_0,r_0$。目标副本 $r_i(m)$ 总负载为 $N$，省略 $B,Q,C$ 的副本下标。
+\begin{equation}\label{eq:replica}
+r_i(m)=\begin{cases}
+r_0,&\text{续答且 }m=m_0,\\
+\amin_{r\in\RR_m}(B_r+Q_r),&\text{首轮或切换模型},
 \end{cases}
-\end{align*}
-\note{$b_i(d)$ 为三类难度概率，$q_{a,d}$ 为模拟答对率。无可行动作时取预测答对率最高者。}
+\quad \begin{aligned}
+N&=B+Q,\\
+b&=\min(C,N+1).
+\end{aligned}
+\end{equation}
+\note{$H,M,L$ 依次表示 DeepSeek-V4-Flash、Qwen4-35B-A3B、Qwen3.5-4B。}
 
-\sect{式 (1) 的排队时间}
-运行数 $B$，等待数 $Q$，并发上限 $C$。总负载 $N=B+Q$，预计批量 $b=\min(C,N+1)$。
-\begin{align*}
-R&=\sum_{j\in\text{运行}}\max(1,\widehat O_j-g_j)+Q\,\widehat O_{\rm head},\\
-w_i(a)&=\begin{cases}
-0,&N<C,\\[2pt]
-\displaystyle\frac{N-C+1}{C}
- \left(\frac{R}{N}\,\tau_m(C,L_i)+\frac{L_i}{v_m}\right),& N\ge C,
-\end{cases}\\
-\W(a)&=\widehat{\mathbb E}[W_i\mid s_i,a]=(1+\rho)\,w_i(a).
-\end{align*}
-\note{$\widehat O_j,g_j$ 分别为预计输出与已生成量。队首长度近似排队请求长度，空队列该项为零。\\
-$L_i$ 为输入长度，$v_m$ 为预填充吞吐，$\tau_m$ 为单步解码耗时。以概率 $\rho$ 同档重答一次。}
-
-\sect{等待人数、负载率与随机基线}
-\[
-m_{\rm queue}=\amin_{m\in\mathcal M_i} Q_{r_i(m)},\quad
-m_{\rm load}=\amin_{m\in\mathcal M_i}\frac{B_{r_i(m)}+Q_{r_i(m)}}{C_{r_i(m)}},\quad m_{\rm rnd}\sim\mathrm{Unif}(\mathcal M_i).
-\]
-
-\[
-a_i^\star(m)=\amin_{a\in\A:\,m(a)=m}\J(a),\qquad
-\mathcal M_i=\{m(a)\,:\,a\in\A\}.
-\]
-\newpage
-
-\setlength{\parskip}{1.5pt}
-\setlength{\abovedisplayskip}{4pt}\setlength{\belowdisplayskip}{4pt}
-\setlength{\abovedisplayshortskip}{3pt}\setlength{\belowdisplayshortskip}{3pt}
-\setlength{\jot}{2pt}
-\titleline{02\quad 逐项计算}{从单个请求的完成时间到同批额外延迟}
-\renewcommand{\arraystretch}{1.26}
-\sect{式 (2) 的自身耗时}
-\begin{align*}
-t_i^{(0)} &= t_{\rm route}+w_i+t_{\tr}+t_{\pp}+t_{\dd},\\
-t_i^{(1)} &= t_{\rm route}+w_i+L_i/v_m+t_{\dd},\\
-\J(a)&=\widehat{\mathbb E}[T_i\mid s_i,a]= t_i^{(0)}+\rho\,t_i^{(1)} .
-\end{align*}
-\begin{tabularx}{\linewidth}{lX}
-\thead\hc{分量}&\hc{计算式（秒）}\\
-输入长度 & $L_i=L_i^{\rm ref}+\sum_{k<i}(V_k^{\rm actual}-V_k^{\rm ref})$，仅累计可见历史\\
-路由与切换 & $t_{\rm route}=0.008,\quad t_{\tr}=\ind_{\rm switch}(0.002+4L_i/10^9)$\\
-\rowcolor{ice}前缀与预填充 & $K_i=\ind_{\rm hit}\,16\lfloor P_i/16\rfloor,\qquad t_{\pp}=(L_i-K_i)/v_m$\\
-预计生成步数 & $\ell_i=V_i+\mathrm{round}\bigl(\sum_d b_i(d)\,\bar h_{a,d}\bigr)-1$\\
-\rowcolor{ice}解码时间 & $x_i=L_i+1+[\ell_i-1]_+/2,\quad t_{\dd}=\ell_i\,\tau_m(b,x_i)$\\
-\end{tabularx}
-\note{$P_i$ 为可复用前缀长度。命中需上轮非重答、动作相同、无排队、缓存可容纳且预期年龄小于 30 秒。可见预算 $V_i$，思考预算 $h_a$，均值 $\bar h_{a,d}$。重答按冷缓存估算，$\rho=0.03$。}
-\[
-\bar h_{a,d}=\tfrac15\sum_{z\in Z}\mathrm{round}(h_a c_d z),\quad
- c=(0.5,1,1.6),\quad Z=\{0.4,0.7,0.9,1.2,1.8\}.
-\]
-
-\note{思考预算（Token）\quad $h_H=(0,360,921)$，$h_M=(0,99,280,921)$，$h_L=(0,140,280)$。}
-\sect{式 (3) 的同批延迟}
-令 $S$ 为预计同批请求集，$n=|S|$。已有请求的剩余步数与上下文长度分别为 $r_j,x_j$。
-\begin{align*}
-r_j&=\max\{1,\widehat O_j-1-[g_j-1]_+\},\qquad x_j=L_j+g_j,\\
-\bar x &= \frac{1}{n}\sum_{j\in S}x_j,\quad
- \bar x'=\frac{n\bar x+L_i}{n+1},\quad
- \Delta\tau=\bigl[\tau_m(n+1,\bar x')-\tau_m(n,\bar x)\bigr]_+,\\
-d_i^{(0)}&=\underbrace{n\,t_{\pp}}_{\text{预填充占用}}
- +\underbrace{\Delta\tau \sum_{j\in S}\min(\ell_i,r_j)}_{\text{重叠解码的额外等待}},\qquad
-d_i^{(1)}=d_i^{(0)}+\min(N,C-1)\,K_i/v_m,\\
-\D(a)&=\widehat{\mathbb E}\!\left[\sum_{j\in S}\!\big(T_j^{+a}-T_j^0\big)\,\middle|\,s_i,a\right]
- = d_i^{(0)}+\rho\,d_i^{(1)} .
-\end{align*}
-\note{$[z]_+=\max(z,0)$。从运行请求与队首候选中按预计剩余步数保留至多 $C-1$ 条。$n=0$ 时首答额外等待为零。$T_j^{+a},T_j^0$ 分别为加入与不加入新请求时的剩余时间。}
-
-\sect{三种模型的单步解码函数}
-\begingroup\small
-令 $u=b-1$，$x$ 为平均上下文长度，$\beta=0.25\times3.35\times10^{12}$ 字节/秒。
-\begin{align*}
+\theorysection{1.4}{选模型的三种基线}
+\small 按等待人数、负载率、均匀随机选出的模型分别记为 $m_Q,m_U,m_R$。给定模型 $m$，最优档位记为 $e_i^*(m)$。
+\begin{equation}\label{eq:baseline}
+\begin{gathered}
+m_Q=\amin_{m\in\Mi}Q_{r_i(m)},\qquad
+m_U=\amin_{m\in\Mi}\frac{B_{r_i(m)}+Q_{r_i(m)}}{C_{r_i(m)}},\qquad
+m_R\sim\mathrm{Unif}(\Mi),\\
+e_i^*(m)=\amin_{e:\,(m,e)\in\A}\J(m,e).
+\end{gathered}
+\end{equation}
+\normalsize
+\theorysection{1.5}{单步解码时间}
+{\small 令 $u=b-1$，有效带宽 $\beta=0.25\times3.35\times10^{12}$ 字节/秒。按 $H,M,L$ 顺序，并发上限为 $(24,32,48)$，预填充吞吐约为 $(30\,000,25\,000,58\,716)$ Token/s。
+\begin{equation}\label{eq:tick}
+\begin{aligned}
 \tau_H(b,x)&=(0.00885+8.8\!\times\!10^{-8}x)\bigl(1+0.048u+0.32u[x/10^4-1]_+\bigr),\\
-\tau_M(b,x)&=\frac{\min(39.7,3.8(1+0.18u))\,10^9
-+b\bigl(125829120+5689\min(x,2048)+320x\bigr)}{\beta},\\
+\tau_M(b,x)&=\frac{\min(39.7,3.8(1+0.18u))\,10^9+
+b\bigl(125829120+5689\min(x,2048)+320x\bigr)}{\beta},\\
 \tau_L(b,x)&=0.00412(1+0.12u)+32768\,b[x-2048]_+/\beta .
-\end{align*}
-\endgroup
-\note{大、中、小模型依次为 DeepSeek-V4-Flash、Qwen4-35B-A3B、Qwen3.5-4B。$C=(24,32,48)$，\\
-$v_m\approx(30\,000,25\,000,58\,716)$ Token/s。\quad \refcode{week2/predict/engine.py}{自身成本}\quad \refcode{week3/lab/external.py}{同批成本}\quad \refcode{week2/batching/__init__.py}{解码函数}}
+\end{aligned}
+\end{equation}}
+\note{参数为仿真假设。\quad\refcode{week2/batching/__init__.py}{解码函数}\quad\refcode{week1/profiles.py}{大、中模型}\quad\refcode{week1/demo/three_tier.py}{小模型}}
 \newpage
+
+\titleline{02\quad 方法}{从时间分量到调度目标}
+\setlength{\parskip}{1.8pt}\setlength{\jot}{2pt}
+\setlength{\abovedisplayskip}{4pt}\setlength{\belowdisplayskip}{4pt}
+\theorysection{2.1}{输入与生成长度}
+\small
+上标 $\mathrm{ref}$、$\mathrm{actual}$ 表示参考值与实际值。$\bar h_{a,d}$ 为平均思考量，$\ell_i$ 为首个 Token 后的解码步数。\\
+难度系数 $c=(0.5,1,1.6)$，思考量扰动集合 $Z=\{0.4,0.7,0.9,1.2,1.8\}$，$\rn$ 表示取整。
+\begin{equation}\label{eq:length}
+\begin{aligned}
+L_i&=L_i^{\rm ref}+\sum_{k<i}(V_k^{\rm actual}-V_k^{\rm ref}),\quad
+\bar h_{a,d}=\tfrac1{|Z|}\sum_{z\in Z}\rn(h_a c_d z),\\
+\widehat O_i&=V_i+\rn\Big(\sum_d\pi_i(d)\,\bar h_{a,d}\Big),\qquad \ell_i=\widehat O_i-1 .
+\end{aligned}
+\end{equation}
+\note{思考预算按档位递增，$H:(0,360,921)$，$M:(0,99,280,921)$，$L:(0,140,280)$。}
+
+\theorysection{2.2}{排队时间与自身完成时间}
+设 $\mathcal B$ 为运行请求集，$\widehat O_{\rm head}$ 为队首预计输出量（空队列取零）。用 $R$ 估计剩余生成量，$w_i$ 估计单次入批等待，$\W$ 表示含重答的期望排队时间。以概率 $\rho=0.03$ 同档重答一次。
+\begin{equation}\label{eq:wait}
+\begin{aligned}
+R&=\sum_{j\in\mathcal B}\max(1,\widehat O_j-g_j)+Q\widehat O_{\rm head},\\
+w_i&=\begin{cases}
+0,&N<C,\\
+\frac{N-C+1}{C}\left(\frac RN\,\tau_m(C,L_i)+\frac{L_i}{v_m}\right),&N\ge C,
+\end{cases}
+\qquad \W(a)=(1+\rho)\,w_i .
+\end{aligned}
+\end{equation}
+令 $P_i$ 为可复用前缀长度，$x_i$ 为本轮预计平均上下文。$t_{\rm route},t_{\tr},t_{\pp},t_{\dd}$ 依次为路由、跨池传输、预填充和解码时间。上标 $0,1$ 区分首答与冷缓存重答，$\J$ 为自身期望完成时间。
+\begin{equation}\label{eq:time}
+\begin{aligned}
+t_{\rm route}&=0.008,&t_{\tr}&=\ind_{\rm switch}(0.002+4L_i/10^9),\\
+K_i&=16\lfloor P_i/16\rfloor\,\ind_{\rm hit},&t_{\pp}&=(L_i-K_i)/v_m,\\
+x_i&=L_i+1+[\ell_i-1]_+/2,&t_{\dd}&=\ell_i\,\tau_m(b,x_i),\\
+t_i^{(0)}&=t_{\rm route}+w_i+t_{\tr}+t_{\pp}+t_{\dd},&
+t_i^{(1)}&=t_{\rm route}+w_i+L_i/v_m+t_{\dd},\\
+\J(a)&=t_i^{(0)}+\rho\,t_i^{(1)}.&&
+\end{aligned}
+\end{equation}
+\note{切换时 $\ind_{\rm switch}=1$。$\ind_{\rm hit}=1$ 要求同一动作、上轮非重答、无排队、容量足够且缓存未满 30 秒。}
+
+\theorysection{2.3}{同批请求的边际延迟}
+设 $S$ 为预计同批请求集，$n=|S|$。以 $u_j$ 表示剩余步数，$\bar x,\bar x'$ 为加入前后的平均上下文。$\Delta\tau$ 为单步增时，$d_i^{(0)},d_i^{(1)}$ 分别估计首答和重答对其他请求的影响，$\D$ 为二者的期望合计。
+\begin{equation}\label{eq:peer}
+\begin{aligned}
+u_j&=\max(1,\widehat O_j-1-[g_j-1]_+),\quad
+\bar x=\frac{\sum_{j\in S}(L_j+g_j)}{n},\quad
+\bar x'=\frac{n\bar x+L_i}{n+1},\\
+\Delta\tau&=[\tau_m(n+1,\bar x')-\tau_m(n,\bar x)]_+,\quad
+d_i^{(0)}=n\,t_{\pp}+\Delta\tau\sum_{j\in S}\min(\ell_i,u_j),\\
+d_i^{(1)}&=d_i^{(0)}+\min(N,C-1)\,K_i/v_m,\qquad \D(a)=d_i^{(0)}+\rho\,d_i^{(1)} .
+\end{aligned}
+\end{equation}
+\note{按剩余步数从运行与队首候选中保留至多 $C-1$ 条。若 $n=0$，直接令 $d_i^{(0)}=0$。}
+
+\normalsize\theorysection{2.4}{三种优化目标}\small
+设 $\alpha\ge0$。排队估计并列时，取自身预计完成最快者。下面三式分别给出各目标的最优动作。
+\begin{align}
+\text{最小化期望排队时间}\quad a_i^W&=\amin_{a\in\A}\W(a),\label{eq:W}\\
+\text{最小化期望完成时间}\quad a_i^T&=\amin_{a\in\A}\J(a),\label{eq:T}\\
+\color{teal}\text{计入同批边际延迟}\quad\color{teal}a_i^C&\color{teal}=\amin_{a\in\A}\bigl[\J(a)+\alpha\D(a)\bigr].\label{eq:C}
+\end{align}
+\note{$\alpha=0$ 时式 \eqref{eq:C} 退化为式 \eqref{eq:T}。$\alpha=1$ 时，自身与同批其他请求的每秒延迟等权。}
+\normalsize
+\newpage
+
 \renewcommand{\arraystretch}{1.38}
 \setlength{\parskip}{4pt}
 \setlength{\abovedisplayskip}{7pt}\setlength{\belowdisplayskip}{7pt}
+\setlength{\jot}{3pt}
 \titleline{03\quad 真实路由预测回放}{三种优化目标的仿真结果}
 \note{ConvFinQA 120 段对话、427 轮。八种真实路由预测，执行时间和答题结果为仿真。\\
 大、中、小模型各用 36、10、2 张卡。固定任务与提交时刻，每组提交 180 秒并追踪至完成。}
@@ -213,20 +249,20 @@ $v_m\approx(30\,000,25\,000,58\,716)$ Token/s。\quad \refcode{week2/predict/eng
 \sect{表 1\quad 每段平均排队、完成时间与末轮准确率}
 \begin{tabularx}{\linewidth}{llYYY}
 \thead\hc{新对话/秒}&\hc{调度目标}&\hc{排队（秒）}&\hc{完成（秒）}&\hc{准确率}\\
-7.5 &式 (1) 期望排队&0.018&15.033&88.07\%\\
-&式 (2) 期望完成&0.018&15.033&88.07\%\\
-\rowcolor{ice}&式 (3) 集群边际延迟&0.018&\textbf{14.106}&88.19\%\\
-13.33 &式 (1) 期望排队&1.894&28.750&88.22\%\\
-&式 (2) 期望完成&1.923&28.165&88.21\%\\
-\rowcolor{ice}&式 (3) 集群边际延迟&1.979&\textbf{27.515}&88.32\%\\
-15 &式 (1) 期望排队&5.386&36.165&88.20\%\\
-&式 (2) 期望完成&5.188&35.140&88.15\%\\
-\rowcolor{ice}&式 (3) 集群边际延迟&5.206&\textbf{34.631}&88.24\%\\
+7.5 &式 \eqref{eq:W} 期望排队&0.018&15.033&88.07\%\\
+&式 \eqref{eq:T} 期望完成&0.018&15.033&88.07\%\\
+\rowcolor{ice}&式 \eqref{eq:C} 集群边际延迟&0.018&\textbf{14.106}&88.19\%\\
+13.33 &式 \eqref{eq:W} 期望排队&1.894&28.750&88.22\%\\
+&式 \eqref{eq:T} 期望完成&1.923&28.165&88.21\%\\
+\rowcolor{ice}&式 \eqref{eq:C} 集群边际延迟&1.979&\textbf{27.515}&88.32\%\\
+15 &式 \eqref{eq:W} 期望排队&5.386&36.165&88.20\%\\
+&式 \eqref{eq:T} 期望完成&5.188&35.140&88.15\%\\
+\rowcolor{ice}&式 \eqref{eq:C} 集群边际延迟&5.206&\textbf{34.631}&88.24\%\\
 \bottomrule
 \end{tabularx}\par
-\note{式 (3) 取 $\alpha=1$。完成时间含排队、跨池传输、推理和重答，不含用户阅读与输入。}
+\note{式 \eqref{eq:C} 取 $\alpha=1$。完成时间含排队、跨池传输、推理和重答，不含用户阅读与输入。}
 
-\sect{图 1\quad 从式 (2) 改为式 (3)，每段节省的时间}
+\sect{图 1\quad 从式 \eqref{eq:T} 改为式 \eqref{eq:C}，每段节省的时间}
 \begin{center}
 \begin{tikzpicture}
 \begin{axis}[width=.48\linewidth,height=6.8cm,ybar=2pt,bar width=12pt,
@@ -251,21 +287,21 @@ nodes near coords style={font=\sffamily\scriptsize,text=ink,/pgf/number format/.
 \end{tikzpicture}
 \end{center}
 \hi{两种设置下各有 120/120 组平均耗时下降。}\quad $8$ 种路由器 $\times\,3$ 档流量 $\times\,5$ 个种子。
-\note{两种设置共用任务流。校准组在 13.33 段/秒时，排队增加，后续生成缩短。}
+\note{两种设置共用任务流。校准组在 13.33 段/秒时，令 $\Delta T$ 表示计入同批延迟前后的平均耗时变化（新减旧）。}
 \[
 \underbrace{\Delta T}_{\text{完成时间}}=
 \underbrace{0.044}_{\text{排队}}-\underbrace{0.012}_{\text{入批至首个 Token}}
 -\underbrace{0.634}_{\text{后续生成}}=-0.602\ \text{秒}.
 \]
-\note{数据\quad \csvref{paired}{配对明细}\quad \csvref{intervals}{差值统计}\quad \refcode{week3/lab/paired.py}{回放配置}。式 (1) 使用同一批输入重新回放。}
+\note{数据\quad \csvref{paired}{配对明细}\quad \csvref{intervals}{差值统计}\quad \refcode{week3/lab/paired.py}{回放配置}。式 \eqref{eq:W} 使用同一批输入重新回放。}
 \newpage
 
-\titleline{04\quad 补充对照}{权重选择与局部最优差距}
+\setlength{\parskip}{2pt}\renewcommand{\arraystretch}{1.28}\titleline{04\quad 补充对照}{权重选择与局部最优差距}
 \sect{图 2\quad 权重 $\alpha$ 对排队和完成时间的影响}
-\note{每秒 15 段，Decider、Luna、Joey、RouteFM 等权。固定答对率与排队预测校准。}
+\note{每秒 15 段，Decider、Luna、Joey、RouteFM 等权。固定答对率和排队预测校准。}
 \begin{center}
 \begin{tikzpicture}
-\begin{axis}[width=.482\linewidth,height=5.05cm,xmin=-.1,xmax=2.1,
+\begin{axis}[width=.482\linewidth,height=4.8cm,xmin=-.1,xmax=2.1,
 xtick={0,.25,.5,1,2},xticklabels={0,0.25,0.5,1,2},ymin=7.3,ymax=8.0,
 ytick={7.4,7.6,7.8,8.0},ymajorgrids,xlabel={同批权重 $\alpha$},
 title={平均排队（秒）},title style={font=\sffamily\small\bfseries}]
@@ -274,7 +310,7 @@ title={平均排队（秒）},title style={font=\sffamily\small\bfseries}]
 \end{axis}
 \end{tikzpicture}\hfill
 \begin{tikzpicture}
-\begin{axis}[width=.482\linewidth,height=5.05cm,xmin=-.1,xmax=2.1,
+\begin{axis}[width=.482\linewidth,height=4.8cm,xmin=-.1,xmax=2.1,
 xtick={0,.25,.5,1,2},xticklabels={0,0.25,0.5,1,2},ymin=43.62,ymax=44.25,
 ytick={43.7,43.9,44.1},ymajorgrids,xlabel={同批权重 $\alpha$},
 title={平均完成（秒）},title style={font=\sffamily\small\bfseries}]
@@ -287,7 +323,7 @@ title={平均完成（秒）},title style={font=\sffamily\small\bfseries}]
 \par\vspace{2pt}
 {\small\renewcommand{\arraystretch}{1.16}
 \begin{tabularx}{\linewidth}{lYYY}
-\thead\hc{固定 $\alpha=1$，依次校准}&\hc{单轮原 MAE（秒）}&\hc{新 MAE（秒）}&\hc{整段耗时变化}\\
+\thead\hc{固定 $\alpha=1$，依次校准（秒）}&\hc{原平均绝对误差}&\hc{新平均绝对误差}&\hc{整段耗时变化}\\
 排队预测 &0.753&0.437&$+0.074$ 秒\\
 \rowcolor{ice}生成预测 &3.286&3.238&$+0.059$ 秒\\
 \end{tabularx}\par}
@@ -296,25 +332,26 @@ title={平均完成（秒）},title style={font=\sffamily\small\bfseries}]
 \begin{tabularx}{\linewidth}{lYYYY}
 \thead\hc{策略}&\hc{排队（秒）}&\hc{完成（秒）}&\hc{P95（秒）}&\hc{准确率}\\
 随机选模型 &38.36&67.42&141.34&89.33\%\\
-最短队列人数 &7.87&33.72&68.42&88.91\%\\
+最短队列 &7.87&33.72&68.42&88.91\%\\
 最低负载率 &\textbf{5.45}&27.25&58.08&88.70\%\\
-式 (1) 期望排队 &5.65&\textbf{26.04}&57.05&88.47\%\\
-式 (2) 期望完成 &5.65&\textbf{26.04}&57.05&88.47\%\\
-\rowcolor{ice}式 (3) 集群边际延迟 &5.66&26.08&\textbf{56.43}&88.48\%\\
+式 \eqref{eq:W} 期望排队 &5.65&\textbf{26.04}&57.05&88.47\%\\
+式 \eqref{eq:T} 期望完成 &5.65&\textbf{26.04}&57.05&88.47\%\\
+\rowcolor{ice}式 \eqref{eq:C} 集群边际延迟 &5.66&26.08&\textbf{56.43}&88.48\%\\
 \bottomrule
 \end{tabularx}\par
-\note{每秒 15 段，关闭时间校准。难度已知时，式 (3) 的平均完成时间比式 (2) 多 0.04 秒。}
+\note{每秒 15 段，关闭时间校准。P95 指整段耗时的第 95 百分位。式 \eqref{eq:C} 的平均完成时间比式 \eqref{eq:T} 多 0.04 秒。}
 
 \sect{表 3\quad 同一状态下遍历所有可行动作}
+\note{抽取 $K$ 轮。$a_i$ 为原选择，$T_i(a)$ 为当轮回放耗时，$R_i$ 为比最快方案多用的时间。}
 \[
 R_i=T_i(a_i)-\min_{a\in\A}T_i(a),\qquad
-\overline R=\frac{1}{K}\sum_i R_i,\qquad
+\overline R=\frac{1}{K}\sum_{i=1}^K R_i,\qquad
 \text{相对差距}=\frac{\sum_i R_i}{\sum_i\min_{a\in\A}T_i(a)}.
 \]
 \begin{tabularx}{\linewidth}{lYYYY}
 \thead\hc{原策略}&\hc{最快命中率}&\hc{排队最短率}&\hc{平均多用}&\hc{相对差距}\\
-式 (2) 期望完成 &87.0\%&59.3\%&12.5 ms&0.283\%\\
-式 (3) 集群边际延迟 &84.3\%&59.7\%&18.7 ms&0.425\%\\
+式 \eqref{eq:T} 期望完成 &87.0\%&59.3\%&12.5 ms&0.283\%\\
+式 \eqref{eq:C} 集群边际延迟 &84.3\%&59.7\%&18.7 ms&0.425\%\\
 \bottomrule
 \end{tabularx}\par
 \note{每种策略每档抽 100 轮，覆盖三档流量，共回放 4,024 条分支。差距只衡量当前轮。\\
