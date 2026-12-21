@@ -25,11 +25,9 @@ const presetsFor = cfg => cfg.pace ? population : cfg.fixed ? concurrency : load
 export const phaseNames = ["高峰", "低峰", "中流量"];
 const phaseLabel = (p, people) => people ? fmtCount(p.count) + " 人" : (p.count / 60).toFixed(2) + " 项/秒";
 const fmtCount = n => n.toLocaleString("en-US");
-const alphaNames = {boost:"余量增强", guard:"排队保护", ramp:"按批量调节", fixed:"固定 α"};
+const alphaNames = {boost:"余量增强", fixed:"固定 α"};
 const alphaNotes = {
   boost: "有空余容量时，提高同批延迟的权重，接近饱和时恢复至 1。",
-  guard: "若分流会增加当前请求的预计排队时间，本次 α 降为 0。",
-  ramp: "根据候选副本的请求数调整 α，全部需要排队时降低权重。",
   fixed: "拖动滑块调节 α。值越大，越重视其他请求的额外等待。",
 };
 
@@ -60,11 +58,10 @@ function displayAlpha(trace, seconds) {
 }
 const paceNames = {fast:"快速浏览", normal:"常规阅读", careful:"仔细核对"};
 const newSeed = () => 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 999999;
-const routerNames = {keyword:"关键词估计",simulated:"模拟预测"};
+const routerNames = {simulated:"模拟预测"};
 const routerInfo = new Map();
 const sourceNotes = {
   routefm:"RouteFM 预测十个档位的答对率，系统从达标方案中选出预计耗时最短的一个。",
-  keyword:"按关键词估计每轮难度，再从达标方案中选出预计耗时最短的一个。",
   simulated:policies.predict,
 };
 const defaults = { synthetic:false, historical:false, seed:newSeed(), regenerate: null, local: true, tuned: 3, users: loads.near, fixed: false, input: null, visible: null, horizon: 30, warmup: 180, gap: 1, cache: true, mix: [39, 33, 28], target: null };
@@ -425,7 +422,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
     const router = $("router").value;
     $("tuned").disabled = external && original;
     if ($("tuned").disabled) $("tuned").value = "3";
-    $("timing-row").hidden = !(external && original && router !== "keyword");
+    $("timing-row").hidden = !(external && original);
     const item = routerInfo.get(router);
     $("timing-note").textContent = item ? item.label + " 约 " + Math.round(item.ms) + " ms / 轮" : "";
     if (external && !original) $("mix-help").textContent = "模拟对话没有离线预测，应用后将自动切换到模拟预测。";
@@ -861,7 +858,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
         : "根据财报、当前问句和标准历史估计运算难度，由代码独立选档。";
       $("source-detail").textContent = !smart ? policies[cfg.policy] : item
         ? item.version + " · 离线预测覆盖 120 段对话、427 轮。" + method + " 调整长度只影响仿真执行，不会重新请求模型。"
-        : cfg.router === "keyword" ? "使用 40 段校准对话估计各类关键词对应的难度分布。" : "用假设的难度分类器模拟预测。";
+        : "用假设的难度分类器模拟预测。";
       $("source-detail").textContent += " 执行模型的答题结果来自仿真。";
       if (smart) {
         $("policy-note").textContent = alphaNotes[cfg.alpha_mode];

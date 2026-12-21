@@ -89,7 +89,6 @@
             <label id="router-label">Router
               <select id="router" aria-label="路由预测来源">
                 <optgroup id="full-options" label="ConvFinQA · 427 轮"></optgroup>
-                <option value="keyword">关键词估计</option>
                 <option value="simulated">模拟预测</option>
               </select>
             </label>
@@ -97,8 +96,6 @@
               <select id="alpha-mode" aria-label="α 调节方式">
                 <optgroup label="动态 α">
                   <option value="boost" selected>余量增强</option>
-                  <option value="guard">排队保护</option>
-                  <option value="ramp">按批量调节</option>
                 </optgroup>
                 <option value="fixed">固定 α</option>
               </select>
