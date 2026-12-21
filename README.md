@@ -16,7 +16,7 @@
 
 **W4 快速演示**　进入「方案对比」选择「运行配卡对照」，再从「性能监控」点击负载峰值并选择「定位请求」。[图文说明](week4/README.md) · [90 次配对仿真](week4/results/grid.csv)
 
-W3 也支持原命令 `python3 -m week3`。默认使用 GPT-6 Luna、动态 α（余量增强）、高流量和 36 / 10 / 2 卡。可切换至用户交互模式，按人数和节奏模拟请求。按 Ctrl+C 停止服务。
+W3 也支持原命令 `python3 -m week3`。默认使用 GPT-6 Luna、动态 α（负载自适应权重）、高流量和 36 / 10 / 2 卡。可切换至用户交互模式，按人数和节奏模拟请求。按 Ctrl+C 停止服务。
 
 [第三周汇报 PPT](week3/Week3-多轮财报问答中的八种路由器对比.pptx) · [交互实验汇报](week3/lab/results/index.html) · [实验方法](week3/lab/README.md) · [W3 初版评测](week3/README.md) · [Router 对比图](week3/results/routers.png) · [W2 历史预览](week2/demo/preview/回流预览.mp4)
 

@@ -25,9 +25,8 @@ const presetsFor = cfg => cfg.pace ? population : cfg.fixed ? concurrency : load
 export const phaseNames = ["高峰", "低峰", "中流量"];
 const phaseLabel = (p, people) => people ? fmtCount(p.count) + " 人" : (p.count / 60).toFixed(2) + " 项/秒";
 const fmtCount = n => n.toLocaleString("en-US");
-const alphaNames = {boost:"余量增强", fixed:"固定 α"};
 const alphaNotes = {
-  boost: "有空余容量时，提高同批延迟的权重，接近饱和时恢复至 1。",
+  boost: "动态 α 根据候选副本的负载和缓存复用情况逐轮调整。",
   fixed: "拖动滑块调节 α。值越大，越重视其他请求的额外等待。",
 };
 
@@ -621,7 +620,7 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
       ["动画示意", loop ? "外侧回流至多提前 2.3 秒展示，统计按实际入队更新" : "直达路径提前 0.85 秒展示，统计按实际入队更新"],
       ["用户重新生成", `每轮 ${cfg.regenerate}% · 同模型同档 · 最多一次`],
       predictive(cfg.policy)
-        ? ["路由方式", routerNames[cfg.router]+" · "+(cfg.alpha_mode === "fixed" ? "固定 α " + cfg.alpha.toFixed(2) : "动态 α · " + alphaNames[cfg.alpha_mode])+" · "+Math.round(data.routerMs)+" ms / 轮"]
+        ? ["路由方式", routerNames[cfg.router]+" · "+(cfg.alpha_mode === "fixed" ? "固定 α " + cfg.alpha.toFixed(2) : "动态 α")+" · "+Math.round(data.routerMs)+" ms / 轮"]
         : ["切换 / 能力差距", "2 ms + 传输 + 完整预填充 · " + cfg.gap + "×"],
     ];
   }

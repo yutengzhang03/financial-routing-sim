@@ -89,7 +89,7 @@ scaled ticks=false}}
 \rowcolor{ice}直接给定每轮真实难度 &26.04 秒&26.08 秒&增加 0.04 秒\\
 \bottomrule
 \end{tabularx}\par}
-\note{表 1 至表 4 比较调度策略与基线，表 5 将余量增强与固定 $\alpha=0,1,2$ 对比。文献只作设计对照，未复现论文系统。表中差值均来自本项目仿真。}
+\note{表 1 至表 4 比较调度策略与基线，表 5 将负载自适应权重与固定 $\alpha=0,1,2$ 对比。文献只作设计对照，未复现论文系统。表中差值均来自本项目仿真。}
 \newpage
 \begingroup
 \setlength{\parskip}{4pt}
@@ -225,7 +225,7 @@ nodes near coords style={font=\sffamily\scriptsize,text=ink,/pgf/number format/.
 \end{axis}
 \end{tikzpicture}
 \end{center}
-\note{同一任务流下从 $\alpha=0$ 改为 $1$。八种路由器、三档流量、五个种子的 120 组平均耗时都缩短。下页进一步比较三档固定权重与余量增强。}
+\note{同一任务流下从 $\alpha=0$ 改为 $1$。八种路由器、三档流量、五个种子的 120 组平均耗时都缩短。下页比较三档固定权重与负载自适应权重。}
 
 \sect{表 3\quad 已知真实难度时的策略对照}
 \begin{tabularx}{\linewidth}{lYYYY}
@@ -260,9 +260,9 @@ nodes near coords style={font=\sffamily\scriptsize,text=ink,/pgf/number format/.
 \setlength{\abovedisplayshortskip}{2pt}\setlength{\belowdisplayshortskip}{2pt}
 \setlength{\jot}{2pt}
 \renewcommand{\arraystretch}{1.20}
-\titleline{05\quad 动态 $\alpha$}{余量增强与三档固定权重的多轮对照}
+\titleline{05\quad 动态 $\alpha$}{负载自适应权重与三档固定权重的多轮对照}
 \sect{5.1\quad 每轮如何选择权重}
-固定 $\alpha=0$ 时只计当前请求的耗时，$\alpha=1$ 时自身与同批延迟等权，$\alpha=2$ 时同批延迟按两倍计入。余量增强在每轮选模前，根据候选副本的负载与缓存计算 $\alpha_t$。
+固定 $\alpha=0$ 时只计当前请求的耗时，$\alpha=1$ 时自身与同批延迟等权，$\alpha=2$ 时同批延迟按两倍计入。采用负载自适应权重时，每轮选模前根据副本负载和缓存计算 $\alpha_t$。
 \[
 a_t^*=\amin_{a\in\mathcal A}\bigl[T(a)+\alpha_t D(a)\bigr],
 \qquad
@@ -294,13 +294,13 @@ g=\begin{cases}
 固定 $\alpha=0$ & 88.14\% & 26.113 & 2.376 & 49.443\\
 固定 $\alpha=1$ & 88.25\% & 25.418 & 2.401 & 48.504\\
 固定 $\alpha=2$ & 88.40\% & 25.290 & 2.511 & 48.575\\
-\rowcolor{ice}\hi{余量增强} & 88.35\% & 25.291 & 2.395 & \hi{48.345}\\
+\rowcolor{ice}\hi{负载自适应权重} & 88.35\% & 25.291 & 2.395 & \hi{48.345}\\
 \bottomrule
 \end{tabularx}\par}
-\note{与固定 $\alpha=0,1,2$ 相比，余量增强分别在 120、116、49 组中提速。差值用未取整数据计算。}
+\note{与固定 $\alpha=0,1,2$ 相比，负载自适应权重分别在 120、116、49 组中提速。差值用未取整数据计算。}
 
 \vspace{5pt}
-\sect{图 2\quad 每段完成时间差（固定权重减余量增强，毫秒）}
+\sect{图 2\quad 每段完成时间差（固定权重减负载自适应权重，毫秒）}
 \begin{center}
 \begin{tikzpicture}
 \begin{axis}[width=.92\linewidth,height=5.1cm,ybar=4pt,bar width=24pt,
@@ -315,8 +315,8 @@ legend style={at={(.5,1.02)},anchor=south,legend columns=3,font=\sffamily\footno
 \end{axis}
 \end{tikzpicture}
 \end{center}
-\hi{完成时间}\quad 余量增强比固定 $\alpha=0$ 和 $1$ 每段平均分别快 822 和 127 ms。每秒 7.5 段时，固定 $\alpha=2$ 比余量增强快 52 ms，其余两档余量增强更快。
+\hi{完成时间}\quad 采用负载自适应权重后，相比固定 $\alpha=0$ 和 $1$，每段平均快 822 和 127 ms。每秒 7.5 段时固定 $\alpha=2$ 快 52 ms，其余两档自适应方案更快。
 
-\hi{与固定 $\alpha=2$ 对比}\quad 余量增强平均完成时间多 1 ms，平均排队少 117 ms。两项节省时间的 95\% 配对区间分别为 $[-11,9]$ ms 和 $[104,129]$ ms。
+\hi{与固定 $\alpha=2$ 对比}\quad 自适应方案平均完成时间多 1 ms，平均排队少 117 ms。两项节省时间的 95\% 配对区间分别为 $[-11,9]$ ms 和 $[104,129]$ ms。
 \note{探索性仿真，区间只反映五个种子的波动。\quad\href{https://github.com/yutengzhang03/financial-routing-sim/blob/208c24d/week3/alpha/policy.py}{权重计算}\quad\href{https://github.com/yutengzhang03/financial-routing-sim/blob/208c24d/week3/alpha/results/summary.csv}{多轮数据（multi）}}
 \end{document}

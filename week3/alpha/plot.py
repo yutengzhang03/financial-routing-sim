@@ -45,7 +45,7 @@ def main():
         arr = [[asinh(x / 10) / scale for x in row] for row in data]
         ax.imshow(arr, aspect="auto", cmap=cm, vmin=-1, vmax=1)
         ax.set_title(title, fontsize=14, pad=14, color=ink, weight="bold")
-        ax.set_xticks(range(4), ["固定 α = 2", "按批量", "排队保护", "余量增强"])
+        ax.set_xticks(range(4), ["固定 α = 2", "按批量", "排队保护", "负载自适应权重"])
         ax.xaxis.tick_top()
         ax.set_yticks(range(7), labels if p == 0 else [s.split()[-1] for s in labels])
         ax.tick_params(length=0, labelsize=11, pad=9, colors=ink)
