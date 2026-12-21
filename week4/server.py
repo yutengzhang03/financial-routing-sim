@@ -17,6 +17,7 @@ FILES = {
     "/style.css": "style.css",
     "/icons.js": "icons.js",
     "/charts.js": "charts.js",
+    "/lab.js": "lab.js",
 }
 
 
@@ -104,6 +105,19 @@ class Handler(BaseHTTPRequestHandler):
                 ]
                 + "; charset=utf-8",
             )
+        if path in (
+            "/api/lab/tasks",
+            "/api/lab/gpu",
+            "/api/lab/plan",
+            "/api/lab/paired",
+        ):
+            name = {
+                "tasks": "examples/tasks.json",
+                "gpu": "examples/gpu-simulation.json",
+                "plan": "examples/gpu.json",
+                "paired": "results/paired.json",
+            }[path.rsplit("/", 1)[1]]
+            return self.reply(200, (ROOT / "lab" / name).read_bytes())
         if path == "/api/meta":
             return self.reply(200, metadata())
         if path == "/api/grid":
@@ -128,7 +142,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            if self.path not in ("/api/run", "/api/check"):
+            if self.path not in ("/api/run", "/api/check", "/api/lab"):
                 return self.reply(404, dict(error="接口不存在"))
             if self.headers.get("Origin") and self.headers[
                 "Origin"
@@ -137,10 +151,17 @@ class Handler(BaseHTTPRequestHandler):
             n = int(self.headers.get("Content-Length", "0"))
             check(
                 self.headers.get_content_type() == "application/json"
-                and 0 < n <= 512000,
-                "请提交小于 500 KB 的 JSON 配置",
+                and 0 < n <= (8_000_000 if self.path == "/api/lab" else 512000),
+                "请提交有效的 JSON，实验数据上限 8 MB，仿真配置上限 500 KB",
             )
             c = json.loads(self.rfile.read(n))
+            if self.path == "/api/lab":
+                from .lab.pipeline import lab_request
+
+                try:
+                    return self.reply(200, lab_request(c))
+                except (KeyError, IndexError, AttributeError, ArithmeticError) as exc:
+                    raise ValueError("数据格式错误，请检查字段和单位") from exc
             if self.path == "/api/check":
                 cfg = validate(c)
                 return self.reply(

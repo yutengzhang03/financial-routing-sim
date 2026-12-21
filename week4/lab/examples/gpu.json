@@ -1,0 +1,6 @@
+{
+  "pool":"L", "gpu":"H100 SXM", "memory":80, "size":1,
+  "model":"Qwen/Qwen3.5-4B", "version":"local-bf16", "precision":"BF16",
+  "parallel":"TP1", "engine":"transformers", "prefix_cache":false,
+  "contexts":[512,2048,4096], "batches":[1,8,48], "tokens":64, "warmup":1, "repeats":3
+}

@@ -1,3 +1,4 @@
+import { createLab } from './lab.js';
 import { paths } from './icons.js';
 import { plot, spark, network } from './charts.js';
 const $ = (id) => document.getElementById(id),
@@ -39,6 +40,7 @@ const pages = {
   sim: ['slidersHorizontal', '仿真控制'],
   compare: ['gitCompareArrows', '方案对比'],
   history: ['history', '方案与记录'],
+  lab: ['flaskConical', '测试与评测'],
 };
 let meta,
   draft,
@@ -1248,12 +1250,49 @@ function compare() {
     '</div>'
   );
 }
+const lab = createLab({
+  api,
+  heading,
+  esc,
+  icon,
+  fmt,
+  notify,
+  download,
+  getHardware: () => ({
+    gpu: draft.gpu,
+    memory: draft.memory,
+    referenceContext: 2048,
+    models: hardwareNames(),
+    pools: draft.pools,
+  }),
+  applyHardware: async (profile, pool) => {
+    const c = copy(draft);
+    if (
+      c.gpu !== profile.gpu ||
+      c.memory !== profile.memory ||
+      c.pools[pool].size !== profile.pools[pool].size
+    )
+      throw Error('当前硬件与测点不符，请先在仿真控制中核对卡型、显存和副本卡数');
+    const p = c.pools[pool];
+    const { curve, prefill, decode, source } = profile.pools[pool];
+    Object.assign(p, { curve, prefill, decode, source });
+    await api('check', c);
+    remember();
+    draft = c;
+    nav('sim');
+    notify('性能曲线已载入草稿，运行仿真后生效');
+  },
+});
 function render() {
   page = location.hash.slice(1);
   if (!Object.hasOwn(pages, page)) page = 'home';
   if (!meta) return;
   chartStore.clear();
   chrome();
+  if (page === 'lab') {
+    lab.mount($('main'));
+    return;
+  }
   if (!run && !['policy', 'sim', 'history'].includes(page)) return;
   const fn = {
     home,
@@ -1779,6 +1818,9 @@ document.addEventListener('click', async (e) => {
   }
 });
 window.onhashchange = () => {
+  if (!run && !busy && meta && !['#lab', '#sim', '#history', '#policy'].includes(location.hash)) {
+    simulate();
+  }
   pause();
   if (location.hash !== '#trace' && location.hash !== '#monitor') focus = 'all';
   document.body.classList.remove('menu');
@@ -1807,7 +1849,7 @@ async function init() {
       return;
     } catch {}
   }
-  await simulate();
+  if (page !== 'lab') await simulate();
 }
 init().catch((e) => {
   $('main').textContent = e.message;
