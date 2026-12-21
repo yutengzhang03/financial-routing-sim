@@ -1,0 +1,94 @@
+{
+  "gpu": "H100 SXM",
+  "memory": 80,
+  "total": 48,
+  "pools": {
+    "H": {
+      "cards": 36,
+      "size": 4,
+      "limit": 24,
+      "prefill": 30000,
+      "decode": 110.73922418757276,
+      "kv": 16.0,
+      "source": "W3 假设",
+      "curve": []
+    },
+    "M": {
+      "cards": 10,
+      "size": 1,
+      "limit": 32,
+      "prefill": 25000,
+      "decode": 212.66408658144633,
+      "kv": 18.0,
+      "source": "W3 假设",
+      "curve": []
+    },
+    "L": {
+      "cards": 2,
+      "size": 1,
+      "limit": 48,
+      "prefill": 58715.59633027523,
+      "decode": 242.71844660194174,
+      "kv": 32.0,
+      "source": "W3 假设",
+      "curve": []
+    }
+  },
+  "router": "luna",
+  "method": "cluster",
+  "target": 95,
+  "alpha": 1,
+  "dynamic": true,
+  "calibrate": false,
+  "enabled": [
+    "L/off",
+    "L/on_short",
+    "L/on_long",
+    "M/off",
+    "M/low",
+    "M/high",
+    "M/xhigh",
+    "H/off",
+    "H/high",
+    "H/max"
+  ],
+  "historical": false,
+  "seed": 301,
+  "source": "ConvFinQA",
+  "mix": [
+    39,
+    33,
+    28
+  ],
+  "flow": "steady",
+  "rate": 15,
+  "people": 2400,
+  "pace": "normal",
+  "parallel": 300,
+  "steps": [
+    {
+      "seconds": 18,
+      "rate": 15.75
+    },
+    {
+      "seconds": 14,
+      "rate": 5
+    },
+    {
+      "seconds": 28,
+      "rate": 13.33
+    }
+  ],
+  "duration": 180,
+  "warmup": 0,
+  "prompt": 0,
+  "visible": 0,
+  "thinking": 100,
+  "retry": 3,
+  "cache": true,
+  "ttl": 30,
+  "batch": 2048,
+  "custom": {},
+  "inputBands": [],
+  "answerBands": []
+}

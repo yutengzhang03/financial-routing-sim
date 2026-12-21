@@ -1,23 +1,52 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Finroute · 路由控制台</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head>
-<body>
-<aside id="side">
-  <div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" fill="none"><path d="M6 29V17a9 9 0 0 1 9-9h14M6 29l9-9h11" stroke="#65e5c7" stroke-width="5" stroke-linecap="round"/><circle cx="29" cy="8" r="4" fill="#b7fff1"/><circle cx="25" cy="20" r="4" fill="#8d9cff"/></svg>Finroute</div>
-  <div class="workspace"><small>工作空间</small><div>金融模型路由实验室</div></div>
-  <nav id="nav"></nav>
-  <div class="sBottom"><div id="env"></div><span><i class="dot"></i>本地仿真服务</span></div>
-</aside>
-<div id="app">
-<header><button id="burger" aria-label="打开导航" data-act="menu"></button><div class="crumb"><span>路由控制台</span> <span id="crumb"></span></div><div class="tools">
- <button data-act="undo" title="撤销最近一次设置" id="undo"></button>
- <button data-act="save" id="save"></button>
- <button data-act="run" class="primary" id="run"></button>
-</div></header>
-<main id="main"><div class="loading">正在读取本地模型配置…</div></main>
-</div>
-<div id="mask" hidden data-act="closeMenu"></div>
-<dialog id="drawer"></dialog><dialog id="modal"></dialog>
-<div role="status" id="toast" hidden></div>
-<script type="module" src="/app.js"></script>
-</body></html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Finroute · 路由控制台</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <aside id="side">
+      <div class="brand">
+        <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+          <path
+            d="M6 29V17a9 9 0 0 1 9-9h14M6 29l9-9h11"
+            stroke="#65e5c7"
+            stroke-width="5"
+            stroke-linecap="round"
+          />
+          <circle cx="29" cy="8" r="4" fill="#b7fff1" />
+          <circle cx="25" cy="20" r="4" fill="#8d9cff" /></svg
+        >Finroute
+      </div>
+      <div class="workspace">
+        <small>工作空间</small>
+        <div>金融模型路由实验室</div>
+      </div>
+      <nav id="nav"></nav>
+      <div class="sBottom">
+        <div id="env"></div>
+        <span><i class="dot"></i>本地仿真服务</span>
+      </div>
+    </aside>
+    <div id="app">
+      <header>
+        <button id="burger" aria-label="打开导航" data-act="menu"></button>
+        <div class="crumb"><span>路由控制台</span> <span id="crumb"></span></div>
+        <div class="tools">
+          <button data-act="undo" title="撤销最近一次设置" id="undo"></button>
+          <button data-act="save" id="save"></button>
+          <button data-act="run" class="primary" id="run"></button>
+        </div>
+      </header>
+      <main id="main"><div class="loading">正在读取本地模型配置…</div></main>
+    </div>
+    <div id="mask" hidden data-act="closeMenu"></div>
+    <dialog id="drawer"></dialog>
+    <dialog id="modal"></dialog>
+    <div role="status" id="toast" hidden></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
