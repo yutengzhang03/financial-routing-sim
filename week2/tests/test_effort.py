@@ -127,11 +127,12 @@ class EffortTests(unittest.TestCase):
             (predict, dict(policy="predict", target=94)),
             (rule, dict(policy="joint")),
         ]:
-            for w in (300, 0):
+            for w, duration in ((300, 30), (0, 30), (300, 60), (300, 90), (0, 90)):
+                base["horizon"] = duration
                 payload = json.loads(
                     gzip.decompress(run(dict(base, **policy, warmup=w)))
                 )
-                self.assertEqual((payload["warmup"], payload["horizon"]), (w, 90))
+                self.assertEqual((payload["warmup"], payload["horizon"]), (w, duration))
                 self.assertEqual(any(c[5] < w * 1e6 for c in payload["calls"]), bool(w))
                 count = sum(
                     sum(counts)

@@ -48,7 +48,7 @@ def generate(params):
             continue
         if type(v) is not int or not lo <= v <= hi:
             raise ValueError("参数超出支持范围")
-    if params["target"] not in TARGETS or params["horizon"] not in (90, 120, 180, 600):
+    if params["target"] not in TARGETS or params["horizon"] not in (30, 60, 90, 120, 180, 600):
         raise ValueError("请选择可用的质量门槛和时长")
     warmup, profile = replay_settings(params)
     cfg = Config(

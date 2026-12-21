@@ -52,7 +52,7 @@ export function particle(ctx, x, y, tone, r = 3) {
 
 const fmt = (n) => n.toLocaleString("en-US");
 const stat = (label, value) => '<div class="stat"><small>' + label + "</small><b>" + value + "</b></div>";
-const clock = { time: 0, duration: 180, speed: 0.5, loop: false };
+const clock = { time: 0, duration: 30, speed: 1, loop: false };
 let playing=false,last=0,held=0,loadId=0;
 const cluster = createCluster({ surface, particle, stat, fmt, change: loadCluster, redraw: draw });
 
