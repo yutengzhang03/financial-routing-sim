@@ -12,6 +12,8 @@
 |[W2 多步路由](week2/demo/README.md)|`python3 -m week2.demo`|[打开 W2](http://127.0.0.1:8954)|
 |[W3 路由模型对照](week3/demo/README.md)|`python3 -m week3.demo`|[打开 W3](http://127.0.0.1:8955)|
 
+**W4 数据工具**　[测试与评测中心](http://127.0.0.1:8956/#lab) · [GPU 测试与性能导入、Router 训练和自有任务评测](week4/lab/README.md)
+
 **W4 快速演示**　进入「方案对比」选择「运行配卡对照」，再从「性能监控」点击负载峰值并选择「定位请求」。[图文说明](week4/README.md) · [90 次配对仿真](week4/results/grid.csv)
 
 W3 也支持原命令 `python3 -m week3`。默认使用 GPT-6 Luna、动态 α（余量增强）、高流量和 36 / 10 / 2 卡。可切换至用户交互模式，按人数和节奏模拟请求。按 Ctrl+C 停止服务。

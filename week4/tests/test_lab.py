@@ -1,12 +1,9 @@
-import gzip
 import json
 import unittest
-from copy import deepcopy
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from pathlib import Path
-from unittest.mock import patch
 
 from week4.config import validate, defaults, NAMES
 from week4.lab.dataset import build, score, queries, coverage
@@ -154,6 +151,15 @@ class Hardware(unittest.TestCase):
         self.plan = read(ROOT / "examples/gpu.json")
         self.raw = simulated(config(self.plan))
 
+    def test_plans(self):
+        from week4.lab.hardware import plans
+
+        items = plans(base_profile())
+        self.assertEqual(set(items), set("HML"))
+        self.assertEqual(items["H"]["size"], 4)
+        self.assertEqual(items["M"]["batches"], [1, 8, 32])
+        self.assertEqual(items["L"]["batches"], [1, 8, 48])
+
     def test_matrix(self):
         self.assertEqual(len(self.raw["rows"]), 36)
         self.assertEqual(len(summary(self.raw)["points"]), 9)
@@ -247,6 +253,8 @@ class Hardware(unittest.TestCase):
                         ).encode()
                     )
                 else:
+                    usage["prompt_tokens"] = len(body["prompt"])
+                    usage["completion_tokens"] = body["max_tokens"]
                     usage["prompt_tokens_details"]["cached_tokens"] = 0
                     for word in ("a", "b"):
                         self.wfile.write(
@@ -287,6 +295,23 @@ class Hardware(unittest.TestCase):
                 raw = service(dict(self.plan, contexts=[5], batches=[2], tokens=2), url)
                 self.assertTrue(summary(raw)["points"][0]["valid"])
                 self.assertEqual(len(received), 9)
+                from week4.lab.local import mixed_service
+                from week4.lab.hardware import validate_mixed
+
+                mixed = mixed_service(
+                    dict(self.plan, contexts=[5, 8], batches=[2], tokens=4), url
+                )
+                report = validate_mixed(mixed, base_profile())
+                self.assertEqual(report["n"], 6)
+                self.assertGreater(report["e2e"]["mae_ms"], 0)
+                self.assertTrue(
+                    all(
+                        r["estimate_ms"] > r["estimate_ttft_ms"] for r in report["rows"]
+                    )
+                )
+                mixed["rows"][1]["requests"][0]["status"] = "error"
+                with self.assertRaises(ValueError):
+                    validate_mixed(mixed, base_profile())
             finally:
                 server.shutdown()
                 t.join()

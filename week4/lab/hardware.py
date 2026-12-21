@@ -1,7 +1,5 @@
 """Batch-controlled forward-pass timing, service metrics and W4 profile export."""
 
-import csv
-import json
 import inspect
 from pathlib import Path
 from statistics import median, fmean
@@ -151,7 +149,7 @@ def native(plan, checkpoint, device):
     def measure(x):
         b, n = x["batch"], x["context"]
         # Equal prompt lengths, no padding, exactly N generated tokens, including the first.
-        inputs = torch.randint(0, vocab, (b, n), device=device)
+        inputs = torch.randint(0, min(vocab, 4096), (b, n), device=device)
         sync()
         if cuda:
             torch.cuda.reset_peak_memory_stats()
@@ -230,6 +228,11 @@ def summary(raw):
         if row.get("status") != "ok":
             failed.add((n, b))
             continue
+        if not service:
+            check(
+                row.get("actual_batch", b) == b and not row.get("cache_tokens"),
+                "实际批量或缓存状态不一致",
+            )
         if j < 0:
             continue
         for k in (
@@ -297,22 +300,8 @@ def convert(raw, base=None):
         "客户端或 CPU 数据不能写入 GPU 曲线",
     )
     profile = deepcopy(base or base_profile())
-    check(
-        profile["models"] == base_profile()["models"]
-        and profile["referenceContext"] == 2048,
-        "基准模板或模型不匹配",
-    )
-    check(
-        p["gpu"] == profile["gpu"] and p["memory"] == profile["memory"],
-        "GPU 或显存不匹配",
-    )
+    match_profile(p, profile)
     row = profile["pools"][m]
-    check(
-        p["model"] == PROFILES[m]["model_id"]
-        and p["precision"] == profile["models"][m][1]
-        and p["size"] == row["size"],
-        "模型、精度或副本卡数不匹配",
-    )
     points = [x for x in table["points"] if x["context"] == 2048]
     check(
         points
@@ -353,3 +342,158 @@ def convert(raw, base=None):
     holdout = [x["ape"] for x in table["points"] if "ape" in x]
     table["other_context_mape"] = fmean(holdout) if holdout else None
     return profile, table
+
+
+def match_profile(plan, profile):
+    m = plan["pool"]
+    check(
+        profile["models"] == base_profile()["models"]
+        and profile["referenceContext"] == 2048,
+        "模型或参考上下文不一致",
+    )
+    check(
+        plan["gpu"] == profile["gpu"]
+        and plan["memory"] == profile["memory"]
+        and plan["size"] == profile["pools"][m]["size"],
+        "GPU、显存或并行卡数不一致",
+    )
+    check(
+        plan["model"] == PROFILES[m]["model_id"]
+        and plan["precision"] == profile["models"][m][1],
+        "模型或精度不一致",
+    )
+
+
+def validate_mixed(raw, profile):
+    """Replay the same submission offsets and lengths on one independent W4 replica."""
+    from copy import deepcopy
+    from week2.switch.engine import Clock
+    from week2.switch.policy import Call
+    from week4.engine import environment
+
+    check(raw["kind"] == "mixed", "仅接受混合客户端记录")
+    p = config(raw["plan"])
+    m = p["pool"]
+    match_profile(p, profile)
+    c = defaults()
+    c.update(
+        total=p["size"],
+        gpu=p["gpu"],
+        memory=p["memory"],
+        pools=deepcopy(profile["pools"]),
+        cache=False,
+        prompt=max(p["contexts"]),
+        visible=p["tokens"],
+        thinking=0,
+    )
+    for k, pool in c["pools"].items():
+        pool["cards"] = p["size"] if m == k else 0
+    cfg = validate(c)
+    check(
+        len(raw["rows"]) == p["repeats"] + p["warmup"]
+        and sorted(r["repeat"] for r in raw["rows"])
+        == list(range(-p["warmup"], p["repeats"])),
+        "混合压测缺少重复",
+    )
+    data = []
+    with environment(c):
+        for group in raw["rows"]:
+            rows = group["requests"]
+            check(
+                len(rows) == max(p["batches"])
+                and all(x["status"] == "ok" for x in rows),
+                "混合压测不完整，拒绝只计入成功请求",
+            )
+            check(len({x["context"] for x in rows}) >= 2, "缺少不同的上下文长度")
+            if group["repeat"] < 0:
+                continue
+            clock = Clock(cfg, 64, True)
+            origin = min(x["begin"] for x in rows)
+            for i, x in enumerate(rows):
+                check(
+                    x["context"] in p["contexts"] and not x.get("cache_tokens"),
+                    "混合流量长度或缓存不匹配",
+                )
+                num(x["output"], 2, p["tokens"], "输出长度")
+                call = Call(
+                    i,
+                    0,
+                    m,
+                    False,
+                    False,
+                    True,
+                    False,
+                    x["context"],
+                    x["output"],
+                    0,
+                    0,
+                    False,
+                    0.0,
+                )
+                clock.push(x["begin"] - origin, None, call)
+            clock.run([])
+            for call in clock.released:
+                r = rows[call.task]
+                data.append(
+                    dict(
+                        repeat=group["repeat"],
+                        context=call.prompt,
+                        output=call.output,
+                        observed_ms=num(
+                            r["e2e_ms"], 0.000001, 1e9, "端到端耗时", False
+                        ),
+                        observed_ttft_ms=num(
+                            r["ttft_ms"], 0.000001, 1e9, "首 Token 耗时", False
+                        ),
+                        estimate_ms=(call.end - call.arrival) * 1000,
+                        estimate_ttft_ms=(call.first - call.arrival) * 1000,
+                    )
+                )
+    result = dict(n=len(data), rows=data, source=profile["pools"][m]["source"], plan=p)
+    for key, field in [("ttft", "ttft_ms"), ("e2e", "ms")]:
+        err = [
+            (v["estimate_" + field] - v["observed_" + field], v["observed_" + field])
+            for v in data
+        ]
+        result[key] = dict(
+            mape=fmean(abs(d) / v for d, v in err),
+            mae_ms=fmean(abs(d) for d, _ in err),
+            bias_ms=fmean(d for d, _ in err),
+        )
+    return result
+
+
+def plans(profile):
+    """Generate a deployment matrix for the selected card type. No measurement."""
+    trial = defaults()
+    trial.update(
+        gpu=profile["gpu"],
+        memory=profile["memory"],
+        pools=profile["pools"],
+        total=sum(q["cards"] for q in profile["pools"].values()),
+    )
+    validate(trial)
+    out = {}
+    for m, spec in profile["pools"].items():
+        if not spec["cards"]:
+            continue
+        plan = dict(
+            pool=m,
+            gpu=profile["gpu"],
+            memory=profile["memory"],
+            size=spec["size"],
+            parallel="TP" + str(spec["size"]),
+            model=PROFILES[m]["model_id"],
+            version="填写实际版本",
+            precision=profile["models"][m][1],
+            engine="local-service",
+            contexts=[512, 2048, 4096],
+            batches=sorted({1, min(8, spec["limit"]), spec["limit"]}),
+            warmup=1,
+            repeats=3,
+            tokens=64,
+            prefix_cache=False,
+        )
+        match_profile(plan, profile)
+        out[m] = config(plan)
+    return out

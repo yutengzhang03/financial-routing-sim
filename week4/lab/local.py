@@ -45,6 +45,66 @@ def post(url, route, body, timeout, headers=None):
         raise
 
 
+def timed_request(url, plan, x, ready, seed):
+    rng = Random(seed)
+    prompt = [rng.randint(128, 4095) for _ in range(x["context"])]
+    body = dict(
+        model=plan["model"],
+        prompt=prompt,
+        max_tokens=x["output"],
+        temperature=0,
+        ignore_eos=True,
+        stream=True,
+        stream_options={"include_usage": True},
+    )
+    ready.wait(timeout=30)
+    begin = time.perf_counter()
+    conn = None
+    try:
+        conn, res = post(url, "completions", body, 120)
+        first = last = None
+        usage = {}
+        done = False
+        for line in res:
+            if not line.startswith(b"data:"):
+                continue
+            item = line[5:].strip()
+            if item == b"[DONE]":
+                done = True
+                break
+            packet = json.loads(item)
+            usage = packet.get("usage") or usage
+            for choice in packet.get("choices", []):
+                if choice.get("text"):
+                    last = time.perf_counter()
+                    if first is None:
+                        first = last
+        end = time.perf_counter()
+        check(
+            done
+            and usage.get("prompt_tokens") == x["context"]
+            and usage.get("completion_tokens") == x["output"],
+            "长度不匹配或缺少用量",
+        )
+        check(first and last > first, "流式块不足，不能计算 TPOT")
+        hit = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+        check(not hit, "检测到意外缓存命中")
+        return dict(
+            status="ok",
+            ttft_ms=(first - begin) * 1000,
+            tpot_ms=1000 * (last - first) / (x["output"] - 1),
+            e2e_ms=1000 * (end - begin),
+            begin=begin,
+            end=end,
+            cache_tokens=hit,
+        )
+    except (ValueError, TypeError, OSError, http.client.HTTPException) as exc:
+        return dict(status="error", failure=type(exc).__name__)
+    finally:
+        if conn:
+            conn.close()
+
+
 def service(plan, url):
     """Measure streaming wall times on a dedicated local server. Batch remains unknown."""
     config(plan)
@@ -52,69 +112,16 @@ def service(plan, url):
     check(max(plan["batches"]) <= 64, "本地服务压测最多并发 64")
     out = dict(kind="service", created=stamp(), plan=plan, rows=[])
 
-    def request(i):
-        prompt = [rng.randint(128, 4095) for _ in range(x["context"])]
-        body = dict(
-            model=plan["model"],
-            prompt=prompt,
-            max_tokens=x["output"],
-            temperature=0,
-            ignore_eos=True,
-            stream=True,
-            stream_options={"include_usage": True},
-        )
-        ready.wait(timeout=30)
-        begin = time.perf_counter()
-        conn = None
-        try:
-            conn, res = post(url, "completions", body, 120)
-            first = last = None
-            usage = {}
-            done = False
-            for line in res:
-                if not line.startswith(b"data:"):
-                    continue
-                item = line[5:].strip()
-                if item == b"[DONE]":
-                    done = True
-                    break
-                packet = json.loads(item)
-                usage = packet.get("usage") or usage
-                for choice in packet.get("choices", []):
-                    if choice.get("text"):
-                        last = time.perf_counter()
-                        if first is None:
-                            first = last
-            end = time.perf_counter()
-            check(
-                done
-                and usage.get("prompt_tokens") == x["context"]
-                and usage.get("completion_tokens") == x["output"],
-                "长度不匹配或缺少用量",
-            )
-            check(first and last > first, "流式块不足，不能计算 TPOT")
-            hit = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
-            check(not hit, "检测到意外缓存命中")
-            return dict(
-                status="ok",
-                ttft_ms=(first - begin) * 1000,
-                tpot_ms=1000 * (last - first) / (x["output"] - 1),
-                e2e_ms=1000 * (end - begin),
-                begin=begin,
-                end=end,
-                cache_tokens=hit,
-            )
-        except (ValueError, TypeError, OSError, http.client.HTTPException) as exc:
-            return dict(status="error", failure=type(exc).__name__)
-        finally:
-            if conn:
-                conn.close()
-
     with ThreadPoolExecutor(max(plan["batches"])) as pool:
         for x in batches(plan):
             ready = Barrier(x["batch"])
-            rng = Random(301 + len(out["rows"]))
-            rows = list(pool.map(request, range(x["batch"])))
+            jobs = [
+                pool.submit(
+                    timed_request, url, plan, x, ready, 301 + len(out["rows"]) * 100 + i
+                )
+                for i in range(x["batch"])
+            ]
+            rows = [item.result() for item in jobs]
             result = dict(x, requests=rows, actual_batch=None, status="error")
             if all(r["status"] == "ok" for r in rows):
                 duration = max(r["end"] for r in rows) - min(r["begin"] for r in rows)
@@ -224,3 +231,32 @@ def collect(row, name, adapter):
         if conn:
             conn.close()
     return rec
+
+
+def mixed_service(plan, url):
+    """Independent simultaneous bursts, with distinct lengths per sequence."""
+    config(plan)
+    endpoint(url)
+    sizes = plan["contexts"]
+    n = max(plan["batches"])
+    check(len(sizes) >= 2 and 2 <= n <= 64, "混合流量至少需要两个长度和 2–64 并发")
+    result = dict(kind="mixed", created=stamp(), plan=plan, rows=[])
+    with ThreadPoolExecutor(n) as pool:
+        for j in range(-plan["warmup"], plan["repeats"]):
+            group = [
+                dict(
+                    context=sizes[(i + j) % len(sizes)],
+                    output=max(2, plan["tokens"] // (1 + i % 2)),
+                )
+                for i in range(n)
+            ]
+            ready = Barrier(n)
+            jobs = [
+                pool.submit(
+                    timed_request, url, plan, x, ready, 919000 + (j + 20) * 100 + i
+                )
+                for i, x in enumerate(group)
+            ]
+            observations = [dict(x, **job.result()) for x, job in zip(group, jobs)]
+            result["rows"].append(dict(repeat=j, requests=observations))
+    return result

@@ -1,0 +1,292 @@
+{
+  "description": "教学输入，含独立参考答案，供本机采集使用",
+  "candidates": [
+    "S",
+    "H"
+  ],
+  "tasks": [
+    {
+      "id": "task-01",
+      "group": "doc-01",
+      "turn": 1,
+      "task": "计算",
+      "split": "train",
+      "messages": [
+        {
+          "role": "user",
+          "content": "营业收入从 80 万元增至 100 万元，同比增长多少？"
+        }
+      ]
+    },
+    {
+      "id": "task-02",
+      "group": "doc-02",
+      "turn": 1,
+      "task": "计算",
+      "split": "train",
+      "messages": [
+        {
+          "role": "user",
+          "content": "净利润从 30 万元增至 36 万元，增长率是多少？"
+        }
+      ]
+    },
+    {
+      "id": "task-03",
+      "group": "doc-03",
+      "turn": 1,
+      "task": "计算",
+      "split": "train",
+      "messages": [
+        {
+          "role": "user",
+          "content": "某基金的管理费率为 0.6%，换算成基点是多少？"
+        }
+      ]
+    },
+    {
+      "id": "task-04",
+      "group": "doc-04",
+      "turn": 1,
+      "task": "计算",
+      "split": "train",
+      "messages": [
+        {
+          "role": "user",
+          "content": "营业利润 40 万元，成本 60 万元，合计多少元？"
+        }
+      ]
+    },
+    {
+      "id": "task-05",
+      "group": "doc-05",
+      "turn": 1,
+      "task": "计算",
+      "split": "train",
+      "messages": [
+        {
+          "role": "user",
+          "content": "一季报披露的资产为 22 万元，负债为 12 万元。净资产是多少？"
+        }
+      ]
+    },
+    {
+      "id": "task-06",
+      "group": "doc-06",
+      "turn": 1,
+      "task": "计算",
+      "split": "train",
+      "messages": [
+        {
+          "role": "user",
+          "content": "本季收入 100 万元，毛利 38 万元，毛利率是多少？"
+        }
+      ]
+    },
+    {
+      "id": "task-07",
+      "group": "doc-07",
+      "turn": 1,
+      "task": "计算",
+      "split": "train",
+      "messages": [
+        {
+          "role": "user",
+          "content": "从 2.0% 降至 1.8%，下降多少基点？"
+        }
+      ]
+    },
+    {
+      "id": "task-08",
+      "group": "doc-08",
+      "turn": 1,
+      "task": "计算",
+      "split": "train",
+      "messages": [
+        {
+          "role": "user",
+          "content": "某组合净值从 1.2 上升到 1.5，涨幅是多少？"
+        }
+      ]
+    },
+    {
+      "id": "task-09",
+      "group": "doc-09",
+      "turn": 1,
+      "task": "计算",
+      "split": "validation",
+      "messages": [
+        {
+          "role": "user",
+          "content": "已知一季度分红 2 万元、二季度 3 万元，合计多少万元？"
+        }
+      ]
+    },
+    {
+      "id": "task-10",
+      "group": "doc-10",
+      "turn": 1,
+      "task": "计算",
+      "split": "validation",
+      "messages": [
+        {
+          "role": "user",
+          "content": "若上年收入为 200 万元，今年收入为 220 万元，同比增长多少？"
+        }
+      ]
+    },
+    {
+      "id": "task-11",
+      "group": "doc-11",
+      "turn": 1,
+      "task": "提取",
+      "split": "validation",
+      "messages": [
+        {
+          "role": "user",
+          "content": "财报中给出的币种为人民币，请提取币种。"
+        }
+      ]
+    },
+    {
+      "id": "task-12",
+      "group": "doc-12",
+      "turn": 1,
+      "task": "计算",
+      "split": "validation",
+      "messages": [
+        {
+          "role": "user",
+          "content": "某股票从 40 元涨到 50 元，涨幅是多少？"
+        }
+      ]
+    },
+    {
+      "id": "task-13",
+      "group": "doc-13",
+      "turn": 1,
+      "task": "计算",
+      "split": "test",
+      "messages": [
+        {
+          "role": "user",
+          "content": "一笔资产由 100 万元增至 125 万元，增加额是多少？"
+        }
+      ]
+    },
+    {
+      "id": "task-14",
+      "group": "doc-14",
+      "turn": 1,
+      "task": "计算",
+      "split": "test",
+      "messages": [
+        {
+          "role": "user",
+          "content": "如果净利润从 70 万元降至 56 万元，降幅是多少？"
+        }
+      ]
+    },
+    {
+      "id": "task-15",
+      "group": "doc-15",
+      "turn": 1,
+      "task": "提取",
+      "split": "test",
+      "messages": [
+        {
+          "role": "user",
+          "content": "表中币种为美元，请输出该币种。"
+        }
+      ]
+    }
+  ],
+  "references": {
+    "task-01": {
+      "kind": "number",
+      "value": "25%",
+      "unit": "%",
+      "atol": 0.001
+    },
+    "task-02": {
+      "kind": "number",
+      "value": "20%",
+      "unit": "%",
+      "atol": 0.001
+    },
+    "task-03": {
+      "kind": "number",
+      "value": "60bp",
+      "unit": "bp",
+      "atol": 0.001
+    },
+    "task-04": {
+      "kind": "number",
+      "value": "1000000元",
+      "unit": "元",
+      "atol": 0.001
+    },
+    "task-05": {
+      "kind": "number",
+      "value": "10万元",
+      "unit": "万元",
+      "atol": 0.001
+    },
+    "task-06": {
+      "kind": "number",
+      "value": "38%",
+      "unit": "%",
+      "atol": 0.001
+    },
+    "task-07": {
+      "kind": "number",
+      "value": "20bp",
+      "unit": "bp",
+      "atol": 0.001
+    },
+    "task-08": {
+      "kind": "number",
+      "value": "25%",
+      "unit": "%",
+      "atol": 0.001
+    },
+    "task-09": {
+      "kind": "number",
+      "value": "5万元",
+      "unit": "万元",
+      "atol": 0.001
+    },
+    "task-10": {
+      "kind": "number",
+      "value": "10%",
+      "unit": "%",
+      "atol": 0.001
+    },
+    "task-11": {
+      "kind": "exact",
+      "value": "人民币"
+    },
+    "task-12": {
+      "kind": "number",
+      "value": "25%",
+      "unit": "%",
+      "atol": 0.001
+    },
+    "task-13": {
+      "kind": "number",
+      "value": "25万元",
+      "unit": "万元",
+      "atol": 0.001
+    },
+    "task-14": {
+      "kind": "number",
+      "value": "20%",
+      "unit": "%",
+      "atol": 0.001
+    },
+    "task-15": {
+      "kind": "exact",
+      "value": "美元"
+    }
+  }
+}

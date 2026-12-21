@@ -1,12 +1,11 @@
 """Adapters shared between the offline CLI and the W4 test center."""
 
-import json, math
+import json
 from pathlib import Path
-from collections import Counter
 from week2.switch.policy import BANK
 from week4.config import NAMES, check
 from .dataset import queries, build, digest, coverage
-from .router import features, evaluate, experiment, predict, fit
+from .router import features, evaluate, experiment
 from .hardware import convert, summary
 
 

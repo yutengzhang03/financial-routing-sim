@@ -6,7 +6,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from week4.config import check
 

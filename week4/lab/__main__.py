@@ -24,8 +24,10 @@ def cli():
     parser = argparse.ArgumentParser(description="Finroute · W4 本地测试与评测")
     modes = parser.add_subparsers(required=True, dest="action")
     for key, label in [
+        ("plans", "根据 W4 硬件导出文件生成各模型池测试计划"),
         ("gpu", "采集硬件计时"),
         ("profile", "汇总测点，生成 W4 性能文件"),
+        ("mixed", "用独立混合请求校验单副本仿真"),
         ("collect", "规划或调用本机模型作答"),
         ("build", "判分、分组及导出标签"),
         ("train", "训练逐候选逻辑回归"),
@@ -46,6 +48,9 @@ def cli():
             p.add_argument("--url")
         if key == "profile":
             p.add_argument("--base")
+        if key == "mixed":
+            p.add_argument("--url")
+            p.add_argument("--base", required=True)
         if key == "collect":
             p.add_argument("--models", required=True)
             p.add_argument("--execute", action="store_true")
@@ -76,7 +81,12 @@ def cli():
         if args.limit != len(jobs):
             parser.error("必须指定 --limit 等于计划请求数")
     out.mkdir(parents=True, exist_ok=False)
-    if key == "collect":
+    if key == "plans":
+        from .hardware import plans
+
+        for name, plan in plans(data).items():
+            write(out / (name + ".json"), plan)
+    elif key == "collect":
         obs = list(data.get("observations", []))
         with (out / "journal.jsonl").open("x") as f:
             for row, m in jobs:
@@ -99,6 +109,18 @@ def cli():
             raw = native(plan, args.checkpoint, args.backend)
         write(out / "raw.json", raw)
         write(out / "summary.json", summary(raw))
+    elif key == "mixed":
+        from .hardware import validate_mixed
+        from .local import mixed_service
+
+        profile = read(args.base)
+        if args.url:
+            from .hardware import match_profile
+
+            match_profile(config(data), profile)
+            data = mixed_service(data, args.url)
+            write(out / "raw.json", data)
+        write(out / "mixed.json", validate_mixed(data, profile))
     elif key == "profile":
         write(out / "summary.json", summary(data))
         profile, detail = convert(data, read(args.base) if args.base else None)

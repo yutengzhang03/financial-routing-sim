@@ -2,9 +2,9 @@
 
 import math, re, time
 from collections import Counter
-from statistics import fmean, median
+from statistics import fmean
 from week4.config import check
-from .dataset import coverage, number, ident, digest, SPLITS
+from .dataset import coverage, number, ident, digest
 
 
 def feature_vector(t):
