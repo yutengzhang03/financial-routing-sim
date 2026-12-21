@@ -20,7 +20,7 @@ const policies = {
 // while fixed concurrency uses the number of outstanding tasks.
 const loads = { light: 450, busy: 650, near: 800, heavy: 900 };
 const newSeed = () => 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 999999;
-const defaults = { synthetic:true, seed:newSeed(), regenerate: null, local: true, tuned: 3, users: loads.near, fixed: false, input: null, visible: null, horizon: 180, warmup: 300, gap: 1, cache: true, mix: [55, 35, 10], target: null };
+const defaults = { synthetic:true, seed:newSeed(), regenerate: null, local: true, tuned: 3, users: loads.near, fixed: false, input: null, visible: null, horizon: 30, warmup: 300, gap: 1, cache: true, mix: [55, 35, 10], target: null };
 const field = (k) => $(k === "cache" ? "warm" : k);
 const editable = Object.keys(defaults).filter(k => k !== "mix" && k !== "fixed");
 const baseCards = tiers.map((tier) => tier.cards);
@@ -680,7 +680,6 @@ export function createCluster({ surface, particle, stat, fmt, change, redraw }) 
       $("policy-note").textContent = smart && !cfg.local
         ? "考虑前面步骤出错的风险后，从答对率达标的方案中选出预计耗时最短的一个。"
         : policies[cfg.policy];
-      $("decision-rule").textContent = smart ? `首答门槛 ${cfg.target}%` : "";
       $("policy-note").title = smart
         ? "预计耗时包括排队、模型推理和可能的重新生成。若没有方案达标，就选预计答对率最高的方案。"
         : policies[cfg.policy];

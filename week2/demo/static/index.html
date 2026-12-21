@@ -85,7 +85,6 @@
                 <option value="H">始终用大模型</option>
               </select></label
             >
-            <span id="decision-rule"></span>
             <span class="rate" id="rate"></span>
             <button id="settings"><i data-icon="sliders"></i>仿真参数</button>
           </div>
@@ -207,9 +206,11 @@
             </select>
           </label>
           <label>回放时长<select id="horizon">
+            <option value="30" selected>30 秒</option>
+            <option value="60">60 秒</option>
             <option value="90">90 秒</option>
             <option value="120">120 秒</option>
-            <option value="180" selected>180 秒</option>
+            <option value="180">180 秒</option>
           </select></label>
         </div>
         <p id="quality-note"></p>

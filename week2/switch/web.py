@@ -77,7 +77,7 @@ def generate(params):
             continue
         if type(value) is not int or not lo <= value <= hi:
             raise ValueError("参数超出支持范围")
-    if params["horizon"] not in (90, 120, 180, 600) or params["gap"] not in (
+    if params["horizon"] not in (30, 60, 90, 120, 180, 600) or params["gap"] not in (
         0.5,
         1,
         1.25,

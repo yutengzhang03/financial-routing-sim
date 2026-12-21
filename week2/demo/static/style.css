@@ -2044,13 +2044,11 @@ td {
   #explanation .decision-layout {gap:10px}
   #calculation {font-size:12px; padding:10px 12px}
 }
-#decision-rule {color:var(--blue); font-size:13px; white-space:nowrap}
 #decision-result {display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 12px}
 #decision-result span {font-size:12px; color:var(--muted); font-weight:500}
 .fields .wide-field {grid-column:1 / -1}
 #steps.many-calls .step-label {flex-direction:column; gap:2px}
 @media(max-width:1150px) {
-  #decision-rule {display:none}
 }
 @media(max-width:660px) {
   #explanation tr > :nth-child(2), #explanation tr > :nth-child(3) {display:none}
