@@ -1,18 +1,7 @@
 % !TeX program = xelatex
 % Single-file report. Compile with XeLaTeX; all figures use embedded data.
-% Fixed-alpha sweep mentioned under Figure 1, run from gf2:
-% from dataclasses import replace
-% from statistics import fmean
-% from itertools import product
-% from week3.lab.paired import config, workload, DEFAULT_MIX, MEASURED, SEEDS, simulate, options
-% for alpha in (0,.25,.5,1,2):
-%     sample=[]
-%     for name,seed in product(MEASURED,SEEDS):
-%         tasks=workload(900,seed,180,DEFAULT_MIX)
-%         opt=replace(options(name,"original"),external_weight=alpha)
-%         stats,_,calls=simulate(tasks,seed,opt,config(180),finish_all=True)
-%         sample.append((sum(c.start-c.arrival for c in calls)/len(tasks),stats["mean_s"],stats["accuracy"]))
-%     print(alpha,*map(fmean,zip(*sample)))
+% Section 5: week3/alpha/results/summary.csv (task=multi).
+% Fixed alpha 0/1/2: expected, cluster, double. Dynamic alpha: boost.
 \documentclass[UTF8,zihao=-4,fontset=fandol,a4paper]{ctexart}
 \usepackage[left=20mm,right=20mm,top=22mm,bottom=21mm,headheight=15pt,headsep=7mm,footskip=11mm]{geometry}
 \usepackage{amsmath,amssymb,booktabs,tabularx,fancyhdr}
@@ -100,7 +89,7 @@ scaled ticks=false}}
 \rowcolor{ice}直接给定每轮真实难度 &26.04 秒&26.08 秒&增加 0.04 秒\\
 \bottomrule
 \end{tabularx}\par}
-\note{本项目比较了五种调度策略和两条随机基线，另比较六种同批延迟权重设置，详见表 1 至表 5。文献只作设计对照，未复现论文系统。表中差值均来自本项目仿真。}
+\note{表 1 至表 4 比较调度策略与基线，表 5 将余量增强与固定 $\alpha=0,1,2$ 对比。文献只作设计对照，未复现论文系统。表中差值均来自本项目仿真。}
 \newpage
 \begingroup
 \setlength{\parskip}{4pt}
@@ -236,7 +225,7 @@ nodes near coords style={font=\sffamily\scriptsize,text=ink,/pgf/number format/.
 \end{axis}
 \end{tikzpicture}
 \end{center}
-\note{同一任务流下从 $\alpha=0$ 改为 $1$。八种路由器、三档流量、五个种子的 120 组平均耗时都缩短。每秒 15 段时，五档固定权重中 $\alpha=0.25$ 排队最短，$\alpha=2$ 平均完成最快。}
+\note{同一任务流下从 $\alpha=0$ 改为 $1$。八种路由器、三档流量、五个种子的 120 组平均耗时都缩短。下页进一步比较三档固定权重与余量增强。}
 
 \sect{表 3\quad 已知真实难度时的策略对照}
 \begin{tabularx}{\linewidth}{lYYYY}
@@ -271,72 +260,63 @@ nodes near coords style={font=\sffamily\scriptsize,text=ink,/pgf/number format/.
 \setlength{\abovedisplayshortskip}{2pt}\setlength{\belowdisplayshortskip}{2pt}
 \setlength{\jot}{2pt}
 \renewcommand{\arraystretch}{1.20}
-\titleline{05\quad 动态 $\alpha$}{根据候选副本的负载调整同批延迟权重}
-\note{每轮先筛选可行组合，再为本轮计算一个共同权重。调度器只使用决策时可见的队列、批量上限和缓存。}
+\titleline{05\quad 动态 $\alpha$}{余量增强与三档固定权重的多轮对照}
+\sect{5.1\quad 每轮如何选择权重}
+固定 $\alpha=0$ 时只计当前请求的耗时，$\alpha=1$ 时自身与同批延迟等权，$\alpha=2$ 时同批延迟按两倍计入。余量增强在每轮选模前，根据候选副本的负载与缓存计算 $\alpha_t$。
 \[
-a_t^*=\amin_{a\in\mathcal A}\{T(a)+\alpha_t D(a)\}.
+a_t^*=\amin_{a\in\mathcal A}\bigl[T(a)+\alpha_t D(a)\bigr],
+\qquad
+\color{teal}\boxed{\alpha_t=g\,[1+4u(1-u)]}.
 \]
 
-\sect{5.1\quad 三种逐轮调节规则}
-每个可行模型选一个候选副本。记最高请求数为 $b$，最高并发占用率为 $u$。
+\hi{负载}\quad 在各模型的候选副本中，$b$ 为最大请求数（运行与排队之和），$u$ 为最高占用率。
 \[
 b=\max_{m\in\mathcal M}N_{\rm total}(m),\qquad
 u=\min\!\left(1,\max_{m\in\mathcal M}\frac{N_{\rm total}(m)}{B_{\max}(m)}\right).
 \]
+
+\hi{轻载与缓存}\quad 请求较少时降低系数 $g$。任一可行方案预计可复用前缀时，取 $g=1$。
 \[
 g_{\rm base}=\min\{1,\max(0,(b-1)/2)\},\qquad
 g=\begin{cases}
- 1,&\text{任一可行方案预计命中缓存},\\
+ 1,&\max_{a\in\mathcal A} L_{\rm hit}(a)>0,\\
  g_{\rm base},&\text{其他情况}.
 \end{cases}
 \]
-\note{$W_0$、$W_1$ 是同一时刻分别按固定 $\alpha=0,1$ 选出的方案的预计排队时间。}
-{\small\renewcommand{\arraystretch}{1.45}
-\begin{tabularx}{\linewidth}{l>{\raggedright\arraybackslash}p{53mm}Z}
-\thead\hc{调节规则}&\hc{本轮权重 $\alpha_t$}&\hc{调节依据}\\
-按批量调节 & $0.25g_{\rm base}$ 或 $g_{\rm base}$ & 全部候选都需排队时降至四分之一。\\
-排队保护 & $0$ 或 $g$ & 若 $W_1>W_0$ 则取 0，否则取 $g$。\\
-\rowcolor{ice}\hi{余量增强} & $g\,[1+4u(1-u)]$ & 半满时取 $2g$，满载时回到 $g$。\\
-\bottomrule
-\end{tabularx}\par}
-\note{有余量时提高同批权重，鼓励分流。接近满载时，继续分流可能增加排队，权重逐渐回落。}
-\vspace{4pt}
-\sect{表 5\quad 三档流量下的整段对话表现}
-\note{每秒 7.5、13.33、15 段新对话，8 种路由器，5 个种子。每项策略各跑 120 组，按组等权平均。}
-{\small
-\begin{tabularx}{\linewidth}{lYYYYr}
-\thead\hc{策略}&\hc{模拟准确率}&\hc{完成（秒）}&\hc{排队（秒）}&\hc{P95（秒）}&\hc{提速组数}\\
-固定 $\alpha=0$ & 88.14\% & 26.113 & 2.376 & 49.443 & 0/120\\
-固定 $\alpha=1$ & 88.25\% & 25.418 & 2.401 & 48.504 & —\\
-固定 $\alpha=2$ & 88.40\% & 25.290 & 2.511 & 48.575 & 98/120\\
-按批量调节 & 88.24\% & 25.430 & 2.407 & 48.395 & 56/120\\
-排队保护 & 88.26\% & 25.406 & \hi{2.299} & \hi{48.293} & 64/120\\
-\rowcolor{ice}余量增强 & 88.35\% & 25.291 & 2.395 & 48.345 & \hi{116/120}\\
-\bottomrule
-\end{tabularx}\par}
-\note{提速指本组平均完成时间短于固定 $\alpha=1$。同一组使用相同的对话、到达时刻和随机种子。}
+\note{当 $g=1$ 时，副本半满（$u=0.5$）对应 $\alpha_t=2$，鼓励分流。接近满载时，$\alpha_t$ 回落至 1。}
 
-\vspace{4pt}
-\sect{图 2\quad 相比固定 $\alpha=1$，每段对话节省的完成时间（毫秒）}
-\par\noindent
+\vspace{5pt}
+\sect{表 5\quad 四种权重设置下的整段对话表现}
+\note{每秒 7.5、13.33、15 段新对话，8 种路由器，5 个种子。四种设置复用同一批任务流，120 组等权。}
+{\small\renewcommand{\arraystretch}{1.36}
+\begin{tabularx}{\linewidth}{lYYYY}
+\thead\hc{权重策略}&\hc{模拟准确率}&\hc{完成（秒）}&\hc{排队（秒）}&\hc{P95（秒）}\\
+固定 $\alpha=0$ & 88.14\% & 26.113 & 2.376 & 49.443\\
+固定 $\alpha=1$ & 88.25\% & 25.418 & 2.401 & 48.504\\
+固定 $\alpha=2$ & 88.40\% & 25.290 & 2.511 & 48.575\\
+\rowcolor{ice}\hi{余量增强} & 88.35\% & 25.291 & 2.395 & \hi{48.345}\\
+\bottomrule
+\end{tabularx}\par}
+\note{与固定 $\alpha=0,1,2$ 相比，余量增强分别在 120、116、49 组中提速。差值用未取整数据计算。}
+
+\vspace{5pt}
+\sect{图 2\quad 每段完成时间差（固定权重减余量增强，毫秒）}
+\begin{center}
 \begin{tikzpicture}
-\begin{axis}[width=.55\linewidth,height=4.2cm,ybar=3pt,bar width=19pt,
-xmin=.4,xmax=3.6,xtick={1,2,3},xticklabels={7.5 段/秒,13.33 段/秒,15 段/秒},
-ymin=0,ymax=292,ytick={0,100,200},ymajorgrids,
-nodes near coords,nodes near coords style={font=\sffamily\scriptsize,text=ink,/pgf/number format/.cd,fixed,precision=0},
-legend style={at={(.5,1.02)},anchor=south,legend columns=2,font=\sffamily\scriptsize}]
-\addplot[fill=blue,draw=blue] coordinates {(1,232) (2,111) (3,40)};
+\begin{axis}[width=.92\linewidth,height=5.1cm,ybar=4pt,bar width=24pt,
+xmin=.5,xmax=3.5,xtick={1,2,3},xticklabels={7.5 段/秒,13.33 段/秒,15 段/秒},
+ymin=-280,ymax=1360,ytick={0,400,800,1200},ymajorgrids,
+nodes near coords,nodes near coords style={font=\sffamily\footnotesize,text=ink,/pgf/number format/.cd,fixed,precision=0,1000 sep={}},
+legend style={at={(.5,1.02)},anchor=south,legend columns=3,font=\sffamily\footnotesize,/tikz/every even column/.append style={column sep=12pt}}]
+\addplot[fill=blue,draw=blue] coordinates {(1,1107) (2,774) (3,584)};
 \addplot[fill=teal,draw=teal] coordinates {(1,181) (2,125) (3,75)};
-\legend{固定 $\alpha=2$,余量增强}
+\addplot[fill=rust,draw=rust] coordinates {(1,-52) (2,14) (3,35)};
+\legend{固定 $\alpha=0$,固定 $\alpha=1$,固定 $\alpha=2$}
 \end{axis}
-\end{tikzpicture}\hfill
-\begin{minipage}[b]{.425\linewidth}
-\small
-\hi{余量增强}比固定 $\alpha=1$ 平均每段快 127 ms，节省时间的 95\% 配对区间为 117 至 137 ms。\par
-与固定 $\alpha=2$ 相比，平均完成时间仅差 1 ms，排队减少 117 ms。每秒 7.5 段时固定 $\alpha=2$ 更快，其余两档余量增强更快。\par
-\end{minipage}
-\par
+\end{tikzpicture}
+\end{center}
+\hi{完成时间}\quad 余量增强比固定 $\alpha=0$ 和 $1$ 每段平均分别快 822 和 127 ms。每秒 7.5 段时，固定 $\alpha=2$ 比余量增强快 52 ms，其余两档余量增强更快。
+
+\hi{与固定 $\alpha=2$ 对比}\quad 余量增强平均完成时间多 1 ms，平均排队少 117 ms。两项节省时间的 95\% 配对区间分别为 $[-11,9]$ ms 和 $[104,129]$ ms。
 \note{探索性仿真，区间只反映五个种子的波动。\quad\href{https://github.com/yutengzhang03/financial-routing-sim/blob/208c24d/week3/alpha/policy.py}{权重计算}\quad\href{https://github.com/yutengzhang03/financial-routing-sim/blob/208c24d/week3/alpha/results/summary.csv}{多轮数据（multi）}}
-\vspace{4pt}
-\note{与固定 $\alpha=2$ 相比，余量增强的完成时间节省区间为 $[-11,9]$ ms，排队时间节省区间为 $[104,129]$ ms。}
 \end{document}
