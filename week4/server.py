@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from zipfile import ZipFile
-from .config import metadata, validate, capacity, check
+from .config import metadata, validate, capacity, check, groups
 from .report import encode
 from week2.switch.policy import BANK
 
@@ -165,7 +165,14 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/check":
                 cfg = validate(c)
                 return self.reply(
-                    200, dict(capacity=capacity(cfg, c), layout=cfg.layout)
+                    200,
+                    dict(
+                        capacity=capacity(cfg, c),
+                        groupCaps=[
+                            capacity(cfg, c, i) for i, _ in enumerate(groups(c))
+                        ],
+                        layout=cfg.layout,
+                    ),
                 )
             self.reply(200, ensure_run(c))
         except (ValueError, TypeError, OverflowError, RecursionError) as e:

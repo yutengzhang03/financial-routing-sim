@@ -110,10 +110,20 @@ const tabs = (act, o, v) =>
     .map(([k, x]) => btn(act, x, '', k === String(v) ? 'on' : '', k))
     .join('') +
   '</div>';
+let groupIndex = 0;
+const fleet = (c) => [c, ...(c.extra || [])];
+const selectedGroup = (c = draft) => fleet(c)[groupIndex] || c;
+const prefix = () => (groupIndex ? 'extra.' + (groupIndex - 1) + '.' : '');
+const cardCount = (c) => sum(fleet(c).map((g) => g.total));
+const poolCards = (c, m) => sum(fleet(c).map((g) => g.pools[m].cards));
+const gpuName = (c) => (fleet(c).length > 1 ? fleet(c).length + ' 组 GPU' : c.gpu);
+const groupTitle = (c, i) => 'G' + (i + 1) + ' · ' + fleet(c)[i].gpu;
+const limits = (r, m) =>
+  (r.replicaGroups?.[m] ?? Array(r.layout[m]).fill(0)).map((i) => fleet(r.config)[i].pools[m].limit);
 const strip = (c) =>
   '<div class="strip">' +
-  keys.map((m) => `<i style="flex:${Number(c.pools[m].cards)};background:${colors[m]}"></i>`).join('') +
-  '</div>';
+  keys.map((m) => `<i style="flex:${poolCards(c, m)};background:${colors[m]}"></i>`).join('') +
+  `<i style="flex:${sum(fleet(c).map((g) => g.idle || 0))};background:#b5c2d4"></i></div>`;
 const line = (name, x) => `<div class="line"><span>${name}</span><b>${x}</b></div>`;
 const title = (name, right = '') => `<div class="panel-top"><h2>${name}</h2>${right}</div>`;
 const panel = (content, cls = '') => `<section class="panel ${cls}">${content}</section>`;
@@ -121,7 +131,7 @@ const tile = (label, v) => `<div class="tile"><small>${label}</small><strong>${v
 const method = (c) =>
   meta.methods[c.method] + (c.method === 'cluster' ? (c.dynamic ? ' · 动态 α' : ' · α ' + c.alpha) : '');
 const describe = (c) => [routerName(c.router), method(c), flowNames[c.flow], '种子 ' + c.seed].join('　/　');
-const allocation = (c) => keys.map((m) => c.pools[m].cards).join(' / ');
+const allocation = (c) => keys.map((m) => poolCards(c, m)).join(' / ');
 const changed = () => run && JSON.stringify(draft) !== JSON.stringify(run.config);
 function heading(name, text, actions = '') {
   return `<div class="heading"><div><h1>${name}</h1><p>${esc(text)}</p></div><div class="row">${actions}</div></div>`;
@@ -155,7 +165,7 @@ function download(name, data) {
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
 }
 function chrome() {
-  const c = run?.config || draft;
+  const c = ['policy', 'sim', 'hardware'].includes(page) ? draft : run?.config || draft;
   $('burger').innerHTML = icon('menu');
   $('save').innerHTML = icon('bookmark', 16) + '保存方案';
   $('undo').innerHTML = icon('undo2');
@@ -186,7 +196,7 @@ function chrome() {
     bar.dataset.snapshot = run.id;
   }
   $('env').innerHTML =
-    `<div class="between"><b>${esc(c.gpu)}</b>${icon('cpu', 17)}</div>${strip(c)}<small>${c.total} 卡　·　${allocation(c)}</small>`;
+    `<div class="between"><b>${esc(gpuName(c))}</b>${icon('cpu', 17)}</div>${strip(c)}<small>${cardCount(c)} 卡　·　${allocation(c)}</small>`;
 }
 function nav(to) {
   document.body.classList.remove('menu');
@@ -247,7 +257,7 @@ async function simulate(compare = false) {
   }
 }
 const selected = () => run.series[second - 1];
-const cap = (m) => run.layout[m] * run.config.pools[m].limit;
+const cap = (m) => sum(limits(run, m));
 const load = (s, m) => (cap(m) ? (s[m].active / cap(m)) * 100 : 0);
 const total = (s, f) => sum(keys.map((m) => s[m][f]));
 const chartStore = new Map();
@@ -355,25 +365,31 @@ function player() {
  ${btn('locate', '定位请求', 'scan', 'plain')}</div>`;
 }
 function pools() {
-  return panel(title('模型池负载', '<small id="pTime"></small>') + '<div id="poolList"></div>');
+  return panel(title('模型池负载', '<small id="pTime"></small>') + '<div id="poolList"></div>', 'poolCard');
 }
 function updatePools() {
-  const s = selected();
   if (!$('poolList')) return;
+  const s = selected(),
+    groups = fleet(run.config);
   $('pTime').textContent = '第 ' + second + ' 秒';
   $('poolList').innerHTML = keys
     .map((m) => {
-      const p = run.config.pools[m],
-        n = run.layout[m],
-        a = s[m],
-        counts = Array(n).fill(0);
-      for (const e of run.events) {
-        if (e[3] >= second) break;
-        if (keys[e[1]] === m && e[4] < second && e[5] >= second) counts[e[2]]++;
-      }
-      return `<button class="pool" style="--tone:${colors[m]}" data-act="pool" data-val="${m}" title="查看 ${m} 池的任务"><div class="between">${entity(m)}<strong>${n ? fmt(load(s, m), 0) + '%' : '停用'}</strong></div>
-  <div class="meter">${counts.map((v, j) => `<i title="副本 ${j + 1}　${v} / ${p.limit}"><em style="width:${(v / p.limit) * 100}%"></em></i>`).join('')}</div>
-  <small><span>${p.cards} 卡 · ${n} 副本</span><span>运行 ${a.active}　排队 ${a.queue}</span></small></button>`;
+      const n = run.layout[m],
+        v = s[m],
+        value = load(s, m),
+        capacity = cap(m);
+      const chips = groups
+        .map((g) => (g.pools[m].cards ? g.gpu.split(' ')[0] + ' × ' + g.pools[m].cards : ''))
+        .filter(Boolean)
+        .join(' · ');
+      const name = meta.models[m].name.replace('-FP8', '');
+      return `<button class="poolRow" style="--tone:${colors[m]}" data-act="pool" data-val="${m}" title="${esc(chips)}　·　${n} 副本　·　${v.active} / ${capacity} 个并发槽，点击查看请求">
+    <span class="gauge" style="--arc:${value * 3.6}deg"><b>${n ? fmt(value, 0) + '%' : '—'}</b></span>
+    <span class="poolInfo"><span class="poolName">${esc(name)}</span>
+    <span class="poolSpec">${poolCards(run.config, m)} 卡 · ${n} 副本 · ${capacity} 槽</span>
+    ${groups.length > 1 && chips ? '<span class="gpuMix">' + esc(chips) + '</span>' : ''}
+    <span class="poolStat">运行 <b>${v.active}</b><i></i>排队 <b class="${v.queue ? 'queued' : ''}">${v.queue}</b></span></span>
+    ${icon('chevronRight', 15)}</button>`;
     })
     .join('');
 }
@@ -408,15 +424,38 @@ function playView() {
       describe(run.config),
       btn('returns', returnFlow ? '回流线路已开' : '回流线路已关', 'route', returnFlow ? 'pillBtn' : ''),
     ) +
+    '<div class="sceneGrid">' +
     panel(
       `<div class="between replayHead"><h2>多轮请求分流</h2><span id="live"></span></div>
      <div class="networkWrap"><canvas id="network" aria-label="任务来源、路由决策和三个模型池的实时副本负载"></canvas></div>
      <div class="flowLegend">${['关闭或轻档', '高档', '切换模型', '重新生成'].map((txt, i) => '<span><i class="dot" style="background:' + ['#66e5cb', '#b9a1ff', '#76beff', '#ffb563'][i] + '"></i>' + txt + '</span>').join('')}
        <small>每列一个副本 · 按请求显示并发槽 · 点击模型池追踪任务</small></div>
-     <div id="moment"></div>`,
+`,
       'dark stageBoard',
     ) +
-    '<p class="caption">动画提前展示即将入池的请求。回流线路从上一次调用所在的模型池出发。副本过多时合并相邻列。</p>'
+    pools() +
+    '</div>' +
+    '<div class="sceneTrends">' +
+    [
+      ['平均完成时间', 'duration', 's', '#655ee6', (r) => r.latency],
+      ['排队调用', 'backlog', '次', '#dd8c31', (r) => total(r, 'queue')],
+      ['同批延迟权重 α', 'priority', 'α', '#00a88e', (r) => r.alpha],
+    ]
+      .map(([name, id, unit, color, fn]) =>
+        panel(
+          title(name, '<strong id="now-' + id + '" style="color:' + color + '"></strong>') +
+            chart(
+              'scene-' + id,
+              [{ name, color, data: run.series.map(fn) }],
+              id === 'priority' ? 2 : null,
+              id === 'backlog' ? 0 : 2,
+              unit === 'α' ? '' : unit,
+            ),
+          'liveChart',
+        ),
+      )
+      .join('') +
+    '</div>'
   );
 }
 function monitors() {
@@ -497,20 +536,11 @@ function sync() {
   updatePools();
   redraw();
   const s = selected();
-  if ($('moment'))
-    $('moment').innerHTML =
-      '<div class="triple">' +
-      [
-        ['新对话', s.arrivals + ' /s'],
-        ['生成吞吐', fmt(total(s, 'output'), 0) + ' tok/s'],
-        ['平均解码批量', fmt(mean(keys.filter((m) => s[m].batch).map((m) => s[m].batch)), 1)],
-        ['排队', total(s, 'queue') + ' 次'],
-        ['完成对话均耗时', s.latency == null ? '—' : fmt(s.latency) + ' s'],
-        ['平均 α', fmt(s.alpha)],
-      ]
-        .map((x) => tile(...x))
-        .join('') +
-      '</div>';
+  if ($('now-duration')) {
+    $('now-duration').textContent = s.latency == null ? '—' : fmt(s.latency) + ' s';
+    $('now-backlog').textContent = total(s, 'queue') + ' 次';
+    $('now-priority').textContent = s.alpha == null ? '—' : fmt(s.alpha);
+  }
   if (page === 'home' && $('tasks') && $('tasks').dataset.at !== String(second)) {
     drawTasks();
     $('tasks').dataset.at = second;
@@ -537,7 +567,7 @@ function drawNetwork() {
   );
   if (data)
     $('live').textContent =
-      'α ' + fmt(selected().alpha) + '　·　运行 ' + data.running + '　·　排队 ' + data.queued;
+      '提交 ' + selected().arrivals + ' 段/s　·　运行 ' + data.running + '　·　排队 ' + data.queued;
 }
 function loop(now) {
   if (
@@ -731,7 +761,7 @@ function showStep() {
     `<div class="between"><div><h2>任务 ${taskId(trace.id)}　<span class="tag ${r[6] ? '' : 'bad'}">${r[6] ? '末轮正确' : '末轮错误'}</span></h2><p class="mono wraptext">${esc(trace.case)}</p></div>${btn('traceJSON', '导出', 'download')}${btn('closeDrawer', '', 'x', 'close')}</div>
  <div class="turns">${trace.steps.map((y, i) => btn('turn', (y.retry ? '重答' : '第 ' + y.turn + ' 轮') + ' · ' + y.action.split('/')[0], y.switch ? 'arrowRightLeft' : '', i === turn ? 'on' : '', i)).join('')}</div>
  <div class="stack">
- ${panel(`<div class="between wrap"><h2>${tier(x.action[0])} ${esc(meta.models[x.action[0]].name)} · ${x.action.split('/')[1]}</h2><span class="chip">副本 ${x.replica + 1}　·　${fmt(x.at)} s 发起</span></div>
+ ${panel(`<div class="between wrap"><h2>${tier(x.action[0])} ${esc(meta.models[x.action[0]].name)} · ${x.action.split('/')[1]}</h2><span class="chip">${esc(groupTitle(c, x.group ?? 0))}　·　副本 ${x.replica + 1}　·　${fmt(x.at)} s 发起</span></div>
  ${x.question ? '<p>' + esc(x.question) + '</p>' : ''}<div class="caption">${x.retry ? '用户重新生成，沿用原选择。' : x.switch ? '本轮已切换模型。' : x.turn > 1 ? '沿用上一轮模型。' : '新对话。'}${x.inherited ? '前序依赖错误。' : ''}本次${x.correct ? '正确' : '错误'}。整段系统耗时 ${fmt(r[4])} 秒，用户间隔 ${fmt(Math.max(0, r[3] - r[2] - r[4]))} 秒。</div>
  <div class="breakdown">${timeParts.map(([n, v, col]) => `<i style="flex:${v};background:${col}"></i>`).join('')}</div><div class="legend">${timeParts.map(([n, v, col]) => `<span><i class="dot" style="background:${col}"></i>${n} ${fmt(v, 1)} ms</span>`).join('')}</div>
  <div class="triple section">${tile('本次实际耗时', fmt(x.elapsed / 1000, 3) + ' s')}${tile('首 Token', fmt(x.first, 1) + ' ms')}${tile('输入 / 复用 Token', x.prompt + ' / ' + x.cache)}</div>
@@ -783,232 +813,321 @@ const select = (path, name, opts) =>
   `<label class="field">${name}<select data-key="${path}">${options(opts, get(path))}</select></label>`;
 const tick = (path, title) =>
   `<label class="option"><input type="checkbox" data-key="${path}" ${get(path) ? 'checked' : ''}>${title}</label>`;
+function workHead(label, sub) {
+  return heading(
+    label,
+    sub,
+    btn('loadPlan', '加载方案', 'files') + btn('reset', '重置', 'rotateCcw', 'plain'),
+  );
+}
+function block(label, ic, body, action = '', cls = '') {
+  return panel(
+    title('<span class="blockLabel">' + icon(ic, 18) + label + '</span>', action) + body,
+    'workBlock ' + cls,
+  );
+}
 function statusPanel() {
   const c = draft;
+  const groups = fleet(c);
+  const idle = sum(groups.map((g) => g.idle || 0));
+  return `<div class="workStatus"><div id="validation"><small>检查配置中…</small></div>
+ <span class="summaryInfo">${groups.length} 个卡组　<b>${cardCount(c)} 卡</b>　·　${allocation(c)}${idle ? '　·　待分配 ' + idle + ' 卡' : ''}</span>
+ ${btn('restoreSnapshot', '恢复上次运行', 'rotateCcw', 'plain')}</div>`;
+}
+function groupPicker() {
+  return `<select id="groupPicker" aria-label="选择 GPU 卡组">${options(Object.fromEntries(fleet(draft).map((g, i) => [i, groupTitle(draft, i) + ' × ' + g.total])), groupIndex)}</select>`;
+}
+function boxTitle(m) {
   return (
-    '<div class="sticky stack">' +
-    panel(
-      title('配置预览', btn('reset', '重置', 'rotateCcw', 'plain')) +
-        line('设备', esc(c.gpu) + ' × ' + c.total) +
-        strip(c) +
-        keys
-          .map((m) =>
-            line(
-              tier(m) + ' ' + models[m],
-              c.pools[m].cards +
-                ' 卡 · ' +
-                (Number.isInteger(c.pools[m].cards / c.pools[m].size)
-                  ? c.pools[m].cards / c.pools[m].size
-                  : '—') +
-                ' 副本',
-            ),
-          )
-          .join('') +
-        line('Router', routerName(c.router)) +
-        line('调度策略', meta.methods[c.method]) +
-        line('流量', flowNames[c.flow]) +
-        line(
-          '提交 / 预热',
-          (c.flow === 'segments' ? sum(c.steps.map((s) => s.seconds)) : c.duration) + ' / ' + c.warmup + ' s',
-        ) +
-        '<div id="validation" class="caption">正在检查显存与参数…</div><div class="stack section">' +
-        btn('restoreSnapshot', '恢复上次运行配置', 'rotateCcw', 'w100') +
-        '</div>',
-    ) +
-    panel(
-      title('参数来源') +
-        keys
-          .map((m) => line(tier(m), '<span class="wraptext">' + esc(c.pools[m].source) + '</span>'))
-          .join('') +
-        '<p class="caption">整段准确率按执行能力假设仿真。更换 GPU 不会改变模型的答对率表。</p>',
-    ) +
-    '</div>'
+    '<span class="modelHead">' +
+    tier(m) +
+    '<b>' +
+    esc(meta.models[m].name.replace('-FP8', '')) +
+    '</b></span>'
   );
 }
 function policy() {
   const c = draft,
-    isCustom = c.router === 'custom';
+    g = selectedGroup(),
+    base = prefix();
   const routers = {
-    ...Object.fromEntries(Object.entries(meta.routers).map(([v, x]) => [v, x.label])),
+    ...Object.fromEntries(Object.entries(meta.routers).map(([k, v]) => [k, v.label])),
     simulated: '模拟预测',
     custom: '导入自有预测',
   };
+  const custom =
+    c.router === 'custom'
+      ? '<div class="row wrap">' +
+        btn('template', '下载模板', 'download', 'link') +
+        btn('pred', '导入预测', 'upload', 'link') +
+        '<small>已载入 ' +
+        Object.keys(c.custom).length +
+        ' 段</small></div>'
+      : '';
+  const decision = block(
+    '路由决策',
+    'gitFork',
+    '<div class="formTwo">' +
+      select('router', '预测来源', routers) +
+      select('method', '调度目标', meta.methods) +
+      '</div>' +
+      custom +
+      '<div class="calibr">' +
+      tick('calibrate', '独立校准') +
+      '<small>' +
+      (meta.routers[c.router] ? '427 轮离线预测' : '仅真实 Router 支持校准') +
+      '</small></div>' +
+      '<div class="zone">' +
+      title('答对率门槛', '<small>按轮筛选</small>') +
+      `<div class="range"><input type="range" min="0" max="100" step="1" value="${c.target}" data-key="target" aria-label="答对率门槛"><div class="unitBox">${field('target', '', 0, 100)}%</div></div>
+  <p class="caption">${['strong', 'all10', 'rule'].includes(c.method) ? '此对照策略不强制筛选。' : '未达标时，保留预测答对率最高的候选。'}</p></div>` +
+      (c.method === 'cluster'
+        ? '<div class="zone">' +
+          title(
+            '同批延迟权重',
+            tabs('alpha', { boost: '动态 α', fixed: '固定 α' }, c.dynamic ? 'boost' : 'fixed'),
+          ) +
+          (c.dynamic
+            ? '<div class="formula">α = g [1 + 4u(1 − u)]<small>有空余容量时提高分流权重，满载时回落。</small></div>'
+            : `<div class="range"><input aria-label="调整 α" data-key="alpha" type="range" min="0" max="2" step=".05" value="${c.alpha}">${field('alpha', '', 0, 2, 0.05)}</div><p class="caption">0 只考虑自身耗时，1 同等计入同批延迟。</p>`) +
+          '</div>'
+        : '') +
+      '<div class="zone tipLine">' +
+      icon('info', 15) +
+      '<span>重新生成概率和 Router 耗时在 <a href="#sim" class="link">任务与流量</a> 中设置。</span></div>',
+  );
+  const allocationPanel = block(
+    'GPU 分配',
+    'cpu',
+    `<div class="splitbar">${keys.map((m) => `<i style="flex:${g.pools[m].cards};background:${colors[m]}"></i>`).join('')}<i style="flex:${g.idle || 0};background:#ccd4df"></i></div>
+ <div class="between desc"><small>已分配 ${sum(keys.map((m) => g.pools[m].cards))} / ${g.total} 卡　·　空闲 ${g.idle || 0} 卡</small>${link('hardware', '编辑卡组', 'settings2')}</div>` +
+      keys
+        .map((m) => {
+          const p = g.pools[m],
+            n = p.cards / p.size;
+          return `<section class="modelLine" style="--tone:${colors[m]}">
+   <div class="between">${boxTitle(m)}<small>${p.size} 卡 / 副本　·　${Number.isInteger(n) ? n : '—'} 副本</small></div>
+   <div class="range"><input type="range" data-alloc="${m}" min="0" max="${g.total}" step="${p.size}" aria-label="调拨 ${m} 池卡数" value="${p.cards}" style="accent-color:var(--tone)">${field(base + 'pools.' + m + '.cards', '', 0, g.total, p.size)}</div>
+   <div class="switches">${meta.models[m].levels.map((k) => `<label><input data-effort="${k}" type="checkbox" ${c.enabled.includes(k) ? 'checked' : ''}>${k.split('/')[1]}</label>`).join('')}</div>
+  </section>`;
+        })
+        .join('') +
+      '<small class="desc">滑块自动调拨，输入卡数可留空闲卡。思考档位跨卡组生效。</small>',
+    groupPicker(),
+  );
   return (
-    heading(
-      '路由策略',
-      '选择路由器与决策目标，为模型池分配 GPU 和可用档位。',
-      btn('loadPlan', '加载方案', 'files'),
-    ) +
-    '<div class="layout"><div class="stack">' +
-    panel(
-      title('路由决策', '<span class="tag">逐轮选模</span>') +
-        '<div class="fields">' +
-        select('router', 'Router', routers) +
-        select('method', '调度目标', meta.methods) +
-        field('target', '答对率下限（%）', 0, 100) +
-        '</div>' +
-        `<div class="row wrap section">${tick('calibrate', '独立校准')}<small>${meta.routers[c.router] ? esc(meta.routers[c.router].version) + ' · 427 轮真实预测 · 调用中位数 ' + fmt(meta.routers[c.router].ms, 0) + ' ms' : '模拟或导入的预测使用 8 ms。'}　${['strong', 'all10', 'rule'].includes(c.method) ? '固定与完全随机策略不强制筛选。' : '无合格档位时保留预测答对率最高的候选。'}</small></div>` +
-        (isCustom
-          ? '<div class="section">' +
-            btn('template', '下载 427 轮模板', 'download') +
-            ' ' +
-            btn('pred', '导入 JSON', 'upload') +
-            '<p class="caption">每轮按 ' +
-            meta.actions.join('、') +
-            ' 的顺序填写 0–1 分数，长度估计使用均匀难度先验。已载入 ' +
-            Object.keys(c.custom).length +
-            ' 段。</p></div>'
-          : '') +
-        (c.method === 'cluster'
-          ? `<div class="section between"><h3>同批延迟权重 α</h3>${tabs('alpha', { boost: '动态 α', fixed: '固定 α' }, c.dynamic ? 'boost' : 'fixed')}</div>
- ${c.dynamic ? '<p class="callout">α = g × [1 + 4u(1 − u)]　·　有余量时鼓励分流，满载时回到基础权重。u 为最高并发占用率，g 由在途数与缓存决定。</p>' : '<div class="range section"><input aria-label="调整 α" data-key="alpha" type="range" min="0" max="2" step=".05" value="' + c.alpha + '">' + field('alpha', '', 0, 2, 0.05) + '</div><p class="caption">0 只考虑自身耗时，1 同等考虑同批其他请求的额外延迟。</p>'}`
-          : ''),
-    ) +
-    panel(
-      title('GPU 分配', link('hardware', c.total + ' 张 · 更改硬件', 'cpu')) +
-        '<div class="allocation">' +
-        strip(c) +
-        '</div><p class="caption">拖动滑块从其他池调拨，或直接输入三池卡数。分配 0 张可停用模型。</p>' +
-        keys
-          .map((m) => {
-            const p = c.pools[m],
-              k = 'pools.' + m + '.cards';
-            return `<section class="section" style="--tone:${colors[m]}"><div class="between wrap"><div class="modelHead">${tier(m)}<h3>${esc(meta.models[m].name)}</h3></div><small>${p.size} 卡 / 副本　·　${p.cards} 卡</small></div>
- <div class="range"><input aria-label="调拨 ${m} 池卡数" type="range" data-alloc="${m}" min="0" max="${c.total}" step="${p.size}" style="accent-color:${colors[m]}" value="${p.cards}">${field(k, '', 0, c.total, p.size)}</div>
- <div class="switches">${meta.models[m].levels.map((k) => `<label><input data-effort="${k}" type="checkbox" ${c.enabled.includes(k) ? 'checked' : ''}>${k.split('/')[1]}</label>`).join('')}</div></section>`;
-          })
-          .join(''),
-    ) +
+    workHead('路由策略', '指定预测来源和选模规则，按卡组分配模型副本。') +
+    '<div class="workGrid">' +
+    decision +
+    allocationPanel +
     '</div>' +
-    statusPanel() +
+    statusPanel()
+  );
+}
+function stepsChart(c) {
+  const duration = sum(c.steps.map((s) => s.seconds));
+  const top = Math.max(1, ...c.steps.map((s) => s.rate));
+  return (
+    '<div class="loadshape">' +
+    c.steps
+      .map(
+        (s, i) =>
+          `<div style="flex:${s.seconds};--fill:${(s.rate / top) * 74}%;--tone:${Object.values(colors)[i % 3]}"><span>${s.rate}</span></div>`,
+      )
+      .join('') +
+    '</div><div class="between desc"><small>0 s</small><small>新对话 / 秒</small><small>' +
+    duration +
+    ' s</small></div>'
+  );
+}
+function trafficSummary(c) {
+  const segmented = c.flow === 'segments',
+    seconds = segmented ? sum(c.steps.map((s) => s.seconds)) : c.duration;
+  const open = segmented || c.flow === 'steady';
+  const rate = segmented ? sum(c.steps.map((s) => s.rate * s.seconds)) / seconds : c.rate;
+  const stats = [
+    ['观测时长', seconds + ' s'],
+    ...(open
+      ? [
+          ['平均新对话', fmt(rate, 2) + ' / s'],
+          ['预计新对话', fmt(rate * seconds, 0) + ' 段'],
+        ]
+      : [
+          [
+            c.flow === 'people' ? '活跃用户' : '在途对话',
+            c.flow === 'people' ? c.people + ' 人' : c.parallel + ' 段',
+          ],
+          ['预热时长', c.warmup + ' s'],
+        ]),
+  ];
+  return (
+    '<div class="miniStats">' +
+    stats.map(([key, v]) => '<div><small>' + key + '</small><strong>' + v + '</strong></div>').join('') +
     '</div>'
   );
 }
 function sim() {
   const c = draft;
-  const stream =
-    c.flow === 'segments'
-      ? '<div class="section"><div class="between"><h3>分段流量</h3>' +
-        btn('addStage', '添加阶段', 'plus', 'link') +
-        '</div><div class="stage"><small></small><small>持续秒数</small><small>新对话 / 秒</small><small></small></div>' +
+  const left = block(
+    '任务与用户行为',
+    'listTree',
+    select('source', '任务来源', { ConvFinQA: 'ConvFinQA · 财报多轮问答', synthetic: '模拟金融对话' }) +
+      '<div class="zone">' +
+      title('难度分布', '<small>合计 ' + sum(c.mix) + '%</small>') +
+      '<div class="splitbar">' +
+      c.mix
+        .map((v, i) => `<i style="flex:${v};background:${['#16b09a', '#3689ef', '#795ee3'][i]}"></i>`)
+        .join('') +
+      '</div>' +
+      '<div class="formThree">' +
+      ['简单', '中等', '困难'].map((n, i) => field('mix.' + i, n + ' %', 0, 100)).join('') +
+      '</div><p class="caption">' +
+      (c.source === 'synthetic' ? '按轮采样，使用模拟路由器。' : '按整段对话抽样，保留追问依赖。') +
+      '</p></div>' +
+      '<div class="zone">' +
+      title('用户重新生成概率', '<small>每轮最多一次</small>') +
+      `<div class="range"><input type="range" data-key="retry" aria-label="用户重新生成概率" min="0" max="10" value="${c.retry}"><div class="unitBox">${field('retry', '', 0, 10)}%</div></div></div>` +
+      '<div class="calibr">' +
+      tick('historical', '使用 Router 历史中位耗时') +
+      '<small>默认 8 ms</small></div>' +
+      trafficSummary(c),
+  );
+  const mode = select('flow', '请求模式', flowNames);
+  const loadBody =
+    '<div class="formThree">' +
+    mode +
+    field('seed', '随机种子', 1, 999999) +
+    field('warmup', '预热（秒）', 0, 300) +
+    '</div>' +
+    (c.flow === 'segments'
+      ? '<div class="zone">' +
+        title('流量曲线', btn('addStage', '添加阶段', 'plus', 'link')) +
+        stepsChart(c) +
+        '<div class="stage"><small></small><small>持续秒数</small><small>新对话 / 秒</small><small></small></div>' +
         c.steps
           .map(
             (s, i) =>
-              `<div class="stage"><small>${i + 1}</small>${field('steps.' + i + '.seconds', '', 1, 300)}${field('steps.' + i + '.rate', '', 0.1, 40, 0.1)}${btn('removeStage', '', 'trash2', 'plain', i)}</div>`,
+              `<div class="stage"><small>${String(i + 1).padStart(2, '0')}</small>${field('steps.' + i + '.seconds', '', 1, 300)}${field('steps.' + i + '.rate', '', 0.1, 40, 0.01)}${btn('removeStage', '', 'trash2', 'plain', i)}</div>`,
           )
           .join('') +
-        '<div class="strip" style="height:7px;margin-top:16px">' +
-        c.steps
-          .map(
-            (s) =>
-              `<i style="flex:${s.seconds};background:var(--main);opacity:${Math.min(1, 0.15 + s.rate / 20)}"></i>`,
-          )
-          .join('') +
-        '</div><p class="caption">预热沿用首段流量。各段按顺序提交，切换阶段时保留队列和缓存。</p></div>'
-      : '';
+        '<p class="caption">首段流量用于预热，各阶段延续队列与缓存。</p></div>'
+      : '<div class="formTwo zone">' +
+        field('duration', '提交时长（秒）', 10, 300) +
+        (c.flow === 'people'
+          ? field('people', '活跃用户数', 60, 5600) +
+            select('pace', '阅读与打字节奏', { normal: '常规阅读', fast: '快速浏览', careful: '仔细核对' })
+          : c.flow === 'steady'
+            ? field('rate', '每秒新对话', 0.1, 40, 0.01)
+            : field('parallel', '目标在途对话', 1, 2400)) +
+        '</div>');
+  const tokenBody =
+    '<div class="formThree">' +
+    field('prompt', '输入 Token', 0, 16384) +
+    field('visible', '回答 Token', 0, 2048) +
+    field('thinking', '思考预算 %', 0, 250) +
+    '</div><p class="caption">输入和回答为 0 时沿用题库分布。添加区间后按概率采样。</p>' +
+    bands('inputBands', '输入') +
+    bands('answerBands', '回答');
   return (
-    heading('任务与流量', '设定任务来源、用户行为和到达节奏。', btn('loadPlan', '加载方案', 'files')) +
-    '<div class="layout"><div class="stack">' +
-    panel(
-      title('请求设置', tabs('simTab', { traffic: '流量与行为', length: 'Token 长度' }, simTab)) +
-        (simTab === 'traffic'
-          ? '<div class="fields">' +
-            select('source', '任务来源', {
-              ConvFinQA: 'ConvFinQA · 120 段多轮财报',
-              synthetic: '模拟金融对话',
-            }) +
-            select('flow', '请求模式', flowNames) +
-            field('seed', '随机种子', 1, 999999) +
-            field('warmup', '预热（秒）', 0, 300) +
-            field('retry', '用户重新生成概率（%）', 0, 10) +
-            (c.flow !== 'segments' ? field('duration', '提交时长（秒）', 10, 300) : '') +
-            (c.flow === 'people'
-              ? field('people', '活跃用户数', 60, 5600) +
-                select('pace', '阅读与打字节奏', {
-                  normal: '常规阅读',
-                  fast: '快速浏览',
-                  careful: '仔细核对',
-                })
-              : c.flow === 'steady'
-                ? field('rate', '每秒新对话', 0.1, 40, 0.1)
-                : c.flow === 'fixed'
-                  ? field('parallel', '目标在途对话', 1, 2400)
-                  : '') +
-            '</div>' +
-            '<div class="section row wrap">' +
-            tick('historical', '使用 Router 历史中位耗时') +
-            '<small>关闭时统一按 8 ms 估算</small></div>' +
-            stream +
-            '<div class="section"><h3>难度分布</h3><div class="triple">' +
-            ['简单', '中等', '困难'].map((l, i) => field('mix.' + i, l + ' %', 0, 100)).join('') +
-            '</div><p class="caption">合计 ' +
-            sum(c.mix) +
-            '% · ' +
-            (c.source === 'synthetic'
-              ? '按轮采样，使用模拟路由器。'
-              : '按整段对话难度抽样，保留原始追问关系。') +
-            '</p></div>'
-          : '<div class="triple section">' +
-            field('prompt', '输入 Token', 0, 16384) +
-            field('visible', '回答 Token', 0, 2048) +
-            field('thinking', '思考预算（%）', 0, 250) +
-            '</div><p class="caption">输入和回答填 0 时沿用题目和 W3 回答分布，非零时固定每轮长度。思考预算按档位缩放，0 表示不生成思考 Token。</p>' +
-            bands('inputBands', '输入') +
-            bands('answerBands', '回答')),
+    workHead('任务与流量', '配置任务难度、用户行为、请求节奏和 Token 长度。') +
+    '<div class="workGrid">' +
+    left +
+    block(
+      '仿真输入',
+      'activity',
+      simTab === 'traffic' ? loadBody : tokenBody,
+      tabs('simTab', { traffic: '流量', length: 'Token 长度' }, simTab),
     ) +
     '</div>' +
-    statusPanel() +
+    statusPanel()
+  );
+}
+function deviceCapacity(g) {
+  return (
+    '<div class="deviceCaps">' +
+    keys
+      .map((m) => {
+        const p = g.pools[m],
+          count = Math.floor(p.cards / p.size);
+        return `<button data-act="hw" data-val="${m}" style="--tone:${colors[m]}">
+     <span><i></i>${m} · ${p.cards} 卡</span><b>${count} 副本</b><small>${count * p.limit} 个并发槽</small></button>`;
+      })
+      .join('') +
     '</div>'
   );
 }
 function hardware() {
-  const c = draft;
+  const c = draft,
+    g = selectedGroup(),
+    base = prefix(),
+    m = hwModel,
+    p = g.pools[m],
+    k = base + 'pools.' + m + '.';
+  const inventory = block(
+    'GPU 卡组',
+    'cpu',
+    '<div class="inventory">' +
+      fleet(c)
+        .map(
+          (v, i) => `<div class="device ${groupIndex === i ? 'selectedDevice' : ''}">
+   <button class="deviceId" data-act="group" data-val="${i}" title="编辑本组性能">G${i + 1}</button><div class="deviceForm">${select(i ? 'extra.' + (i - 1) + '.gpu' : 'gpu', '型号', Object.fromEntries(Object.keys(meta.devices).map((k) => [k, k])))}${field(i ? 'extra.' + (i - 1) + '.memory' : 'memory', '显存 GB', 8, 512)}${field(i ? 'extra.' + (i - 1) + '.total' : 'total', '数量', 1, 256)}</div>
+   ${i ? btn('removeGroup', '', 'trash2', 'plain', i) : '<span></span>'}</div>`,
+        )
+        .join('') +
+      '</div>' +
+      '<div class="between desc"><small>共 ' +
+      fleet(c).length +
+      ' 组 · ' +
+      cardCount(c) +
+      ' 张 GPU</small>' +
+      link('policy', '分配 GPU', 'slidersHorizontal') +
+      '</div>' +
+      deviceCapacity(g) +
+      '<p class="caption">卡型预设仅提供显存参考。新增卡组后，请在右侧核对各模型吞吐。一个副本只使用同组 GPU。</p>' +
+      '<div class="zone">' +
+      title('组批与缓存') +
+      '<div class="formTwo">' +
+      field('batch', '每步 Token 预算', 128, 16384) +
+      field('ttl', '前缀保留（秒）', 1, 600) +
+      '</div><div class="calibr">' +
+      tick('cache', '复用同档前缀缓存') +
+      '</div></div>',
+    btn('addGroup', '添加卡组', 'plus', 'pillBtn'),
+  );
+  const profile = block(
+    '副本性能',
+    'gauge',
+    '<div class="between profileHead">' +
+      tabs('hw', { H: '大模型', M: '中模型', L: '小模型' }, m) +
+      groupPicker() +
+      '</div>' +
+      '<div class="between zone"><h3>' +
+      entity(m) +
+      '</h3>' +
+      btn('stock', '恢复参考值', 'rotateCcw', 'plain', m) +
+      '</div>' +
+      `<div class="formThree">${field(k + 'size', '每副本卡数', 1, 16)}${field(k + 'limit', '最大并发', 1, 256)}${field(k + 'kv', 'KV / 卡 (GiB)', 0.1, 512, 0.1)}
+    ${field(k + 'prefill', 'Prefill tok/s', 1, 1e7, 0.1)}${field(k + 'decode', 'Decode tok/s', 0.1, 10000, 0.1)}<label class="field">来源说明<input maxlength="100" data-key="${k}source" value="${esc(p.source)}"></label></div>
+    <div id="budget${m}" class="budget"></div>
+    <details ${p.curve.length ? 'open' : ''}><summary>多点吞吐曲线 · ${p.curve.length ? p.curve.length + ' 个测点' : '未启用'}</summary>
+    <p class="caption">参考批量 / 副本总 tok/s　${meta.models[m].reference
+      .slice(0, 6)
+      .map((r) => r[0] + '/' + Math.round(r[1]))
+      .join('　')}</p>
+    <label class="field">输入 [批量, 副本总 tok/s] 数组，覆盖 1 至并发上限。<textarea data-curve="${m}" rows="2" placeholder="[[1,110],[8,650],[24,1250]]">${p.curve.length ? esc(JSON.stringify(p.curve)) : ''}</textarea></label></details>
+    <p class="caption">参考上下文 2,048 Token。Prefill 为整副本吞吐，Decode 为单序列速度。多点曲线优先。导入导出仅针对选中卡组。</p>`,
+    '<div class="row">' +
+      btn('exportPerf', '导出', 'download', 'link') +
+      btn('importPerf', '导入', 'upload', 'link') +
+      '</div>',
+  );
   return (
-    heading('硬件与性能', '配置集群总容量、缓存与各模型的推理参数。', btn('loadPlan', '加载方案', 'files')) +
-    '<div class="layout"><div class="stack">' +
-    panel(
-      title('集群硬件', link('policy', '分配 GPU', 'slidersHorizontal')) +
-        '<div class="fields">' +
-        select('gpu', 'GPU 型号', Object.fromEntries(Object.keys(meta.devices).map((k) => [k, k]))) +
-        field('total', '总卡数', 1, 256) +
-        field('memory', '单卡显存（GB）', 8, 512) +
-        field('batch', '每步 Token 预算', 128, 16384) +
-        field('ttl', 'KV 前缀保留（秒）', 1, 600) +
-        '<div style="align-self:end;padding:8px 0">' +
-        tick('cache', '复用同档前缀缓存') +
-        '</div></div>' +
-        '<p class="callout">卡型预设只提供显存参考。吞吐取决于模型、部署和批量，请为新硬件填写性能或明确沿用参考假设。按单一 GPU 型号模拟，1 GB = 10⁹ 字节。</p>',
-    ) +
-    panel(
-      title(
-        '模型部署与性能',
-        '<div class="row">' +
-          btn('exportPerf', '导出', 'download', 'link') +
-          btn('importPerf', '导入 JSON', 'upload', 'link') +
-          '</div>',
-      ) +
-        '<p class="caption">按每副本填写。Decode 默认按单序列速度缩放 W3 曲线，参考上下文为 2,048 Token。调整副本卡数后需重新核对吞吐。权重按卡数均分估算，沿用 W3 运行时预留和中模型主机卸载假设。</p>' +
-        tabs('hw', { H: '大模型 H', M: '中模型 M', L: '小模型 L' }, hwModel) +
-        [hwModel]
-          .map((m) => {
-            const p = c.pools[m],
-              k = 'pools.' + m + '.';
-            return `<div class="section" style="--tone:${colors[m]}"><div class="between wrap"><h3>${entity(m)}</h3>${btn('stock', '恢复参考值', 'rotateCcw', 'plain', m)}</div>
- <div class="triple">${field(k + 'size', '每副本 GPU 数', 1, 16)}${field(k + 'limit', '最大并发', 1, 256)}${field(k + 'kv', '每卡 KV（GiB）', 0.1, 512, 0.1)}
- ${field(k + 'prefill', 'Prefill tok/s', 1, 1e7, 0.1)}${field(k + 'decode', 'Decode tok/s', 0.1, 10000, 0.1)}<label class="field">来源说明<input maxlength="100" data-key="${k}source" value="${esc(p.source)}"></label></div>
- <div class="caption" id="budget${m}"></div>
- <details style="margin-top:10px" ${p.curve.length ? 'open' : ''}><summary>多点吞吐曲线 · ${p.curve.length ? p.curve.length + ' 个点优先于单序列设置' : '未启用'}</summary>
- <p class="caption">参考值（批量 / 整副本 tok/s） ${meta.models[m].reference
-   .slice(0, 6)
-   .map((r) => r[0] + '/' + Math.round(r[1]))
-   .join('　')}</p>
- <label class="field">输入 JSON 数组，覆盖批量 1 至并发上限。按解码步耗时线性插值，其他上下文按假设缩放。<textarea data-curve="${m}" rows="2" placeholder="[[1,110],[8,650],[24,1250]]">${p.curve.length ? esc(JSON.stringify(p.curve)) : ''}</textarea></label></details></div>`;
-          })
-          .join(''),
-    ) +
+    workHead('硬件与性能', '按型号添加 GPU，独立设置每组的显存、副本规格和吞吐。') +
+    '<div class="workGrid">' +
+    inventory +
+    profile +
     '</div>' +
-    statusPanel() +
-    '</div>'
+    statusPanel()
   );
 }
 let validation = 0;
@@ -1020,17 +1139,24 @@ async function validate() {
     if (id !== validation || !$('validation')) return;
     $('validation').innerHTML = '<span class="pill">' + icon('circleCheck', 14) + '配置校验通过</span>';
     for (const m of keys) {
-      const a = result.capacity[m];
-      if ($('budget' + m))
-        $('budget' + m).textContent =
-          meta.models[m].precision +
-          '　·　每卡预计占用 ' +
+      const a = (result.groupCaps?.[groupIndex] || result.capacity)[m];
+      if ($('budget' + m)) {
+        const pct = Math.min(100, (100 * a.need) / a.memory);
+        $('budget' + m).innerHTML =
+          '<div class="between"><b>每卡显存占用</b><b>' +
           fmt(a.need, 1) +
           ' / ' +
           fmt(a.memory, 1) +
-          ' GiB　·　KV 上限 ' +
+          ' GiB</b></div>' +
+          '<div class="vram"><i style="width:' +
+          pct +
+          '%"></i></div>' +
+          '<div class="between"><span>' +
+          esc(meta.models[m].precision) +
+          '</span><span>KV 最多容纳 ' +
           a.maxBatch +
-          ' 条';
+          ' 条序列</span></div>';
+      }
     }
   } catch (e) {
     if (id === validation && $('validation'))
@@ -1038,7 +1164,8 @@ async function validate() {
   }
 }
 function allocate(m, n) {
-  const c = copy(draft),
+  const full = copy(draft),
+    c = selectedGroup(full),
     others = keys.filter((k) => k !== m);
   const [l, r] = others,
     total = c.total - n,
@@ -1048,30 +1175,36 @@ function allocate(m, n) {
     notify('请先在仿真控制中修正每副本卡数', true);
     return;
   }
-  let best = null,
-    dist = Infinity;
-  for (let i = 0; i <= total && i <= 256; i += step || 1) {
-    if ((total - i) % unit) continue;
-    const d =
+  // Preserve the other assignments where possible. Leave indivisible cards idle.
+  let best;
+  for (let i = 0; i <= total; i += step) {
+    const j = Math.floor((total - i) / unit) * unit;
+    const cost =
+      (total - i - j) * 1000 +
       Math.abs(i - c.pools[l].cards) +
-      Math.abs(total - i - c.pools[r].cards) +
-      (i === 0 || total === i ? 0.5 : 0);
-    if (d < dist) {
-      dist = d;
-      best = i;
-    }
+      Math.abs(j - c.pools[r].cards) +
+      (i === 0 || j === 0 ? 0.5 : 0);
+    if (!best || cost < best.cost) best = { i, j, cost };
   }
-  if (best == null) {
-    notify('其余两池无法整除，请直接输入卡数', true);
-    render();
-    return;
-  }
+  if (!best) return;
   remember();
   c.pools[m].cards = n;
-  c.pools[l].cards = best;
-  c.pools[r].cards = total - best;
-  draft = c;
+  c.pools[l].cards = best.i;
+  c.pools[r].cards = best.j;
+  c.idle = total - best.i - best.j;
+  draft = full;
   render();
+}
+function resizeGroup(g) {
+  let left = g.total;
+  for (const m of keys) {
+    const p = g.pools[m],
+      size = Math.max(1, Math.floor(p.size));
+    const share = m === 'L' ? left : g.total * (m === 'H' ? 0.75 : 0.21);
+    p.cards = Math.floor(Math.min(left, share) / size) * size;
+    left -= p.cards;
+  }
+  g.idle = left;
 }
 function audit() {
   return (
@@ -1087,7 +1220,7 @@ function audit() {
           ? plans
               .map(
                 (p, i) =>
-                  `<div class="line wrap"><div><b>${esc(p.name)}</b><p class="caption">${esc(describe(p.config))} · ${p.config.total} 卡</p></div><div class="row">${btn('use', '加载', '', 'pillBtn', i)}${btn('exportPlan', '导出', 'download', 'plain', i)}${btn('delete', '删除', 'trash2', 'plain', i)}</div></div>`,
+                  `<div class="line wrap"><div><b>${esc(p.name)}</b><p class="caption">${esc(describe(p.config))} · ${cardCount(p.config)} 卡</p></div><div class="row">${btn('use', '加载', '', 'pillBtn', i)}${btn('exportPlan', '导出', 'download', 'plain', i)}${btn('delete', '删除', 'trash2', 'plain', i)}</div></div>`,
               )
               .join('')
           : '<p class="muted">点击右上角「保存方案」，可在这里恢复路由与仿真配置。</p>'),
@@ -1098,7 +1231,7 @@ function audit() {
         historyLog
           .map(
             (r) =>
-              `<tr><td>${new Date(r.when).toLocaleString('zh-CN')}<br><small class="mono">${r.id.slice(0, 10)}</small></td><td>${routerName(r.config.router)}<br><small>${method(r.config)}</small></td><td>${r.config.gpu}<br><small>${allocation(r.config)}</small></td><td>${pct(r.kpi.accuracy)}</td><td>${fmt(r.kpi.time)} s</td><td>${btn('reopen', '回看', '', 'link', r.id)}${btn('reuse', '载入设置', '', 'plain', r.id)}${btn('pin', 'A', '', 'pillBtn', r.id)} ${btn('pinB', 'B', '', 'pillBtn', r.id)}</td></tr>`,
+              `<tr><td>${new Date(r.when).toLocaleString('zh-CN')}<br><small class="mono">${r.id.slice(0, 10)}</small></td><td>${routerName(r.config.router)}<br><small>${method(r.config)}</small></td><td>${gpuName(r.config)}<br><small>${allocation(r.config)}</small></td><td>${pct(r.kpi.accuracy)}</td><td>${fmt(r.kpi.time)} s</td><td>${btn('reopen', '回看', '', 'link', r.id)}${btn('reuse', '载入设置', '', 'plain', r.id)}${btn('pin', 'A', '', 'pillBtn', r.id)} ${btn('pinB', 'B', '', 'pillBtn', r.id)}</td></tr>`,
           )
           .join('') +
         '</tbody></table></div>',
@@ -1118,7 +1251,8 @@ function display(key, v) {
 function diffs(a, b, prefix = '') {
   const labels = {
     gpu: '卡型',
-    total: '总卡数',
+    total: '卡组数量（张）',
+    idle: '空闲卡数',
     memory: '显存',
     router: 'Router',
     method: '调度策略',
@@ -1155,9 +1289,21 @@ function diffs(a, b, prefix = '') {
     inputBands: '输入分布',
     answerBands: '回答分布',
   };
-  return Object.keys(a).flatMap((k) => {
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => {
     if (JSON.stringify(a[k]) === JSON.stringify(b[k])) return [];
-    if (k === 'pools') return keys.flatMap((m) => diffs(a[k][m], b[k][m], m + ' · '));
+    if (k === 'extra')
+      return Array.from(
+        { length: Math.max(a.extra?.length || 0, b.extra?.length || 0) },
+        (_, i) => i,
+      ).flatMap((i) => {
+        const left = a.extra?.[i],
+          right = b.extra?.[i],
+          label = 'G' + (i + 2) + ' · ';
+        return left && right
+          ? diffs(left, right, label)
+          : [label + (left ? '移除 ' : '新增 ') + (left || right).gpu + ' × ' + (left || right).total];
+      });
+    if (k === 'pools') return keys.flatMap((m) => diffs(a[k][m], b[k][m], prefix + m + ' · '));
     const label = prefix + (labels[k] || k);
     return [
       k === 'custom' || k === 'curve'
@@ -1250,7 +1396,7 @@ function compare() {
         title('方案 ' + id, btn('current' + id, '用当前结果', 'copy', 'plain')) +
           `<select id="pick${id}" aria-label="选择方案 ${id}" class="w100">${options({ '': '选择一条运行记录', ...opts }, r?.id || '')}</select>` +
           (r
-            ? line('硬件', r.config.gpu + '　' + allocation(r.config)) +
+            ? line('硬件', gpuName(r.config) + '　' + allocation(r.config)) +
               line('任务流', flowNames[r.config.flow] + ' · ' + r.kpi.n + ' 段') +
               line('输入指纹', '<span class="mono">' + r.stream.slice(0, 12) + '</span>') +
               btn('reuse', '载入设置并修改', 'slidersHorizontal', 'link', r.id)
@@ -1353,14 +1499,15 @@ const lab = createLab({
   notify,
   download,
   getHardware: () => ({
-    gpu: draft.gpu,
-    memory: draft.memory,
+    gpu: selectedGroup().gpu,
+    memory: selectedGroup().memory,
     referenceContext: 2048,
     models: hardwareNames(),
-    pools: draft.pools,
+    pools: selectedGroup().pools,
   }),
   applyHardware: async (profile, pool) => {
-    const c = copy(draft);
+    const whole = copy(draft),
+      c = selectedGroup(whole);
     if (
       c.gpu !== profile.gpu ||
       c.memory !== profile.memory ||
@@ -1370,9 +1517,9 @@ const lab = createLab({
     const p = c.pools[pool];
     const { curve, prefill, decode, source } = profile.pools[pool];
     Object.assign(p, { curve, prefill, decode, source });
-    await api('check', c);
+    await api('check', whole);
     remember();
-    draft = c;
+    draft = whole;
     hwModel = pool;
     nav('hardware');
     notify('性能曲线已载入草稿，运行仿真后生效');
@@ -1382,6 +1529,7 @@ function render() {
   page = location.hash.slice(1);
   if (!Object.hasOwn(pages, page)) page = 'home';
   if (!meta) return;
+  if (!fleet(draft)[groupIndex]) groupIndex = 0;
   $('main').dataset.page = page;
   chartStore.clear();
   chrome();
@@ -1390,7 +1538,8 @@ function render() {
     return;
   }
   if (!run && !['policy', 'sim', 'hardware', 'history'].includes(page)) return;
-  const scrollState = $$('.layout > .stack').map((x) => x.scrollTop);
+  const scrollState = $$('.workBlock').map((x) => x.scrollTop);
+  const invTop = document.querySelector('.inventory')?.scrollTop || 0;
   const fn = {
     home,
     play: playView,
@@ -1403,7 +1552,23 @@ function render() {
     history: audit,
   };
   $('main').innerHTML = fn[page]();
-  $$('.layout > .stack').forEach((x, i) => (x.scrollTop = scrollState[i] || 0));
+  const inventory = document.querySelector('.inventory');
+  if (inventory) {
+    inventory.scrollTop = invTop;
+    const selected = inventory.querySelector('.selectedDevice');
+    if (selected) {
+      const box = inventory.getBoundingClientRect(),
+        row = selected.getBoundingClientRect();
+      inventory.scrollTop += Math.min(0, row.top - box.top) + Math.max(0, row.bottom - box.bottom);
+    }
+  }
+  for (const slider of $$('.workBlock input[type=range]')) {
+    const paint = () =>
+      slider.style.setProperty('--pct', (100 * Number(slider.value)) / Math.max(1, Number(slider.max)) + '%');
+    slider.addEventListener('input', paint);
+    paint();
+  }
+  $$('.workBlock').forEach((x, i) => (x.scrollTop = scrollState[i] || 0));
   if (run && changed() && !['sim', 'hardware', 'policy', 'history'].includes(page))
     $('main').insertAdjacentHTML(
       'afterbegin',
@@ -1545,7 +1710,7 @@ function change(e) {
       )
         throw Error();
       remember();
-      const p = draft.pools[el.dataset.curve];
+      const p = selectedGroup().pools[el.dataset.curve];
       p.curve = curve;
       p.source = '手填曲线';
       render();
@@ -1575,21 +1740,24 @@ function change(e) {
     if (value === get(path)) return;
     remember();
     put(path, value);
-    if (path === 'gpu') draft.memory = meta.devices[value];
-    if (['gpu', 'memory'].includes(path)) keys.forEach((m) => (draft.pools[m].source = '沿用原配置 · 假设'));
-    if (path === 'total' && Number.isInteger(value) && value > 0 && value <= 256) {
-      let n = value;
-      for (const m of keys) {
-        const p = draft.pools[m],
-          size = p.size || 1;
-        p.cards = Math.floor((m === 'L' ? n : Math.min(n, value * { H: 0.75, M: 0.21 }[m])) / size) * size;
-        n -= p.cards;
+    const match = path.match(/^extra\.(\d+)\./);
+    const local = path.replace(/^extra\.\d+\./, '');
+    const g = match ? draft.extra[Number(match[1])] : draft;
+    if (['total', 'memory', 'gpu'].includes(local)) groupIndex = match ? Number(match[1]) + 1 : 0;
+    if (local === 'gpu') g.memory = meta.devices[value];
+    if (['gpu', 'memory'].includes(local)) keys.forEach((m) => (g.pools[m].source = '沿用参考 · 假设'));
+    if (local === 'total') resizeGroup(g);
+    if (local.startsWith('pools.')) {
+      const p = g.pools[local.split('.')[1]];
+      if (local.endsWith('cards')) g.idle = Math.max(0, g.total - sum(keys.map((m) => g.pools[m].cards)));
+      if (local.endsWith('size') && Number.isInteger(value)) {
+        p.cards = Math.floor(p.cards / value) * value;
+        g.idle = Math.max(0, g.total - sum(keys.map((m) => g.pools[m].cards)));
       }
-    }
-    if (path.startsWith('pools.') && !path.endsWith('source') && !path.endsWith('cards')) {
-      const p = draft.pools[path.split('.')[1]];
-      p.source = '手填假设';
-      if (path.endsWith('decode')) p.curve = [];
+      if (!local.endsWith('source') && !local.endsWith('cards')) {
+        p.source = '手填假设';
+        if (local.endsWith('decode')) p.curve = [];
+      }
     }
     if (path === 'source') {
       if (value === 'synthetic') {
@@ -1616,6 +1784,11 @@ function change(e) {
     return;
   }
   const v = el.value;
+  if (el.id === 'groupPicker') {
+    groupIndex = Number(v);
+    render();
+    return;
+  }
   if (el.id === 'focus') {
     focus = v;
     offset = 0;
@@ -1666,9 +1839,10 @@ document.addEventListener('input', (e) => {
     sync();
   }
   if (t.type === 'range' && t.dataset.alloc)
-    document.querySelector('[data-key="pools.' + t.dataset.alloc + '.cards"]').value = t.value;
-  if (t.type === 'range' && t.dataset.key === 'alpha')
-    document.querySelector('input[type=number][data-key=alpha]').value = t.value;
+    document.querySelector('[data-key="' + prefix() + 'pools.' + t.dataset.alloc + '.cards"]').value =
+      t.value;
+  if (t.type === 'range' && t.dataset.key)
+    document.querySelector('input[type=number][data-key=' + t.dataset.key + ']').value = t.value;
 });
 document.addEventListener('change', change);
 document.addEventListener('keydown', (e) => {
@@ -1745,12 +1919,44 @@ document.addEventListener('click', async (e) => {
         draft = copy(meta.defaults);
         render();
         break;
+      case 'group':
+        groupIndex = Number(v);
+        render();
+        break;
+      case 'addGroup': {
+        if (fleet(draft).length >= 8 || cardCount(draft) >= 256) {
+          notify('当前最多 8 组、256 张卡', true);
+          break;
+        }
+        const gpu = Object.keys(meta.devices).find((k) => !fleet(draft).some((g) => g.gpu === k)) || '自定义';
+        const g = {
+          gpu,
+          total: Math.min(8, 256 - cardCount(draft)),
+          memory: meta.devices[gpu],
+          pools: copy(meta.defaults.pools),
+          idle: 0,
+        };
+        keys.forEach((m) => (g.pools[m].source = '沿用参考 · 假设'));
+        resizeGroup(g);
+        remember();
+        (draft.extra ??= []).push(g);
+        groupIndex = draft.extra.length;
+        render();
+        break;
+      }
+      case 'removeGroup':
+        remember();
+        draft.extra.splice(+v - 1, 1);
+        groupIndex = 0;
+        render();
+        break;
       case 'stock':
         remember();
-        draft.pools[v] = {
+        selectedGroup().pools[v] = {
           ...meta.defaults.pools[v],
-          cards: draft.pools[v].cards,
-          source: draft.gpu === 'H100 SXM' ? 'W3 假设' : '沿用参考假设',
+          cards: selectedGroup().pools[v].cards,
+          size: selectedGroup().pools[v].size,
+          source: selectedGroup().gpu === 'H100 SXM' ? 'W3 假设' : '沿用参考假设',
         };
         render();
         break;
@@ -1913,15 +2119,16 @@ document.addEventListener('click', async (e) => {
         break;
       case 'exportPerf':
         download('hardware.json', {
-          gpu: draft.gpu,
-          memory: draft.memory,
+          gpu: selectedGroup().gpu,
+          memory: selectedGroup().memory,
           referenceContext: 2048,
           models: hardwareNames(),
-          pools: draft.pools,
+          pools: selectedGroup().pools,
         });
         break;
       case 'importPerf':
-        upload((x, c) => {
+        upload((x, full) => {
+          const c = selectedGroup(full);
           if (x.gpu !== c.gpu || x.memory !== c.memory) throw Error('GPU 型号或显存不匹配');
           for (const m of keys) {
             if (
@@ -1973,7 +2180,7 @@ window.onhashchange = () => {
   document.body.classList.remove('menu');
   $('mask').hidden = true;
   $('main').scrollTop = 0;
-  $$('.layout > .stack').forEach((x) => (x.scrollTop = 0));
+  $$('.workBlock').forEach((x) => (x.scrollTop = 0));
   render();
 };
 // Chart dimensions also change when navigation wraps or a draft warning appears.

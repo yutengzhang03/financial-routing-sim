@@ -344,12 +344,12 @@ function text(g, x, y, word, size, color, align = 'left', bold = 500, max = 999)
 export function network(el, r, time, router, select, returns) {
   const [g, w, h] = surface(el);
   if (w < 1 || h < 1) return;
-  const mobile = w < 680;
+  const mobile = w < 602;
   const routeH = mobile ? h * 0.44 : h;
   const compact = w < 920,
     hub = [Math.round(w * (mobile ? 0.52 : 0.31)), routeH * 0.48];
   const radius = Math.min(mobile ? 31 : compact ? 40 : 54, routeH * 0.145);
-  const startX = mobile ? 85 : compact ? 109 : 139,
+  const startX = mobile ? 85 : compact ? 104 : 139,
     dst = Math.round(w * 0.48),
     right = w - (mobile ? 8 : returns ? 47 : 20),
     width = right - (mobile ? 8 : dst);
@@ -357,6 +357,7 @@ export function network(el, r, time, router, select, returns) {
     gap = mobile ? 6 : Math.min(17, h * 0.033),
     boxH = (h - (mobile ? routeH : 13) - pad - 2 * gap) / 3;
   const origins = sources.map((_, i) => [startX, hub[1] + (i - 1.5) * routeH * 0.193]);
+  const devices = [r.config, ...(r.config.extra || [])];
   const slots = Array.from('HML', (m) => Array.from({ length: r.layout[m] }, () => []));
   const wait = [0, 0, 0],
     hits = [],
@@ -434,7 +435,9 @@ export function network(el, r, time, router, select, returns) {
   let running = 0;
   for (let i = 0; i < 3; i++) {
     const m = 'HML'[i],
-      p = r.config.pools[m],
+      limits = (r.replicaGroups?.[m] || Array(r.layout[m]).fill(0)).map(
+        (index) => devices[index].pools[m].limit,
+      ),
       col = poolColors[i],
       mid = mobile ? routeH + boxH / 2 + i * (boxH + gap) : dest[i][1],
       top = mid - boxH / 2;
@@ -459,12 +462,12 @@ export function network(el, r, time, router, select, returns) {
       650,
       width * 0.405,
     );
-    const ratio = n ? Math.round((100 * nActive) / (n * p.limit)) : 0;
+    const ratio = n ? Math.round((100 * nActive) / sum(limits)) : 0;
     text(
       g,
       x,
       mid + 13,
-      n ? p.cards + ' 卡 · ' + n + ' 副本 · ' + ratio + '%' : '未部署',
+      n ? sum(devices.map((g) => g.pools[m].cards)) + ' 卡 · ' + n + ' 副本 · ' + ratio + '%' : '未部署',
       size - 1,
       '#a8bdd7',
       'left',
@@ -478,7 +481,7 @@ export function network(el, r, time, router, select, returns) {
     for (let j = 0; j < cols; j++) {
       const group = slots[i].slice(Math.floor((j * n) / cols), Math.floor(((j + 1) * n) / cols));
       const list = group.flat(),
-        cap = p.limit * group.length;
+        cap = sum(limits.slice(Math.floor((j * n) / cols), Math.floor(((j + 1) * n) / cols)));
       const barW = Math.max(2, step - 2.2),
         sx0 = sx + j * step;
       const bh = Math.min(boxH - 20, 100),

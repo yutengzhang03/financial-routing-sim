@@ -9,7 +9,15 @@ import json, sys, time
 from week2.switch.policy import steps_for
 from week1.engine import percentile
 from .engine import execute, environment
-from .config import MODELS, NAMES, capacity, validate, check
+from .config import (
+    MODELS,
+    NAMES,
+    capacity,
+    validate,
+    check,
+    groups as device_groups,
+    replica_map,
+)
 
 
 def encode(x):
@@ -35,6 +43,7 @@ def collect(c, cfg, tasks, clock, archive):
     counts = [0] * len(samples)
     traces = {}
     cohort = []
+    mapping = replica_map(c)
     for i, t in enumerate(tasks):
         calls = groups[t.id]
         last = calls[-1]
@@ -63,6 +72,7 @@ def collect(c, cfg, tasks, clock, archive):
                     turn=x.turn + 1,
                     action=a,
                     replica=x.replica,
+                    group=mapping[x.model][x.replica],
                     retry=x.retry,
                     switch=x.switch,
                     correct=bool(x.correct),
@@ -203,6 +213,8 @@ def collect(c, cfg, tasks, clock, archive):
     return dict(
         config=c,
         layout=cfg.layout,
+        replicaGroups=mapping,
+        groupCaps=[capacity(cfg, c, i) for i, _ in enumerate(device_groups(c))],
         capacity=capacity(cfg, c),
         kpi=kpi,
         stream=digest,

@@ -16,7 +16,16 @@ from week3.lab.ideal import IdealClock
 from week3.demo.live import TrafficReplay
 from week3.alpha.policy import choose_dynamic
 from week3.router import latency
-from .config import MODELS, PROFILES, NAMES, GIB, decode_time, check
+from .config import (
+    MODELS,
+    PROFILES,
+    NAMES,
+    GIB,
+    decode_time,
+    check,
+    groups,
+    replica_map,
+)
 
 
 def adjusted_decode(m, spec):
@@ -39,23 +48,35 @@ def adjusted_decode(m, spec):
     return evaluate
 
 
+def profile(m, p):
+    return dict(
+        PROFILES[m],
+        prefill_tokens_per_second=p["prefill"],
+        gpus=p["size"],
+        kv_budget_bytes=int(p["kv"] * GIB),
+        step=adjusted_decode(m, p),
+        slots=p["limit"],
+    )
+
+
 @contextmanager
 def environment(c):
     # These aliases are process-local. The HTTP server never imports a worker's
     # settings. Restore them for deterministic tests and sequential CLI batches.
-    times = {m: adjusted_decode(m, c["pools"][m]) for m in MODELS}
+    devices = groups(c)
+    mapping = replica_map(c)
     profiles = {
-        m: dict(
-            PROFILES[m],
-            prefill_tokens_per_second=p["prefill"],
-            gpus=p["size"],
-            kv_budget_bytes=int(p["kv"] * GIB),
-        )
-        for m, p in c["pools"].items()
+        m: profile(m, devices[mapping[m][0] if mapping[m] else 0]["pools"][m])
+        for m in MODELS
     }
 
     def decode(m, b, n):
-        return times[m](b, n)
+        return profiles[m]["step"](b, n)
+
+    def service(action, prompt, output, batch):
+        # The W2 cache key omits the device. Bypass that cache for mixed runs.
+        n = output - 1
+        return n * decode(NAMES[action][0], batch, prompt + 1 + max(n - 1, 0) / 2)
 
     def scale(pair):
         return pair[0], round(pair[1] * c["thinking"] / 100)
@@ -76,6 +97,8 @@ def environment(c):
             + round(lengths.MAX_THINKING * (c["thinking"] / 100 - 1)),
         ),
     ]
+    if c.get("extra"):
+        changes.append((pe, "service", service))
     for lib in (pe, se):
         changes.append((lib, "PROFILES", profiles))
     for lib in (pe, se, external):
@@ -122,6 +145,15 @@ def round4(x):
 class Record:
     def configure(self, c):
         self.settings = c
+        self.mixed = bool(c.get("extra"))
+        if self.mixed:
+            devices = groups(c)
+            for m, indices in replica_map(c).items():
+                profiles = {j: profile(m, devices[j]["pools"][m]) for j in set(indices)}
+                for replica, j in zip(self.pools[m], indices, strict=True):
+                    replica.profile = profiles[j]
+                    replica.device = j
+                    replica.pending = 0
         self.base_config = self.cfg
         self.method = c["method"]
         self.available = tuple(i for i in self.available if NAMES[i] in c["enabled"])
@@ -182,12 +214,83 @@ class Record:
             self.cfg = self.lengths_for(state.task.id, turn)
         return super().make_call(state, prev, turn, i, retry, correct, inherited)
 
+    def schedule(self, r, t):
+        if not getattr(self, "mixed", False):
+            return super().schedule(r, t)
+        # The inherited continuous batcher reads the profile of the executing
+        # replica. Bind only for this synchronous step in the isolated worker.
+        m = r.model
+        old, limit = se.PROFILES[m], self.limits[m]
+        se.PROFILES[m] = r.profile
+        self.limits[m] = r.profile["slots"]
+        try:
+            return super().schedule(r, t)
+        finally:
+            se.PROFILES[m], self.limits[m] = old, limit
+
+    def submit(self, t, replica, item):
+        if not (getattr(self, "mixed", False) and isinstance(item, pe.Routed)):
+            return super().submit(t, replica, item)
+        if not item.retry:
+            replica = self.pools[item.model][item.replica]
+            replica.pending -= 1
+        if replica is None:
+            # Regeneration on a different model has no sticky replica.
+            replica = min(self.pools[item.model], key=self.priority)
+        limit = self.limits[item.model]
+        self.limits[item.model] = replica.profile["slots"]
+        try:
+            return super().submit(t, replica, item)
+        finally:
+            self.limits[item.model] = limit
+
+    @staticmethod
+    def priority(r):
+        # Rank admissions by projected occupied time for a reference request.
+        # Use only current occupancy and submitted (not yet enqueued) decisions.
+        p = r.profile
+        n = r.load() + r.pending + 1
+        b = min(n, p["slots"])
+        return (
+            (2048 / p["prefill_tokens_per_second"] + 256 * p["step"](b, 2048)) * n / b
+        )
+
     def decide(self, state, prev):
         if self.settings["inputBands"] or self.settings["answerBands"]:
             self.cfg = self.lengths_for(state.task.id, len(state.status))
-        call = super().decide(state, prev)
-        call.decision = self.last
-        return call
+        if not self.mixed:
+            call = super().decide(state, prev)
+            call.decision = self.last
+            return call
+        # Pick a physical replica for each model first. Same-model continuations
+        # retain the previous replica, which owns the cached prefix.
+        pools, limits, cfg = self.pools, self.limits, self.cfg
+        self.limits = limits.copy()
+        self.pools = pools.copy()
+        targets = {}
+        original_profiles = pe.PROFILES.copy()
+        for m, pool in pools.items():
+            if not pool:
+                continue
+            if prev and m == prev.model:
+                r = pool[prev.replica]
+            else:
+                r = min(pool, key=self.priority)
+                self.pools[m] = [r]
+            targets[m] = r
+            pe.PROFILES[m] = r.profile
+            self.limits[m] = r.profile["slots"]
+        self.cfg = replace(cfg, concurrency=tuple(self.limits[m] for m in MODELS))
+        try:
+            call = super().decide(state, prev)
+            call.decision = self.last
+            selected = targets[call.model]
+            selected.pending += 1
+            call.replica = selected.index
+            return call
+        finally:
+            self.pools, self.limits, self.cfg = pools, limits, cfg
+            pe.PROFILES.update(original_profiles)
 
     def select(self, state, prev, viable, first, retry, detail):
         self.decisions += 1
@@ -278,6 +381,7 @@ class Record:
                     len(replica.waiting),
                     replica.load(),
                     batch,
+                    getattr(replica, "device", 0),
                 ]
             )
         self.last = dict(

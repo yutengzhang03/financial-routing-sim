@@ -31,9 +31,12 @@ GIB = 2**30
 @dataclass(frozen=True)
 class Deployment(Config):
     sizes: tuple = (4, 1, 1)
+    replicas: tuple = ()
 
     @property
     def layout(self):
+        if self.replicas:
+            return dict(zip(MODELS, self.replicas))
         return {m: c // k for m, c, k in zip(MODELS, self.cards, self.sizes)}
 
 
@@ -55,6 +58,8 @@ def defaults():
         gpu="H100 SXM",
         memory=80,
         total=48,
+        extra=[],
+        idle=0,
         pools=pools,
         router="luna",
         method="cluster",
@@ -129,8 +134,32 @@ def num(v, lo, hi, label, integer=True):
     return v
 
 
+def groups(c):
+    """First device group uses the original schema so archived plans still load."""
+    return [c, *c.get("extra", [])]
+
+
+def replica_map(c):
+    return {
+        m: [
+            i
+            for i, g in enumerate(groups(c))
+            for _ in range(g["pools"][m]["cards"] // g["pools"][m]["size"])
+        ]
+        for m in MODELS
+    }
+
+
 def validate(c):
-    check(isinstance(c, dict) and set(c) == set(defaults()), "配置字段不完整或版本不符")
+    check(
+        isinstance(c, dict) and (set(c) | {"extra", "idle"}) == set(defaults()),
+        "配置字段不完整或版本不符",
+    )
+    check(
+        isinstance(c.get("extra", []), list) and len(c.get("extra", [])) <= 7,
+        "最多 8 组 GPU",
+    )
+
     for k, lo, hi, n in [
         ("memory", 8, 512, "显存"),
         ("total", 1, 256, "总卡数"),
@@ -228,7 +257,50 @@ def validate(c):
             num(row[1], row[0], maximum, "Token 上限")
             num(row[2], 1, 100, "长度概率")
         check(not rows or sum(r[2] for r in rows) == 100, "长度分布的概率须合计 100%")
-    total = 0
+    for i, g in enumerate(groups(c)):
+        if i:
+            check(
+                isinstance(g, dict)
+                and set(g) == {"gpu", "memory", "total", "pools", "idle"},
+                "附加卡组字段不完整",
+            )
+        try:
+            validate_group(g, c["enabled"], c["batch"])
+        except ValueError as e:
+            raise ValueError(f"第 {i+1} 组 · {e}") from e
+    check(sum(g["total"] for g in groups(c)) <= 256, "集群总卡数不能超过 256 张")
+    cfg = deployment(c)
+    check(sum(cfg.cards) > 0, "请至少部署一个副本")
+    if c["method"] == "strong":
+        check(
+            "H/max" in c["enabled"] and cfg.cards[0],
+            "固定大模型需要启用 H/max 并为大池配卡",
+        )
+    for i, g in enumerate(groups(c)):
+        for m, d in capacity(cfg, c, i).items():
+            if not g["pools"][m]["cards"]:
+                continue
+            label = f"{g['gpu']} · 第 {i+1} 组 {m} 池"
+            check(
+                d["need"] <= d["memory"],
+                f"{label} 每卡约需 {d['need']:.1f} GiB，超过可用显存 {d['memory']:.1f} GiB",
+            )
+            check(
+                d["maxBatch"] >= g["pools"][m]["limit"],
+                f"{label} KV 预算最多支持 {d['maxBatch']} 并发，请降低并发或增加 KV 预算",
+            )
+    return cfg
+
+
+def validate_group(c, enabled, batch):
+    check(isinstance(c["gpu"], str) and c["gpu"] in GPUS, "卡型无效")
+    num(c["total"], 1, 256, "卡组数量")
+    num(c["memory"], 8, 512, "单卡显存")
+    check(
+        isinstance(c["pools"], dict) and set(c["pools"]) == set(MODELS),
+        "需要大、中、小三个模型池",
+    )
+    total = num(c.get("idle", 0), 0, 256, "空闲卡数")
     for m, p in c["pools"].items():
         check(
             isinstance(p, dict) and set(p) == set(defaults()["pools"][m]),
@@ -238,7 +310,7 @@ def validate(c):
         total += n
         size = num(p["size"], 1, 16, m + " 每副本卡数")
         check(n % size == 0, f"{m} 池卡数必须是 {size} 的整数倍")
-        num(p["limit"], 1, min(256, c["batch"]), m + " 并发上限")
+        num(p["limit"], 1, min(256, batch), m + " 并发上限")
         num(p["prefill"], 1, 1e7, m + " Prefill", False)
         num(p["decode"], 0.1, 10000, m + " Decode", False)
         num(p["kv"], 0.1, 512, m + " KV", False)
@@ -262,39 +334,24 @@ def validate(c):
             "曲线须从批量 1 覆盖到并发上限",
         )
         check(
-            not n or any(x.startswith(m + "/") for x in c["enabled"]),
+            not n or any(x.startswith(m + "/") for x in enabled),
             m + " 池没有启用的思考档位，请启用或将配卡调为零",
         )
     check(total == c["total"], f"已分配 {total} 张，集群共 {c['total']} 张，请核对配卡")
-    if c["method"] == "strong":
-        check(
-            "H/max" in c["enabled"] and c["pools"]["H"]["cards"],
-            "固定大模型需要启用 H/max 并为大池配卡",
-        )
-    cfg = deployment(c)
-    cap = capacity(cfg, c)
-    for m, d in cap.items():
-        if cfg.layout[m]:
-            check(
-                d["need"] <= d["memory"],
-                f"{m} 池每卡约需 {d['need']:.1f} GiB，超过可用显存 {d['memory']:.1f} GiB",
-            )
-            check(
-                d["maxBatch"] >= cfg.limit(m),
-                f"{m} 池 KV 预算最多支持 {d['maxBatch']} 并发，请降低上限或增加 KV 预算",
-            )
-    return cfg
 
 
 def deployment(c):
-    pools = [c["pools"][m] for m in MODELS]
+    devices = groups(c)
+    mapping = replica_map(c)
+    pools = [devices[mapping[m][0] if mapping[m] else 0]["pools"][m] for m in MODELS]
     duration = (
         sum(s["seconds"] for s in c["steps"])
         if c["flow"] == "segments"
         else c["duration"]
     )
     return Deployment(
-        cards=tuple(p["cards"] for p in pools),
+        cards=tuple(sum(g["pools"][m]["cards"] for g in devices) for m in MODELS),
+        replicas=tuple(len(mapping[m]) for m in MODELS),
         sizes=tuple(p["size"] for p in pools),
         concurrency=tuple(p["limit"] for p in pools),
         batch=c["batch"],
@@ -314,7 +371,7 @@ def deployment(c):
     )
 
 
-def capacity(cfg, c):
+def capacity(cfg, c, index=0):
     from week2.lengths import MAX_THINKING
 
     envelope = replace(
@@ -323,6 +380,7 @@ def capacity(cfg, c):
         visible=max((r[1] for r in c["answerBands"]), default=cfg.visible),
     )
     size = max_context(envelope) + round(MAX_THINKING * (c["thinking"] / 100 - 1))
+    c = groups(c)[index]
     budget = c["memory"] * 1e9 / GIB
     result = {}
     for i, m in enumerate(MODELS):
@@ -331,7 +389,7 @@ def capacity(cfg, c):
         weights = (
             base.get("weight_bytes_per_rank", 8_000_000_000)
             * base["gpus"]
-            / cfg.sizes[i]
+            / c["pools"][m]["size"]
         )
         need = (
             weights
