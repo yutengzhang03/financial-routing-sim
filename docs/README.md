@@ -5,3 +5,4 @@
 - [资料来源](SOURCES.md) · [假设清单](ASSUMPTION_REGISTER.md)
 - [第二周计划](WEEK2_PLAN.md) · [第二周演示与实验](../week2/README.md)
 - [第四周流量与仿真控制台](W4_TRAFFIC.md)
+- [最终答辩规划 · 项目定位、核心方法、实验与汇报结构](FINAL_DEFENSE_PLAN.md)
