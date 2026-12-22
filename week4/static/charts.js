@@ -30,6 +30,33 @@ export function liveWindow(length, now, span) {
   const left = Math.max(0, end - span);
   return { end, left, last, first: Math.floor(left), width: Math.max(1, end - left) };
 }
+// The stream sends overlapping pages. Order each page once, then look up the
+// newest completed dialogue at fractional simulation time (including ties).
+const recentPages = new WeakMap();
+export function recentPage(run, time) {
+  let rows = recentPages.get(run);
+  if (!rows) {
+    rows = run.tasks.filter((r) => r[3] != null && r[3] >= 0).sort((a, b) => a[3] - b[3] || a[0] - b[0]);
+    recentPages.set(run, rows);
+  }
+  let lo = 0,
+    hi = rows.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (rows[mid][3] <= time) lo = mid + 1;
+    else hi = mid;
+  }
+  return { rows, end: lo };
+}
+
+// Play simultaneous completions in a stable order. After a long hover or a
+// traffic burst, resume near live time rather than replaying an unbounded queue.
+export function nextRecent(rows, end, latest, time, speed) {
+  let next = end - 1;
+  while (next > 0 && rows[next - 1][0] !== latest && time - rows[next - 1][3] < 0.45 * speed) next--;
+  return next;
+}
+
 // End times are exclusive. Matching the batch engine's t−ε convention keeps
 // exact-second readings consistent with the historical points on the chart.
 const timelines = new WeakMap();

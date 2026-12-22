@@ -3088,3 +3088,46 @@ main[data-page='compare'] .tablePanel td {
   padding: 3px 8px;
   font-size: 12px;
 }
+/* The rolling request list keeps a fixed header and column widths. */
+main[data-page='home'] #tasks .tableWrap {
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
+}
+main[data-page='home'] #tasks table {
+  table-layout: fixed;
+  min-width: 930px;
+  border-spacing: 0;
+  border-collapse: separate;
+}
+main[data-page='home'] #tasks th:nth-child(1) {
+  width: 11%;
+}
+main[data-page='home'] #tasks th:nth-child(2) {
+  width: 15%;
+}
+main[data-page='home'] #tasks th:nth-child(3) {
+  width: 7%;
+}
+main[data-page='home'] #tasks th:nth-child(5),
+main[data-page='home'] #tasks th:nth-child(6),
+main[data-page='home'] #tasks th:nth-child(7) {
+  width: 11%;
+}
+main[data-page='home'] #tasks th:last-child {
+  width: 5%;
+}
+main[data-page='home'] #tasks td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid #edf0f4;
+}
+main[data-page='home'] #tasks .path {
+  gap: 3px;
+}
+main[data-page='home'] #tasks .path span {
+  padding-inline: 5px;
+}
+main[data-page='home'] #tasks .path svg {
+  min-width: 4px;
+  flex-shrink: 1;
+}

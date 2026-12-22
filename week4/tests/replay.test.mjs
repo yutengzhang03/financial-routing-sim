@@ -7,6 +7,8 @@ import {
   plot,
   liveWindow,
   poolSnapshot,
+  recentPage,
+  nextRecent,
   chartMotion,
 } from '../static/charts.js';
 
@@ -150,4 +152,42 @@ test('rolling snapshots keep the request identity after earlier pages expire', (
   assert.equal(packetsFor(run)[0].fromPool, '0');
   assert.deepEqual(poolSnapshot(run, 213).M, { active: 0, queue: 1 });
   assert.deepEqual(poolSnapshot(run, 215).M, { active: 1, queue: 0 });
+});
+
+test('recent requests follow completion times within a second, including ties and seeks', () => {
+  const run = {
+    tasks: [
+      [3, '', 1, 5.28],
+      [4, '', 2, null],
+      [1, '', 0, -1],
+      [2, '', 1, 5.28],
+      [5, '', 2, 5.83],
+    ],
+  };
+  assert.equal(recentPage(run, 5.27).end, 0);
+  const { rows, end } = recentPage(run, 5.28);
+  assert.equal(end, 2);
+  assert.equal(rows[nextRecent(rows, end, undefined, 5.28, 1)][0], 2);
+  assert.equal(rows[nextRecent(rows, end, 2, 5.28, 1)][0], 3);
+  assert.equal(recentPage(run, 5.82).end, 2);
+  assert.equal(recentPage(run, 5.83).end, 3);
+  assert.equal(recentPage(run, 3).end, 0);
+  assert.deepEqual(
+    run.tasks.map((r) => r[0]),
+    [3, 4, 1, 2, 5],
+  );
+});
+test('recent list resumes close to live time without repeating the previous page', () => {
+  const run = {
+    tasks: [
+      [10, '', 1, 2],
+      [11, '', 1, 6.95],
+      [12, '', 1, 7],
+      [13, '', 1, 7.2],
+    ],
+  };
+  const { rows, end } = recentPage(run, 7.1);
+  assert.equal(rows[nextRecent(rows, end, 10, 7.1, 1)][0], 11);
+  assert.equal(rows[nextRecent(rows, end, 11, 7.1, 1)][0], 12);
+  assert.equal(rows[nextRecent(rows, end, 10, 9, 1)][0], 12);
 });

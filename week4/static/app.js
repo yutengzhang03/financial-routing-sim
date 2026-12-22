@@ -1,6 +1,6 @@
 import { createLab } from './lab.js';
 import { paths } from './icons.js';
-import { plot, spark, network, poolSnapshot } from './charts.js';
+import { plot, spark, network, poolSnapshot, recentPage, nextRecent } from './charts.js';
 const $ = (id) => document.getElementById(id),
   $$ = (s) => Array.from(document.querySelectorAll(s));
 const icon = (n, s = 17) =>
@@ -763,10 +763,7 @@ function sync() {
     $('now-backlog').textContent = total(s, 'queue') + ' 次';
     $('now-priority').textContent = s.alpha == null ? '—' : fmt(s.alpha);
   }
-  if (page === 'home' && $('tasks') && $('tasks').dataset.at !== String(second)) {
-    drawTasks();
-    $('tasks').dataset.at = second;
-  }
+  if (page === 'home') updateRecent();
   if (page === 'trace' && $('tasks') && $('tasks').dataset.at !== String(second)) {
     const info = $('main').querySelector('.heading button');
     if (info && cursorOnly) info.lastChild.textContent = '第 ' + second + ' 秒在途 · 清除';
@@ -817,6 +814,7 @@ function loop(now) {
     } else {
       redraw();
       updatePools();
+      if (page === 'home') updateRecent();
       if ($('network')) drawNetwork();
     }
   }
@@ -837,7 +835,7 @@ function locate(m = focus) {
 function listPanel(compact = false) {
   return panel(
     title(
-      compact ? '最近完成的请求' : '任务明细',
+      compact ? '近期请求' : '任务明细',
       compact
         ? btn('all', '查看全部', 'chevronRight', 'link')
         : `<div class="row">
@@ -858,9 +856,8 @@ function asOf(row, lastCall) {
 }
 function taskRows() {
   const m = focus;
-  const f = page === 'home';
   let visible = null;
-  if (!f && cursorOnly) {
+  if (cursorOnly) {
     visible = new Map();
     for (const e of run.events) {
       if (e[3] >= second) break;
@@ -868,14 +865,11 @@ function taskRows() {
       else if (visible.has(e[0])) visible.set(e[0], e[9]);
     }
   }
-  const rows = f
-    ? run.tasks
-    : visible
-      ? run.tasks.filter((r) => visible.has(r[0])).map((r) => asOf(r, visible.get(r[0])))
-      : experiment.tasks;
+  const rows = visible
+    ? run.tasks.filter((r) => visible.has(r[0])).map((r) => asOf(r, visible.get(r[0])))
+    : experiment.tasks;
   return rows
     .filter((r) => {
-      if (f) return r[3] != null && r[3] >= 0 && r[3] <= second;
       if (!visible && r[2] < 0) return false;
       if (m !== 'all' && !r[8].includes(m)) return false;
       if (search && !(taskId(r[0]) + ' ' + r[1]).toLowerCase().includes(search.toLowerCase().trim()))
@@ -891,33 +885,103 @@ function taskRows() {
     })
     .sort(
       (a, b) =>
-        b[f ? 3 : sort === 'last' ? 2 : sort === 'time' ? 4 : 5] -
-        a[f ? 3 : sort === 'last' ? 2 : sort === 'time' ? 4 : 5],
+        b[sort === 'last' ? 2 : sort === 'time' ? 4 : 5] - a[sort === 'last' ? 2 : sort === 'time' ? 4 : 5],
     );
 }
+function taskRow(r) {
+  const path = r[8]
+    .split('')
+    .map((m) => `<span style="--tone:${colors[m]}">${m}</span>`)
+    .join(icon('chevronRight', 11));
+  return `<tr tabindex="0" data-act="inspect" data-val="${r[0]}"><td class="mono" style="color:var(--main)">${taskId(r[0])}</td><td>${esc(r[1])}</td><td>${r[7]} 轮</td>
+   <td><div class="path">${path}</div></td><td>${fmt(r[4])} s</td><td>${fmt(r[5], 3)} s</td>
+   <td><span class="${r[6] ? 'status' : 'negative'}"><i class="dot" style="background:${r[6] ? '#19b59a' : '#da665e'}"></i> ${r[6] == null ? '进行中' : r[6] ? '正确' : '错误'}</span></td><td>${icon('chevronRight', 15)}</td></tr>`;
+}
+function taskTable(tr) {
+  return `<div class="tableWrap"><table><thead><tr>${['任务 ID', '对话来源', '轮数', '调用路径', '完成耗时', '排队时间', '模拟结果', ''].map((h) => '<th>' + h + '</th>').join('')}</tr></thead><tbody>${tr}</tbody></table></div>`;
+}
+const recentFeeds = new WeakMap();
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const recentLimit = 5;
+function mountRecent(host, rows, end, time) {
+  const latest = rows.slice(Math.max(0, end - recentLimit), end).reverse();
+  host.innerHTML =
+    taskTable(latest.map(taskRow).join('')) +
+    '<div class="empty" ' +
+    (latest.length ? 'hidden' : '') +
+    '>等待请求完成</div>';
+  recentFeeds.set(host, {
+    body: host.querySelector('tbody'),
+    latest: latest[0]?.[0],
+    time,
+    progress: 1,
+    duration: 0,
+    frame: performance.now(),
+  });
+}
+
+function updateRecent() {
+  const host = $('tasks');
+  if (!host || page !== 'home') return;
+  const time = second + elapsed;
+  const { rows, end } = recentPage(run, time);
+  const feed = recentFeeds.get(host);
+  if (!feed || time < feed.time) return mountRecent(host, rows, end, time);
+  feed.time = time;
+  const { body } = feed;
+  const now = performance.now();
+  const dt = Math.min(40, now - feed.frame);
+  feed.frame = now;
+
+  // Never move a pressed row or replace the target of a keyboard action.
+  if (body.matches(':active, :focus-within')) return;
+  const held = body.matches(':hover');
+  let carry = 0;
+  if (feed.progress < 1) {
+    feed.progress = playing ? feed.progress + dt / feed.duration : 1;
+    if (feed.progress >= 1) {
+      carry = (feed.progress - 1) * feed.duration;
+      if (body.children.length > recentLimit) body.lastElementChild.remove();
+      body.style.transform = '';
+      body.firstElementChild.style.opacity = '';
+    }
+  }
+  if (feed.progress >= 1 && playing && !held && end && feed.latest !== rows[end - 1][0]) {
+    if (reducedMotion.matches && now < (feed.nextAllowed || 0)) return;
+    const next = nextRecent(rows, end, feed.latest, time, speed);
+    feed.latest = rows[next][0];
+    host.querySelector('.empty').hidden = true;
+    body.insertAdjacentHTML('afterbegin', taskRow(rows[next]));
+    if (reducedMotion.matches) {
+      if (body.children.length > recentLimit) body.lastElementChild.remove();
+      feed.nextAllowed = now + 250;
+      return;
+    }
+    // Carry sub-frame time into the next row so a burst glides continuously.
+    feed.duration = Math.max(52, 145 / Math.sqrt((end - next) * speed));
+    feed.progress = carry / feed.duration;
+    feed.single = end - next === 1;
+  }
+  if (feed.progress < 1) {
+    const p = feed.progress;
+    const y = feed.single ? p * p * (3 - 2 * p) : p;
+    body.style.transform = 'translate3d(0,' + ((y - 1) * 100) / body.children.length + '%,0)';
+    body.firstElementChild.style.opacity = Math.min(1, 1.6 * y);
+  }
+}
+
 function drawTasks() {
   if (!$('tasks')) return;
   const rows = taskRows(),
-    compact = page === 'home',
-    limit = compact ? 5 : 12;
+    limit = 12;
   const tr = rows
-    .slice(compact ? 0 : offset, (compact ? 0 : offset) + limit)
-    .map((r) => {
-      const path = r[8]
-        .split('')
-        .map((m) => `<span style="--tone:${colors[m]}">${m}</span>`)
-        .join(icon('chevronRight', 11));
-      return `<tr tabindex="0" data-act="inspect" data-val="${r[0]}"><td class="mono" style="color:var(--main)">${taskId(r[0])}</td><td>${esc(r[1])}</td><td>${r[7]} 轮</td>
-   <td><div class="path">${path}</div></td><td>${fmt(r[4])} s</td><td>${fmt(r[5], 3)} s</td>
-   <td><span class="${r[6] ? 'status' : 'negative'}"><i class="dot" style="background:${r[6] ? '#19b59a' : '#da665e'}"></i> ${r[6] == null ? '进行中' : r[6] ? '正确' : '错误'}</span></td><td>${icon('chevronRight', 15)}</td></tr>`;
-    })
+    .slice(offset, offset + limit)
+    .map(taskRow)
     .join('');
   $('tasks').innerHTML =
-    `<div class="tableWrap"><table><thead><tr>${['任务 ID', '对话来源', '轮数', '调用路径', '完成耗时', '排队时间', '模拟结果', ''].map((h) => '<th>' + h + '</th>').join('')}</tr></thead><tbody>${tr}</tbody></table></div>` +
+    taskTable(tr) +
     (!rows.length ? '<div class="empty">没有匹配的任务</div>' : '') +
-    (compact
-      ? ''
-      : `<div class="pager"><span>共 ${fmt(rows.length, 0)} 段对话</span><div class="row"><button data-act="prev" ${offset ? '' : 'disabled'}>上一页</button>${1 + offset / limit} / ${Math.max(1, Math.ceil(rows.length / limit))}<button data-act="next" ${offset + limit >= rows.length ? 'disabled' : ''}>下一页</button></div></div>`);
+    `<div class="pager"><span>共 ${fmt(rows.length, 0)} 段对话</span><div class="row"><button data-act="prev" ${offset ? '' : 'disabled'}>上一页</button>${1 + offset / limit} / ${Math.max(1, Math.ceil(rows.length / limit))}<button data-act="next" ${offset + limit >= rows.length ? 'disabled' : ''}>下一页</button></div></div>`;
 }
 function traces() {
   return (
