@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { packetsFor, phase, geometry, plot, liveWindow } from '../static/charts.js';
+import {
+  packetsFor,
+  phase,
+  geometry,
+  plot,
+  liveWindow,
+  poolSnapshot,
+  chartMotion,
+} from '../static/charts.js';
 
 test('recover the previous pool across interleaved requests, including H (index zero)', () => {
   const run = {
@@ -95,4 +103,37 @@ test('hover is the only source of a cursor, and the tooltip excludes future valu
     if (oldWindow === undefined) delete globalThis.window;
     else globalThis.window = oldWindow;
   }
+});
+
+test('pool counts follow admission and completion inside each second, including backward seeks', () => {
+  const run = {
+    events: [
+      [1, 0, 0, -0.5, -0.3, 1.4],
+      [2, 0, 1, 1.1, 1.5, 2.1],
+      [3, 1, 0, 1.25, 1.25, 1.6],
+      [4, 0, 0, 1.3, 1.4, 1.8],
+    ],
+  };
+  for (const time of [1, 1.1, 1.3, 1.4, 1.45, 1.5, 1.7, 1.9, 2.1, 2.2, 1.45, 0.9]) {
+    const snapshot = poolSnapshot(run, time);
+    for (const [i, m] of [...'HML'].entries()) {
+      const pool = run.events.filter((e) => e[1] === i);
+      assert.deepEqual(snapshot[m], {
+        active: pool.filter((e) => e[4] < time && e[5] >= time).length,
+        queue: pool.filter((e) => e[3] < time && e[4] >= time).length,
+      });
+    }
+  }
+});
+
+test('new observations and axis scale ease together, but seeks and pauses take effect immediately', () => {
+  const spec = {};
+  assert.deepEqual(chartMotion(spec, 39, 40, 4, true), { mix: 1, bound: 4 });
+  assert.deepEqual(chartMotion(spec, 40, 41, 16, true), { mix: 0, bound: 4 });
+  const mid = chartMotion(spec, 40, 41.425, 16, true);
+  assert.ok(Math.abs(mid.mix - 0.5) < 1e-8 && Math.abs(mid.bound - 10) < 1e-8);
+  assert.deepEqual(chartMotion(spec, 40, 41.95, 16, true), { mix: 1, bound: 16 });
+  assert.deepEqual(chartMotion(spec, 41, 42, 8, true), { mix: 0, bound: 16 });
+  assert.deepEqual(chartMotion(spec, 41, 42.1, 8, false), { mix: 1, bound: 8 });
+  assert.deepEqual(chartMotion(spec, 29, 30, 12, true), { mix: 1, bound: 12 });
 });

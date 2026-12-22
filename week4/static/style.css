@@ -2182,6 +2182,19 @@ main[data-page='compare'] .tablePanel td {
   margin-left: auto;
   color: #91a1b8;
 }
+@property --arc {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .gauge {
+    transition: --arc 140ms linear;
+  }
+  #homeKpis .spark path {
+    transition: d 260ms ease-out;
+  }
+}
 .gauge {
   height: clamp(46px, 6.4vh, 68px);
   aspect-ratio: 1;

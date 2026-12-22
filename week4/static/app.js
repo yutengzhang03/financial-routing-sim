@@ -1,6 +1,6 @@
 import { createLab } from './lab.js';
 import { paths } from './icons.js';
-import { plot, spark, network } from './charts.js';
+import { plot, spark, network, poolSnapshot } from './charts.js';
 const $ = (id) => document.getElementById(id),
   $$ = (s) => Array.from(document.querySelectorAll(s));
 const icon = (n, s = 17) =>
@@ -273,12 +273,18 @@ function chart(id, lines, max = null, digits = 0, unit = '') {
 function redraw() {
   chartStore.forEach((spec, id) => {
     if (!$(id)) return;
-    plot($(id), spec, second + elapsed, (t) => {
-      second = t;
-      elapsed = 0;
-      pause();
-      sync();
-    });
+    plot(
+      $(id),
+      spec,
+      second + elapsed,
+      (t) => {
+        second = t;
+        elapsed = 0;
+        pause();
+        sync();
+      },
+      playing,
+    );
   });
 }
 function byPool(field) {
@@ -393,7 +399,7 @@ function liveKpis() {
       '平均排队时间',
       fmt(avg(5), 3),
       's',
-      '当前排队　' + total(selected(), 'queue') + ' 次',
+      '当前排队　<span id="currentQueue"></span> 次',
       'hourglass',
       '#d68e29',
       trend(5),
@@ -409,6 +415,31 @@ function liveKpis() {
     )
   );
 }
+function updateLiveKpis() {
+  const host = $('homeKpis');
+  if (!host || summaryMode) return;
+  const next = document.createElement('template');
+  next.innerHTML = liveKpis();
+  if (!host.children.length) {
+    host.replaceChildren(next.content);
+    return;
+  }
+  for (const [i, card] of [...host.children].entries()) {
+    const fresh = next.content.children[i];
+    const oldSpark = card.querySelector('.spark'),
+      newSpark = fresh.querySelector('.spark');
+    if (oldSpark && newSpark) {
+      const paths = newSpark.querySelectorAll('path');
+      oldSpark
+        .querySelectorAll('path')
+        .forEach((path, j) => path.setAttribute('d', paths[j].getAttribute('d')));
+    } else if (oldSpark) oldSpark.remove();
+    else if (newSpark) card.lastElementChild.before(newSpark);
+    card.querySelector('.big').firstChild.nodeValue = fresh.querySelector('.big').firstChild.nodeValue;
+    if (!card.querySelector('#currentQueue'))
+      card.lastElementChild.textContent = fresh.lastElementChild.textContent;
+  }
+}
 function player() {
   return `<div class="player"><span class="streamStatus" id="streamStatus"></span>
  <span id="clock" class="mono"></span>
@@ -418,18 +449,10 @@ function player() {
  ${btn('locate', '定位请求', 'scan', 'plain')}</div>`;
 }
 function pools() {
-  return panel(title('模型池负载', '<small id="pTime"></small>') + '<div id="poolList"></div>', 'poolCard');
-}
-function updatePools() {
-  if (!$('poolList')) return;
-  const s = selected(),
-    groups = fleet(run.config);
-  $('pTime').textContent = '第 ' + second + ' 秒';
-  $('poolList').innerHTML = keys
+  const groups = fleet(run.config);
+  const rows = keys
     .map((m) => {
       const n = run.layout[m],
-        v = s[m],
-        value = load(s, m),
         capacity = cap(m);
       const chips = groups
         .map((g) => (g.pools[m].cards ? gpuLabel(g.gpu) + ' × ' + g.pools[m].cards : ''))
@@ -445,15 +468,47 @@ function updatePools() {
       const compact =
         mix.length > 3 ? mix.slice(0, 2).join(' · ') + ' 等 ' + mix.length + ' 组' : mix.join(' · ');
       const name = meta.models[m].name.replace('-FP8', '');
-      return `<button class="poolRow" style="--tone:${colors[m]}" data-act="pool" data-val="${m}" title="${esc(chips)}　·　${n} 副本　·　${v.active} / ${capacity} 个并发槽，点击查看请求">
-    <span class="gauge" style="--arc:${value * 3.6}deg"><b>${n ? fmt(value, 0) + '%' : '—'}</b></span>
+      return `<button class="poolRow" style="--tone:${colors[m]}" data-act="pool" data-val="${m}" title="${esc(chips)}　·　${n} 副本　·　${capacity} 个并发槽，点击查看请求">
+    <span class="gauge"><b></b></span>
     <span class="poolInfo"><span class="poolName">${esc(name)}</span>
     <span class="poolSpec">${poolCards(run.config, m)} 卡 · ${n} 副本 · ${capacity} 槽</span>
     ${groups.length > 1 && chips ? '<span class="gpuMix">' + esc(compact) + '</span>' : ''}
-    <span class="poolStat">运行 <b>${v.active}</b><i></i>排队 <b class="${v.queue ? 'queued' : ''}">${v.queue}</b></span></span>
+    <span class="poolStat">运行 <b></b><i></i>排队 <b></b></span></span>
     ${icon('chevronRight', 15)}</button>`;
     })
     .join('');
+  return panel(
+    title('模型池负载', '<small id="pTime"></small>') + '<div id="poolList">' + rows + '</div>',
+    'poolCard',
+  );
+}
+function updatePools() {
+  const list = $('poolList');
+  if (!list) return;
+  const time = second + elapsed;
+  const s = poolSnapshot(run, time);
+  const at = '第 ' + second + ' 秒';
+  if ($('pTime').textContent !== at) $('pTime').textContent = at;
+  for (const row of list.children) {
+    const m = row.dataset.val,
+      { active, queue } = s[m];
+    if (row.activeCount === active && row.waitCount === queue) continue;
+    row.activeCount = active;
+    row.waitCount = queue;
+    const gauge = row.querySelector('.gauge'),
+      pct = load(s, m);
+    gauge.style.setProperty('--arc', pct * 3.6 + 'deg');
+    gauge.firstElementChild.textContent = run.layout[m] ? Math.round(pct) + '%' : '—';
+    const [running, waiting] = row.querySelectorAll('.poolStat b');
+    running.textContent = active;
+    waiting.textContent = queue;
+    waiting.classList.toggle('queued', queue > 0);
+  }
+  const count = $('currentQueue');
+  if (count) {
+    const value = String(total(s, 'queue'));
+    if (count.textContent !== value) count.textContent = value;
+  }
 }
 function home() {
   const c = run.config;
@@ -595,7 +650,7 @@ function pause() {
 function sync() {
   if (!run) return;
   updateTransport();
-  if ($('homeKpis') && !summaryMode) $('homeKpis').innerHTML = liveKpis();
+  updateLiveKpis();
   if ($('liveStats')) {
     const s = run.series.slice(Math.max(0, second - range), second);
     const stats = (k) => sum(s.map((v) => total(v, k)));
@@ -638,11 +693,12 @@ function drawNetwork() {
     locate,
     returnFlow,
   );
-  if (data)
-    $('live').textContent =
+  if (data) {
+    const status =
       '提交 ' + selected().arrivals + ' 段/s　·　运行 ' + data.running + '　·　排队 ' + data.queued;
+    if ($('live').textContent !== status) $('live').textContent = status;
+  }
 }
-let chartFrame = 0;
 function loop(now) {
   if (
     playing &&
@@ -662,10 +718,8 @@ function loop(now) {
       }
       sync();
     } else {
-      if (now - chartFrame >= 1000 / 25) {
-        redraw();
-        chartFrame = now;
-      }
+      redraw();
+      updatePools();
       if ($('network')) drawNetwork();
     }
   }

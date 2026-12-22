@@ -30,7 +30,56 @@ export function liveWindow(length, now, span) {
   const left = Math.max(0, end - span);
   return { end, left, last, first: Math.floor(left), width: Math.max(1, end - left) };
 }
-export function plot(el, spec, now, pick) {
+// End times are exclusive. Matching the batch engine's t−ε convention keeps
+// exact-second readings consistent with the historical points on the chart.
+const timelines = new WeakMap();
+export function poolSnapshot(run, time) {
+  let pools = timelines.get(run);
+  if (!pools) {
+    pools = Array.from('HML', () => [[], [], []]);
+    for (const [, pool, , arrival, start, end] of run.events) {
+      pools[pool][0].push(arrival);
+      pools[pool][1].push(start);
+      pools[pool][2].push(end);
+    }
+    for (const pool of pools) for (const times of pool) times.sort((a, b) => a - b);
+    timelines.set(run, pools);
+  }
+  function count(times) {
+    let lo = 0,
+      hi = times.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (times[mid] < time) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+  return Object.fromEntries(
+    pools.map(([arrivals, starts, ends], i) => {
+      const n = count(starts);
+      return ['HML'[i], { active: n - count(ends), queue: count(arrivals) - n }];
+    }),
+  );
+}
+
+// Animate only the latest completed sample. Hover, seek and paused charts
+// always use the recorded values, never an observation from the next second.
+export function chartMotion(spec, last, end, target, animate) {
+  const prev = spec.motion;
+  if (!prev || last !== prev.index || !animate) {
+    const adjacent = animate && prev && last === prev.index + 1;
+    spec.motion = { index: last, from: adjacent ? prev.bound : target, transition: !!adjacent };
+  }
+  const state = spec.motion;
+  const t = state.transition ? Math.min(1, Math.max(0, (end - last - 1) / 0.85)) : 1;
+  const mix = t * t * (3 - 2 * t);
+  state.bound = state.from + (target - state.from) * mix;
+  return { mix, bound: state.bound };
+}
+
+const axisFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+export function plot(el, spec, now, pick, animate = false) {
   const { lines, max, digits, unit, span } = spec;
   const [g, w, h] = surface(el);
   if (w < 85 || h < 50) return;
@@ -39,9 +88,10 @@ export function plot(el, spec, now, pick) {
     top = 13,
     ww = w - left - 19,
     hh = h - 42;
-  const bound =
+  const target =
     max ||
     Math.max(4, Math.ceil((Math.max(...lines.flatMap((l) => l.data.slice(first, last + 1))) * 1.04) / 4) * 4);
+  const { mix, bound } = chartMotion(spec, last, end, target, animate);
   const x = (i) => left + (ww * (i + 1 - from)) / width,
     y = (v) => top + hh * (1 - v / bound);
   g.font = '11px -apple-system, sans-serif';
@@ -55,7 +105,7 @@ export function plot(el, spec, now, pick) {
     g.lineTo(w - 17, y(v));
     g.stroke();
     g.textAlign = 'right';
-    g.fillText(v.toLocaleString('en-US') + (unit === '%' ? '%' : ''), left - 9, y(v) + 4);
+    g.fillText(axisFormat.format(v) + (unit === '%' ? '%' : ''), left - 9, y(v) + 4);
   }
   g.textAlign = 'center';
   const interval = width === 40 ? (ww >= 440 ? 5 : 10) : Math.max(1, Math.ceil(width / (w < 400 ? 4 : 6)));
@@ -64,10 +114,15 @@ export function plot(el, spec, now, pick) {
   }
   g.save();
   g.beginPath();
-  g.rect(left, 0, ww + 6, h);
+  g.rect(left, top - 5, ww + 6, hh + 10);
   g.clip();
+  const valueAt = (data, i) =>
+    i === last && data[i - 1] != null && data[i] != null
+      ? data[i - 1] + mix * (data[i] - data[i - 1])
+      : data[i];
   for (const l of lines) {
     let points = [];
+    const tipValue = valueAt(l.data, last);
     function draw() {
       if (!points.length) return;
       g.beginPath();
@@ -99,14 +154,14 @@ export function plot(el, spec, now, pick) {
     }
     for (let i = Math.max(0, first - 1); i <= last; i++) {
       if (l.data[i] == null) draw();
-      else points.push([x(i), y(l.data[i])]);
+      else points.push([x(i), y(i === last ? tipValue : l.data[i])]);
     }
-    // Hold the most recent observation until the next whole-second sample.
-    if (points.length && end > last + 1) points.push([left + ww, y(l.data[last])]);
+
+    if (points.length && end > last + 1) points.push([left + ww, y(tipValue)]);
     draw();
     if (l.data[last] != null) {
       g.beginPath();
-      g.arc(left + ww, y(l.data[last]), 3, 0, Math.PI * 2);
+      g.arc(left + ww, y(tipValue), 3, 0, Math.PI * 2);
       g.fillStyle = l.color;
       g.fill();
       g.strokeStyle = 'white';
@@ -132,7 +187,7 @@ export function plot(el, spec, now, pick) {
     for (const l of lines) {
       if (l.data[ix] == null) continue;
       g.beginPath();
-      g.arc(at, y(l.data[ix]), 4.2, 0, Math.PI * 2);
+      g.arc(at, y(valueAt(l.data, ix)), 4.2, 0, Math.PI * 2);
       g.fillStyle = l.color;
       g.fill();
       g.strokeStyle = 'white';
@@ -158,11 +213,11 @@ export function plot(el, spec, now, pick) {
   } else tip.hidden = true;
   el.onpointermove = (e) => {
     spec.pointer = e.offsetY >= top - 6 && e.offsetY <= top + hh + 5 ? e.offsetX : null;
-    plot(el, spec, now, pick);
+    plot(el, spec, now, pick, animate);
   };
   el.onpointerleave = el.onpointercancel = () => {
     spec.pointer = null;
-    plot(el, spec, now, pick);
+    plot(el, spec, now, pick, animate);
   };
   el.onclick = (e) => {
     if (e.offsetX < left || e.offsetX > left + ww) return;
