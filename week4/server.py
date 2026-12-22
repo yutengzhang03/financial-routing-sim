@@ -6,7 +6,11 @@ from urllib.parse import urlsplit
 from zipfile import ZipFile
 from .config import metadata, validate, capacity, check, groups
 from .report import encode
+from .live_server import Sessions
+
 from week2.switch.policy import BANK
+
+LIVE = Sessions()
 
 ROOT = Path(__file__).resolve().parent
 CACHE = Path(os.environ.get("FINROUTE_CACHE", ROOT.parent / "runs" / "week4")).resolve()
@@ -142,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
-            if self.path not in ("/api/run", "/api/check", "/api/lab"):
+            if self.path not in ("/api/run", "/api/check", "/api/lab", "/api/live"):
                 return self.reply(404, dict(error="接口不存在"))
             if self.headers.get("Origin") and self.headers[
                 "Origin"
@@ -155,6 +159,8 @@ class Handler(BaseHTTPRequestHandler):
                 "请提交有效的 JSON，实验数据上限 8 MB，仿真配置上限 500 KB",
             )
             c = json.loads(self.rfile.read(n))
+            if self.path == "/api/live":
+                return self.reply(200, LIVE.request(c))
             if self.path == "/api/lab":
                 from .lab.pipeline import lab_request
 
@@ -194,3 +200,5 @@ def main():
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            LIVE.shutdown()

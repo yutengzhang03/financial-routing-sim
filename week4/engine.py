@@ -420,11 +420,9 @@ class ReaderClock(Record, people.HumanClock):
     pass
 
 
-def execute(c, cfg):
+def router_options(c):
     source = c["router"]
-    seed = c["seed"]
-    mix = tuple(c["mix"])
-    opt = pe.Options(
+    return pe.Options(
         router=source if source != "custom" else "simulated",
         reliability=0.9,
         calibrate=c["calibrate"],
@@ -436,6 +434,12 @@ def execute(c, cfg):
             else 8.0
         ),
     )
+
+
+def execute(c, cfg):
+    seed = c["seed"]
+    mix = tuple(c["mix"])
+    opt = router_options(c)
     if c["flow"] == "people":
         clock = ReaderClock(
             cfg, opt, seed, people.PACES[c["pace"]], c["warmup"], cfg.horizon, mix

@@ -99,6 +99,13 @@ test('hover is the only source of a cursor, and the tooltip excludes future valu
     assert.equal(clicked, 2);
     canvas.onpointerleave();
     assert.equal(tip.hidden, true);
+    // Local samples 1 and 2 are now seconds 181 and 182 of the same session.
+    spec.offset = 180;
+    plot(canvas, spec, 182.5, (t) => (clicked = t));
+    canvas.onpointermove({ offsetX: 414, offsetY: 51 });
+    assert.match(tip.innerHTML, /第 182 秒/);
+    canvas.onclick({ offsetX: 414 });
+    assert.equal(clicked, 182);
   } finally {
     if (oldWindow === undefined) delete globalThis.window;
     else globalThis.window = oldWindow;
@@ -136,4 +143,11 @@ test('new observations and axis scale ease together, but seeks and pauses take e
   assert.deepEqual(chartMotion(spec, 41, 42, 8, true), { mix: 0, bound: 16 });
   assert.deepEqual(chartMotion(spec, 41, 42.1, 8, false), { mix: 1, bound: 8 });
   assert.deepEqual(chartMotion(spec, 29, 30, 12, true), { mix: 1, bound: 12 });
+});
+
+test('rolling snapshots keep the request identity after earlier pages expire', () => {
+  const run = { events: [[7101, 1, 0, 212, 214, 218, 4, 0, 1, 1]], rows: new Map([[7101, { 8: 'HM' }]]) };
+  assert.equal(packetsFor(run)[0].fromPool, '0');
+  assert.deepEqual(poolSnapshot(run, 213).M, { active: 0, queue: 1 });
+  assert.deepEqual(poolSnapshot(run, 215).M, { active: 1, queue: 0 });
 });

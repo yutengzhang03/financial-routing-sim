@@ -215,14 +215,99 @@ function addLog(m) {
   historyLog = [{ ...m, when: Date.now() }, ...historyLog.filter((x) => x.id !== m.id)].slice(0, 20);
   store('log', historyLog);
 }
+// The fixed experiment backs A/B, CSV and full-period KPIs. A disposable live
+// session advances the same event clock and only keeps a rolling history.
+let experiment, live;
+// Hold at the first live boundary if a very large configuration is still priming.
+const endOfBuffer = () => (run === experiment ? Math.min(90, run.series.length) : run.series.at(-1).t);
+const wallSeries = (span) => run.series.slice(Math.max(0, second - span - run.offset), second - run.offset);
+function releaseSession() {
+  const old = live;
+  live = null;
+  if (old?.session)
+    fetch('/api/live', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ op: 'close', session: old.session }),
+      keepalive: true,
+    }).catch(() => {});
+}
+window.addEventListener('pagehide', (event) => {
+  if (!event.persisted) releaseSession();
+});
+setInterval(() => {
+  if (live?.session && !live.busy) api('live', { op: 'ping', session: live.session }).catch(() => {});
+}, 60000);
+function beginLive(fromStart = false) {
+  releaseSession();
+  live = {
+    busy: false,
+    session: null,
+    failed: false,
+    ready: null,
+    prime: !fromStart && experiment.series.length < LOAD_WINDOW,
+  };
+  run = experiment;
+  second = fromStart ? 1 : Math.min(LOAD_WINDOW, run.series.length);
+  elapsed = 0;
+  playing = true;
+}
+async function extend(session) {
+  session.busy = true;
+  try {
+    if (!session.session) {
+      const info = await api('live', { op: 'open', config: experiment.config });
+      if (live !== session) {
+        api('live', { op: 'close', session: info.session }).catch(() => {});
+        return;
+      }
+      session.session = info.session;
+    }
+    const data = await api('live', { op: 'next', session: session.session });
+    if (session !== live) return;
+    if (data.error) throw Error(data.error);
+    for (const e of data.events) {
+      if (e[4] == null) e[4] = Infinity;
+      if (e[5] == null) e[5] = Infinity;
+    }
+    data.rows = new Map(data.tasks.map((t) => [t[0], t]));
+    session.ready = { ...experiment, ...data };
+  } catch (err) {
+    if (live !== session) return;
+    session.failed = true;
+    notify(err.message + '，点击重新开始可重试', true);
+  } finally {
+    session.busy = false;
+  }
+}
+function refill() {
+  if (!live) return;
+  if (live.ready) {
+    // Keep the original observation intact if a user has scrubbed backwards.
+    if (live.ready.offset && second < live.ready.offset + 60) return;
+    run = live.ready;
+    live.ready = null;
+    if (live.prime) {
+      second = LOAD_WINDOW;
+      elapsed = 0;
+      live.prime = false;
+    }
+    for (const spec of chartStore.values()) {
+      spec.offset = run.offset;
+      for (const line of spec.lines) line.data = run.series.map(line.sample);
+    }
+    sync();
+  }
+  if (!live.busy && !live.failed && (!live.session || endOfBuffer() - second <= 20)) extend(live);
+}
+
 async function loadRun(id) {
   const res = await api('run/' + id);
-  run = { id, ...res };
+  experiment = { id, ...res, offset: 0 };
+  beginLive();
   range = LOAD_WINDOW;
   summaryMode = false;
-  elapsed = 0;
-  second = Math.min(LOAD_WINDOW, Math.max(1, Math.floor((run.series.length * 2) / 3)));
-  playing = true;
+
   focus = 'all';
   search = '';
   sort = 'last';
@@ -241,7 +326,7 @@ async function simulate(compare = false) {
     const m = await api('run', c);
     addLog(m);
     await loadRun(m.id);
-    if ($('toast').textContent.startsWith('正在生成')) $('toast').hidden = true;
+    if ($('toast').textContent.startsWith('正在计算仿真')) $('toast').hidden = true;
     if (compare) {
       compareTab = 'pairs';
       B = m;
@@ -260,14 +345,15 @@ async function simulate(compare = false) {
     if (run) render();
   }
 }
-const selected = () => run.series[second - 1];
+const selected = () => run.series[second - run.offset - 1];
 const cap = (m) => sum(limits(run, m));
 const load = (s, m) => (cap(m) ? (s[m].active / cap(m)) * 100 : 0);
 const total = (s, f) => sum(keys.map((m) => s[m][f]));
 const chartStore = new Map();
 function chart(id, lines, max = null, digits = 0, unit = '') {
   const span = page === 'monitor' ? range : page === 'home' ? LOAD_WINDOW : 15;
-  chartStore.set(id, { lines, max, digits, unit, span });
+  for (const line of lines) line.data = run.series.map(line.sample);
+  chartStore.set(id, { lines, max, digits, unit, span, offset: run.offset });
   return `<div class="legend">${lines.map((l) => `<span><i class="dot" style="background:${l.color}"></i>${l.name}</span>`).join('')}</div><div class="chart"><canvas id="${id}" aria-label="${lines.map((l) => l.name).join(' / ')}"></canvas><div class="tip" hidden></div></div>`;
 }
 function redraw() {
@@ -278,7 +364,7 @@ function redraw() {
       spec,
       second + elapsed,
       (t) => {
-        second = t;
+        second = run.offset ? Math.max(run.offset + 60, t) : t;
         elapsed = 0;
         pause();
         sync();
@@ -297,19 +383,17 @@ function byPool(field) {
     cache: '缓存命中率',
     prefill: '预填充吞吐',
   };
-  const series = run.series;
   const lines = keys
     .filter((m) => focus === 'all' || focus === m)
     .map((m) => ({
       name: models[m] + ' ' + m,
       color: colors[m],
-      data: series.map((s) =>
+      sample: (s) =>
         field === 'load'
           ? load(s, m)
           : field === 'cache'
             ? (s[m].hit * 100) / Math.max(1, s[m].prompt)
             : s[m][field],
-      ),
     }));
   return chart(
     'trend' + field,
@@ -323,9 +407,9 @@ const sk = (label, v, unit, extra, ic, col, ys) =>
   `<div class="kpi" style="--tone:${col}"><div class="row">${icon(ic, 17)}${label}</div><div class="big">${v}<small>${unit}</small></div>${spark(ys, col)}<small>${extra}</small></div>`;
 function summaryKpis() {
   const k = run.kpi,
-    s = run.series;
+    s = experiment.series;
   const metrics = s.map(() => [[], [], []]);
-  run.tasks.forEach((t) => {
+  experiment.tasks.forEach((t) => {
     const i = Math.floor(t[3]);
     if (i >= 0 && metrics[i]) {
       metrics[i][0].push(t[4]);
@@ -368,8 +452,8 @@ function summaryKpis() {
 }
 function liveKpis() {
   const since = Math.max(0, second - 15),
-    s = run.series.slice(since, second);
-  const rows = run.tasks.filter((r) => r[3] >= since && r[3] < second);
+    s = wallSeries(15);
+  const rows = run.tasks.filter((r) => r[3] != null && r[3] >= since && r[3] < second);
   const buckets = s.map(() => []);
   for (const r of rows) buckets[Math.floor(r[3]) - since].push(r);
   const trend = (k) =>
@@ -516,7 +600,7 @@ function home() {
     heading(
       '集群概览',
       describe(c),
-      tabs('statMode', { live: '近 15 秒', full: '全程结果' }, summaryMode ? 'full' : 'live') +
+      tabs('statMode', { live: '近 15 秒', full: '实验结果' }, summaryMode ? 'full' : 'live') +
         (A
           ? btn('pinB', '设为 B 组', 'gitCompareArrows', '', run.id) +
             btn('pin', A.id === run.id ? '已设为 A 组' : '重设 A 组', '', 'plain', run.id)
@@ -535,7 +619,7 @@ function home() {
     listPanel(true) +
     '<p class="caption">' +
     (summaryMode
-      ? '全程指标按窗口内新提交的对话追踪至完成，包含当前时刻之后的结果。'
+      ? '实验结果与 A/B 对照按原配置的固定窗口统计，持续演示不改写结果。'
       : '近 15 秒统计已完成对话，包含预热阶段提交的对话。') +
     `负载趋势显示最近 ${LOAD_WINDOW} 秒，悬停查看数值，点击定位请求时刻。</p>`
   );
@@ -569,7 +653,7 @@ function playView() {
           title(name, '<strong id="now-' + id + '" style="color:' + color + '"></strong>') +
             chart(
               'scene-' + id,
-              [{ name, color, data: run.series.map(fn) }],
+              [{ name, color, sample: fn }],
               id === 'priority' ? 2 : null,
               id === 'backlog' ? 0 : 2,
               unit === 'α' ? '' : unit,
@@ -582,8 +666,7 @@ function playView() {
   );
 }
 function monitors() {
-  const s = run.series;
-  const scalar = (key, name, color) => ({ name, color, data: s.map((x) => x[key]) });
+  const scalar = (key, name, color) => ({ name, color, sample: (x) => x[key] });
   return (
     heading(
       '性能监控',
@@ -631,13 +714,19 @@ function monitors() {
 }
 function updateTransport() {
   if (!$('toggle') || !run) return;
-  const ended = second >= run.series.length;
+  const ended = live?.failed && (live.prime || second >= endOfBuffer());
   const label = playing ? '暂停' : ended ? '重新开始' : '继续';
   $('toggle').innerHTML = icon(playing ? 'pause' : 'play');
   $('toggle').title = label;
   $('toggle').setAttribute('aria-label', label);
   $('streamStatus').classList.toggle('active', playing);
-  $('streamStatus').textContent = playing ? '仿真中' : ended ? '已结束' : '已暂停';
+  $('streamStatus').textContent = playing
+    ? second >= endOfBuffer()
+      ? '续算中'
+      : '仿真中'
+    : ended
+      ? '已中断'
+      : '已暂停';
   $('clock').textContent = [Math.floor(second / 60), second % 60]
     .map((n) => String(n).padStart(2, '0'))
     .join(':');
@@ -652,7 +741,7 @@ function sync() {
   updateTransport();
   updateLiveKpis();
   if ($('liveStats')) {
-    const s = run.series.slice(Math.max(0, second - range), second);
+    const s = wallSeries(range);
     const stats = (k) => sum(s.map((v) => total(v, k)));
     $('liveStats').innerHTML =
       line('提交 / 完成对话', sum(s.map((v) => v.arrivals)) + ' / ' + sum(s.map((v) => v.completed))) +
@@ -688,7 +777,7 @@ function drawNetwork() {
   const data = network(
     $('network'),
     run,
-    Math.min(second + elapsed, run.series.length) - 0.00001,
+    Math.min(second + elapsed, endOfBuffer()) - 0.00001,
     routerName(run.config.router),
     locate,
     returnFlow,
@@ -708,14 +797,17 @@ function loop(now) {
     !document.hidden &&
     !document.querySelector('dialog[open]')
   ) {
+    refill();
+    if (second >= endOfBuffer() || live?.prime) {
+      if (live?.failed) pause();
+      frame = now;
+      return;
+    }
     elapsed += Math.min(0.1, (now - frame) / 1000) * speed;
     if (elapsed >= 1) {
       elapsed %= 1;
-      second = Math.min(second + 1, run.series.length);
-      if (second === run.series.length) {
-        playing = false;
-        elapsed = 0;
-      }
+      second++;
+      if (second === endOfBuffer()) elapsed = 0;
       sync();
     } else {
       redraw();
@@ -753,28 +845,40 @@ function listPanel(compact = false) {
     'tablePanel',
   );
 }
+// Do not reveal decisions or final correctness from the prefetched interval.
+function asOf(row, lastCall) {
+  if (row[3] != null && row[3] <= second) return row;
+  const path = row[8].slice(0, lastCall + 1);
+  return [row[0], row[1], row[2], null, null, null, null, row[7], path, null, null, null, null];
+}
 function taskRows() {
   const m = focus;
   const f = page === 'home';
   let visible = null;
   if (!f && cursorOnly) {
-    visible = new Set(
-      run.events
-        .filter((e) => (m === 'all' || keys[e[1]] === m) && e[3] < second && e[5] > second - 1)
-        .map((e) => e[0]),
-    );
+    visible = new Map();
+    for (const e of run.events) {
+      if (e[3] >= second) break;
+      if (e[5] > second - 1 && (m === 'all' || keys[e[1]] === m)) visible.set(e[0], e[9]);
+      else if (visible.has(e[0])) visible.set(e[0], e[9]);
+    }
   }
-  return run.tasks
+  const rows = f
+    ? run.tasks
+    : visible
+      ? run.tasks.filter((r) => visible.has(r[0])).map((r) => asOf(r, visible.get(r[0])))
+      : experiment.tasks;
+  return rows
     .filter((r) => {
-      if (f) return r[3] >= 0 && r[3] <= second;
-      if (visible ? !visible.has(r[0]) : r[2] < 0) return false;
+      if (f) return r[3] != null && r[3] >= 0 && r[3] <= second;
+      if (!visible && r[2] < 0) return false;
       if (m !== 'all' && !r[8].includes(m)) return false;
       if (search && !(taskId(r[0]) + ' ' + r[1]).toLowerCase().includes(search.toLowerCase().trim()))
         return false;
       return (
         filter === 'all' ||
         (filter === 'good' && r[6]) ||
-        (filter === 'bad' && !r[6]) ||
+        (filter === 'bad' && r[6] === 0) ||
         (filter === 'retry' && r[9]) ||
         (filter === 'switch' && r[10]) ||
         (filter === 'waiting' && r[5] > 0)
@@ -800,7 +904,7 @@ function drawTasks() {
         .join(icon('chevronRight', 11));
       return `<tr tabindex="0" data-act="inspect" data-val="${r[0]}"><td class="mono" style="color:var(--main)">${taskId(r[0])}</td><td>${esc(r[1])}</td><td>${r[7]} 轮</td>
    <td><div class="path">${path}</div></td><td>${fmt(r[4])} s</td><td>${fmt(r[5], 3)} s</td>
-   <td><span class="${r[6] ? 'status' : 'negative'}"><i class="dot" style="background:${r[6] ? '#19b59a' : '#da665e'}"></i> ${r[6] ? '正确' : '错误'}</span></td><td>${icon('chevronRight', 15)}</td></tr>`;
+   <td><span class="${r[6] ? 'status' : 'negative'}"><i class="dot" style="background:${r[6] ? '#19b59a' : '#da665e'}"></i> ${r[6] == null ? '进行中' : r[6] ? '正确' : '错误'}</span></td><td>${icon('chevronRight', 15)}</td></tr>`;
     })
     .join('');
   $('tasks').innerHTML =
@@ -818,7 +922,7 @@ function traces() {
       cursorOnly ? btn('all', '第 ' + second + ' 秒在途 · 清除', 'x', 'pillBtn') : '',
     ) +
     listPanel() +
-    `<p class="caption">${cursorOnly ? '筛选该秒与排队或运行区间相交的任务，含预热带入。' : '展示提交窗口内的任务，含窗口结束后才完成的对话。'} 调用路径含重新生成。结果按末轮判定。</p>`
+    `<p class="caption">${cursorOnly ? '筛选该秒与排队或运行区间相交的任务，含预热带入。' : '展示固定实验窗口内的任务，实况请求可通过顶部「定位请求」查看。'} 调用路径含重新生成。结果按末轮判定。</p>`
   );
 }
 async function inspect(id) {
@@ -829,8 +933,21 @@ async function inspect(id) {
   d.innerHTML = '<div class="loading">读取逐轮决策…</div>';
   d.showModal();
   try {
-    const x = await api('run/' + run.id + '/' + id);
+    const realtime = run.rows && (page === 'home' || cursorOnly);
+    const x = realtime
+      ? await api('live', { op: 'trace', session: live.session, task: id })
+      : await api('run/' + experiment.id + '/' + id);
     if (token !== traceToken) return;
+    if (x.error) throw Error(x.error);
+    if (page === 'trace' && cursorOnly)
+      x.steps = x.steps.filter((step) => step.at + step.elapsed / 1000 <= second + 0.0001);
+    if (!x.steps.length) {
+      d.innerHTML =
+        title('任务 ' + taskId(id), btn('closeDrawer', '', 'x', 'plain')) +
+        '<p>当前请求仍在执行或排队，尚无已完成的步骤。</p>';
+      return;
+    }
+    x.realtime = !!realtime;
     trace = x;
     turn = 0;
     showStep();
@@ -862,7 +979,8 @@ function explain(dec, chosen, c) {
   );
 }
 function showStep() {
-  const r = run.tasks[trace.id],
+  const row = trace.realtime ? run.rows.get(trace.id) : experiment.tasks[trace.id],
+    r = page === 'trace' && cursorOnly ? asOf(row, trace.steps.length - 1) : row,
     x = trace.steps[turn],
     c = run.config;
   const dec = x.decision || trace.steps[turn - 1].decision;
@@ -893,11 +1011,11 @@ function showStep() {
     ? '难度分布　' + dec.belief.map((p, i) => ['查值', '单步', '复合'][i] + ' ' + pct(p)).join(' · ')
     : '使用逐档预测答对率';
   $('drawer').innerHTML =
-    `<div class="between"><div><h2>任务 ${taskId(trace.id)}　<span class="tag ${r[6] ? '' : 'bad'}">${r[6] ? '末轮正确' : '末轮错误'}</span></h2><p class="mono wraptext">${esc(trace.case)}</p></div>${btn('traceJSON', '导出', 'download')}${btn('closeDrawer', '', 'x', 'close')}</div>
+    `<div class="between"><div><h2>任务 ${taskId(trace.id)}　<span class="tag ${r[6] ? '' : 'bad'}">${r[6] == null ? '进行中' : r[6] ? '末轮正确' : '末轮错误'}</span></h2><p class="mono wraptext">${esc(trace.case)}</p></div>${btn('traceJSON', '导出', 'download')}${btn('closeDrawer', '', 'x', 'close')}</div>
  <div class="turns">${trace.steps.map((y, i) => btn('turn', (y.retry ? '重答' : '第 ' + y.turn + ' 轮') + ' · ' + y.action.split('/')[0], y.switch ? 'arrowRightLeft' : '', i === turn ? 'on' : '', i)).join('')}</div>
  <div class="stack">
  ${panel(`<div class="between wrap"><h2>${tier(x.action[0])} ${esc(meta.models[x.action[0]].name)} · ${x.action.split('/')[1]}</h2><span class="chip">${esc(groupTitle(c, x.group ?? 0))}　·　副本 ${x.replica + 1}　·　${fmt(x.at)} s 发起</span></div>
- ${x.question ? '<p>' + esc(x.question) + '</p>' : ''}<div class="caption">${x.retry ? '用户重新生成，沿用原选择。' : x.switch ? '本轮已切换模型。' : x.turn > 1 ? '沿用上一轮模型。' : '新对话。'}${x.inherited ? '前序依赖错误。' : ''}本次${x.correct ? '正确' : '错误'}。整段系统耗时 ${fmt(r[4])} 秒，用户间隔 ${fmt(Math.max(0, r[3] - r[2] - r[4]))} 秒。</div>
+ ${x.question ? '<p>' + esc(x.question) + '</p>' : ''}<div class="caption">${x.retry ? '用户重新生成，沿用原选择。' : x.switch ? '本轮已切换模型。' : x.turn > 1 ? '沿用上一轮模型。' : '新对话。'}${x.inherited ? '前序依赖错误。' : ''}本次${x.correct ? '正确' : '错误'}。整段系统耗时 ${fmt(r[4])} 秒，用户间隔 ${fmt(r[3] == null ? null : Math.max(0, r[3] - r[2] - r[4]))} 秒。</div>
  <div class="breakdown">${timeParts.map(([n, v, col]) => `<i style="flex:${v};background:${col}"></i>`).join('')}</div><div class="legend">${timeParts.map(([n, v, col]) => `<span><i class="dot" style="background:${col}"></i>${n} ${fmt(v, 1)} ms</span>`).join('')}</div>
  <div class="triple section">${tile('本次实际耗时', fmt(x.elapsed / 1000, 3) + ' s')}${tile('首 Token', fmt(x.first, 1) + ' ms')}${tile('输入 / 复用 Token', x.prompt + ' / ' + x.cache)}</div>
  <div class="caption">生成 ${x.visible + x.thinking} Token　·　回答 ${x.visible}　·　思考 ${x.thinking}　·　入队至首 Token 含混合组批时间</div>`)}
@@ -2379,16 +2497,16 @@ document.addEventListener('click', async (e) => {
         render();
         break;
       case 'restart':
-        second = 1;
-        elapsed = 0;
-        playing = true;
-        sync();
+        beginLive(true);
+        offset = 0;
+        render();
         break;
       case 'play':
         playing = !playing;
-        if (playing && second === run.series.length) {
-          second = 1;
-          elapsed = 0;
+        if (playing && live?.failed) {
+          beginLive(true);
+          render();
+          break;
         }
         sync();
         break;

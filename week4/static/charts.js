@@ -80,10 +80,10 @@ export function chartMotion(spec, last, end, target, animate) {
 
 const axisFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 export function plot(el, spec, now, pick, animate = false) {
-  const { lines, max, digits, unit, span } = spec;
+  const { lines, max, digits, unit, span, offset = 0 } = spec;
   const [g, w, h] = surface(el);
   if (w < 85 || h < 50) return;
-  const { end, left: from, last, first, width } = liveWindow(lines[0].data.length, now, span);
+  const { end, left: from, last, first, width } = liveWindow(lines[0].data.length, now - offset, span);
   const left = unit.includes('tok') ? 56 : 38,
     top = 13,
     ww = w - left - 19,
@@ -91,7 +91,7 @@ export function plot(el, spec, now, pick, animate = false) {
   const target =
     max ||
     Math.max(4, Math.ceil((Math.max(...lines.flatMap((l) => l.data.slice(first, last + 1))) * 1.04) / 4) * 4);
-  const { mix, bound } = chartMotion(spec, last, end, target, animate);
+  const { mix, bound } = chartMotion(spec, last + offset, end + offset, target, animate);
   const x = (i) => left + (ww * (i + 1 - from)) / width,
     y = (v) => top + hh * (1 - v / bound);
   g.font = '11px -apple-system, sans-serif';
@@ -109,8 +109,11 @@ export function plot(el, spec, now, pick, animate = false) {
   }
   g.textAlign = 'center';
   const interval = width === 40 ? (ww >= 440 ? 5 : 10) : Math.max(1, Math.ceil(width / (w < 400 ? 4 : 6)));
-  for (let t = Math.ceil(from / interval) * interval; t <= end; t += interval) {
-    g.fillText(t + 's', x(t - 1), h - 6);
+  for (let t = Math.ceil((from + offset) / interval) * interval - offset; t <= end; t += interval) {
+    const stamp = t + offset;
+    const label =
+      stamp < 1000 ? stamp + 's' : Math.floor(stamp / 60) + ':' + String(stamp % 60).padStart(2, '0');
+    g.fillText(label, Math.max(20, Math.min(w - 20, x(t - 1))), h - 6);
   }
   g.save();
   g.beginPath();
@@ -195,11 +198,11 @@ export function plot(el, spec, now, pick, animate = false) {
       g.stroke();
     }
     tip.hidden = false;
-    if (tip.dataset.ix !== String(ix)) {
-      tip.dataset.ix = ix;
+    if (tip.dataset.ix !== String(ix + offset)) {
+      tip.dataset.ix = ix + offset;
       tip.innerHTML =
         '<b>第 ' +
-        (ix + 1) +
+        (ix + 1 + offset) +
         ' 秒</b>' +
         lines
           .map(
@@ -222,7 +225,7 @@ export function plot(el, spec, now, pick, animate = false) {
   el.onclick = (e) => {
     if (e.offsetX < left || e.offsetX > left + ww) return;
     spec.pointer = null;
-    pick(index(e.offsetX) + 1);
+    pick(index(e.offsetX) + 1 + offset);
   };
 }
 // W3 return-rail geometry and cadence. The W4 trace is decoded once per run.
@@ -374,7 +377,7 @@ export function packetsFor(r) {
     all = r.events.map(([task, pool, replica, arrival, start, done, action, retry, switching, index]) => {
       const prev = last.get(task);
       const source = retry ? 3 : switching ? 2 : index ? 1 : 0;
-      const fromPool = prev?.pool ?? 'HML'.indexOf(r.tasks[task][8][index - 1]);
+      const fromPool = prev?.pool ?? 'HML'.indexOf((r.rows?.get(task) ?? r.tasks[task])[8][index - 1]);
       const call = {
         task,
         pool,

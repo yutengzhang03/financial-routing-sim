@@ -30,6 +30,77 @@ def mean(seq):
     return fmean(seq) if seq else 0.0
 
 
+def step_detail(x, steps, mapping, w):
+    def ms(x):
+        return round(x * 1000, 3)
+
+    start = x.arrival - x.routing_s - x.transfer
+    wall = x.end - start
+    return dict(
+        at=round(start - w, 5),
+        turn=x.turn + 1,
+        action=NAMES[x.action_id],
+        replica=x.replica,
+        group=mapping[x.model][x.replica],
+        retry=x.retry,
+        switch=x.switch,
+        correct=bool(x.correct),
+        inherited=bool(x.inherited),
+        prompt=x.prompt,
+        cache=x.cached,
+        visible=x.visible,
+        thinking=x.thinking,
+        transfer=ms(x.transfer),
+        router=ms(x.routing_s),
+        wait=ms(x.start - x.arrival),
+        first=ms(x.first - start),
+        prefill=ms(x.first - x.start),
+        decode=ms(x.end - x.first),
+        elapsed=ms(wall),
+        level=steps[x.turn]["difficulty"],
+        question=steps[x.turn].get("question"),
+        decision=x.decision,
+    )
+
+
+def series_rows(samples, summary, counts, alphas, clock, w, offset=0):
+    totals = {m: [0, 0] for m in MODELS}
+    completed = [[] for _ in samples]
+    for r in summary:
+        if r[3] is None:
+            continue
+        s = int(r[3] // 1) - offset
+        if 0 <= s < len(samples):
+            completed[s].append(r[4])
+    series = []
+    for i, s in enumerate(samples):
+        point = dict(
+            t=i + 1 + offset,
+            arrivals=counts[i],
+            completed=len(completed[i]),
+            alpha=mean(alphas[i]) if alphas[i] else None,
+            latency=mean(completed[i]) if completed[i] else None,
+        )
+        for m, a in s.items():
+            for k in [0, 1]:
+                totals[m][k] += a[k]
+            inp, out, decode, ticks = clock.sec[m][i + w]
+            point[m] = dict(
+                active=totals[m][0],
+                queue=totals[m][1],
+                incoming=a[2],
+                hit=a[3],
+                prompt=a[4],
+                switch=a[5],
+                retry=a[6],
+                prefill=inp,
+                output=out,
+                batch=round(decode / ticks, 3) if ticks else 0,
+            )
+        series.append(point)
+    return series
+
+
 def collect(c, cfg, tasks, clock, archive):
     w = c["warmup"]
     end = cfg.horizon
@@ -51,9 +122,6 @@ def collect(c, cfg, tasks, clock, archive):
         if idx >= 0:
             counts[idx] += 1
 
-        def ms(x):
-            return round(x * 1000, 3)
-
         steps = steps_for(t)
         wait = service = 0
         path = []
@@ -63,36 +131,9 @@ def collect(c, cfg, tasks, clock, archive):
             wall = x.end - start
             service += wall
             wait += x.start - x.arrival
-            a = NAMES[x.action_id]
             path.append(x.model)
             dec = x.decision
-            history.append(
-                dict(
-                    at=round(start - w, 5),
-                    turn=x.turn + 1,
-                    action=a,
-                    replica=x.replica,
-                    group=mapping[x.model][x.replica],
-                    retry=x.retry,
-                    switch=x.switch,
-                    correct=bool(x.correct),
-                    inherited=bool(x.inherited),
-                    prompt=x.prompt,
-                    cache=x.cached,
-                    visible=x.visible,
-                    thinking=x.thinking,
-                    transfer=ms(x.transfer),
-                    router=ms(x.routing_s),
-                    wait=ms(x.start - x.arrival),
-                    first=ms(x.first - start),
-                    prefill=ms(x.first - x.start),
-                    decode=ms(x.end - x.first),
-                    elapsed=ms(wall),
-                    level=steps[x.turn]["difficulty"],
-                    question=steps[x.turn].get("question"),
-                    decision=dec,
-                )
-            )
+            history.append(step_detail(x, steps, mapping, w))
             if x.arrival < end and x.end >= w:
                 events.append(
                     [
@@ -152,38 +193,7 @@ def collect(c, cfg, tasks, clock, archive):
             archive.writestr("traces/" + str(i // 32), encode(traces))
             traces = {}
     check(cohort, "窗口内没有新任务，请延长仿真或增大流量")
-    totals = {m: [0, 0] for m in MODELS}
-    completed = [[] for _ in samples]
-    for r in summary:
-        s = int(r[3] // 1)
-        if 0 <= s < len(samples):
-            completed[s].append(r[4])
-    series = []
-    for i, s in enumerate(samples):
-        point = dict(
-            t=i + 1,
-            arrivals=counts[i],
-            completed=len(completed[i]),
-            alpha=mean(alphas[i]) if alphas[i] else None,
-            latency=mean(completed[i]) if completed[i] else None,
-        )
-        for m, a in s.items():
-            for k in [0, 1]:
-                totals[m][k] += a[k]
-            inp, out, decode, ticks = clock.sec[m][i + w]
-            point[m] = dict(
-                active=totals[m][0],
-                queue=totals[m][1],
-                incoming=a[2],
-                hit=a[3],
-                prompt=a[4],
-                switch=a[5],
-                retry=a[6],
-                prefill=inp,
-                output=out,
-                batch=round(decode / ticks, 3) if ticks else 0,
-            )
-        series.append(point)
+    series = series_rows(samples, summary, counts, alphas, clock, w)
     jobs = [a[0] for a in cohort]
     accepted = [r for a in cohort for r in a[3]]
     first = [r for r in accepted if not r.retry]
