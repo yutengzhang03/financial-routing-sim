@@ -10,9 +10,9 @@ from week2.lengths import max_context
 from week2.predict.solver import ACTIONS
 from week2.switch.policy import Config
 from week3.router import full_menu
+from .devices import GPUS, catalogue
 
 MODELS = "HML"
-GPUS = {"H100 SXM": 80, "H200 SXM": 141, "A100 SXM": 80, "B200": 180, "自定义": 80}
 METHODS = {
     "cluster": "集群边际延迟",
     "expected": "期望完成",
@@ -102,6 +102,7 @@ def metadata():
         actions=NAMES,
         defaults=defaults(),
         devices=GPUS,
+        deviceProfiles=catalogue(defaults()["pools"]),
         routers=full_menu(),
         methods=METHODS,
         models={
@@ -296,6 +297,11 @@ def validate_group(c, enabled, batch):
     check(isinstance(c["gpu"], str) and c["gpu"] in GPUS, "卡型无效")
     num(c["total"], 1, 256, "卡组数量")
     num(c["memory"], 8, 512, "单卡显存")
+    gpu = c["gpu"]
+    check(
+        gpu == "自定义" or c["memory"] == GPUS[gpu],
+        f"{gpu} 单卡显存固定为 {GPUS[gpu]} GB，其他容量请选择对应规格或自定义",
+    )
     check(
         isinstance(c["pools"], dict) and set(c["pools"]) == set(MODELS),
         "需要大、中、小三个模型池",

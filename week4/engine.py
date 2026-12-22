@@ -236,7 +236,9 @@ class Record:
             replica.pending -= 1
         if replica is None:
             # Regeneration on a different model has no sticky replica.
-            replica = min(self.pools[item.model], key=self.priority)
+            replica = self.best_replica(
+                self.pools[item.model], item.prompt, item.estimated_tokens
+            )
         limit = self.limits[item.model]
         self.limits[item.model] = replica.profile["slots"]
         try:
@@ -245,15 +247,19 @@ class Record:
             self.limits[item.model] = limit
 
     @staticmethod
-    def priority(r):
-        # Rank admissions by projected occupied time for a reference request.
-        # Use only current occupancy and submitted (not yet enqueued) decisions.
-        p = r.profile
-        n = r.load() + r.pending + 1
-        b = min(n, p["slots"])
-        return (
-            (2048 / p["prefill_tokens_per_second"] + 256 * p["step"](b, 2048)) * n / b
-        )
+    def best_replica(pool, prompt, expected):
+        # Mixed groups only. Compare physical replicas before the existing
+        # quality filter / objective. Never use sampled outputs or future turns.
+        def score(r):
+            p = r.profile
+            n = r.load() + r.pending + 1
+            b = min(n, p["slots"])
+            seconds = prompt / p["prefill_tokens_per_second"] + max(
+                0, expected - 1
+            ) * p["step"](b, prompt + expected / 2)
+            return seconds * n / b, n, r.index
+
+        return min(pool, key=score)
 
     def decide(self, state, prev):
         if self.settings["inputBands"] or self.settings["answerBands"]:
@@ -267,6 +273,8 @@ class Record:
         pools, limits, cfg = self.pools, self.limits, self.cfg
         self.limits = limits.copy()
         self.pools = pools.copy()
+        turn = len(state.status)
+        expected = lengths.expected_answer(cfg, self.seed, state.task.id, turn)
         targets = {}
         original_profiles = pe.PROFILES.copy()
         for m, pool in pools.items():
@@ -275,7 +283,10 @@ class Record:
             if prev and m == prev.model:
                 r = pool[prev.replica]
             else:
-                r = min(pool, key=self.priority)
+                prompt = lengths.prompt_length(
+                    cfg, state.task.case, m, turn, state.history_tokens
+                )
+                r = self.best_replica(pool, prompt, expected)
                 self.pools[m] = [r]
             targets[m] = r
             pe.PROFILES[m] = r.profile

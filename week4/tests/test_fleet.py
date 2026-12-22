@@ -90,3 +90,63 @@ class Fleet(unittest.TestCase):
         with environment(c):
             _, clock = execute(c, validate(c))
         self.assertEqual(clock.pools["M"][0].device, 1)
+
+    def test_catalogue_and_memory_lock(self):
+        from week4.config import metadata, GPUS
+
+        profiles = metadata()["deviceProfiles"]
+        self.assertEqual(profiles["H100 SXM"]["pools"], defaults()["pools"])
+        for name, d in profiles.items():
+            with self.subTest(gpu=name):
+                c = defaults()
+                c.update(gpu=name, memory=GPUS[name], pools=d["pools"])
+                for p in c["pools"].values():
+                    p["cards"] = p["size"]
+                c["total"] = sum(p["cards"] for p in c["pools"].values())
+                self.assertEqual(validate(c).layout, dict(H=1, M=1, L=1))
+                c["memory"] += 1
+                if name == "自定义":
+                    validate(c)
+                else:
+                    with self.assertRaisesRegex(ValueError, "固定"):
+                        validate(c)
+        self.assertLess(
+            profiles["A100 SXM"]["pools"]["H"]["decode"],
+            profiles["H200 SXM"]["pools"]["H"]["decode"],
+        )
+
+    def test_screenshot(self):
+        from week4.config import metadata
+
+        c = json.loads(
+            (Path(__file__).parents[1] / "examples" / "mixed-116.json").read_text()
+        )
+        cfg = validate(c)
+        self.assertEqual((cfg.cards, cfg.replicas), ((84, 23, 9), (21, 23, 9)))
+        for g in c["extra"]:
+            for m, p in g["pools"].items():
+                ref = metadata()["deviceProfiles"][g["gpu"]]["pools"][m]
+                self.assertEqual(p, dict(ref, cards=p["cards"]))
+        c["extra"][1]["memory"] = 80
+        with self.assertRaisesRegex(ValueError, "第 3 组.*141"):
+            validate(c)
+
+    def test_prefill_vs_decode_in_replica_selection(self):
+        from week4.engine import Record
+        from types import SimpleNamespace
+
+        def node(i, rate, decode):
+            return SimpleNamespace(
+                index=i,
+                pending=0,
+                load=lambda: 0,
+                profile=dict(
+                    slots=4,
+                    prefill_tokens_per_second=rate,
+                    step=lambda b, c: 1 / decode,
+                ),
+            )
+
+        pool = [node(0, 30000, 100), node(1, 8000, 200)]
+        self.assertEqual(Record.best_replica(pool, 12000, 32).index, 0)
+        self.assertEqual(Record.best_replica(pool, 128, 512).index, 1)

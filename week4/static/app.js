@@ -117,7 +117,8 @@ const prefix = () => (groupIndex ? 'extra.' + (groupIndex - 1) + '.' : '');
 const cardCount = (c) => sum(fleet(c).map((g) => g.total));
 const poolCards = (c, m) => sum(fleet(c).map((g) => g.pools[m].cards));
 const gpuName = (c) => (fleet(c).length > 1 ? fleet(c).length + ' 组 GPU' : c.gpu);
-const groupTitle = (c, i) => 'G' + (i + 1) + ' · ' + fleet(c)[i].gpu;
+const gpuLabel = (name) => (name === 'A100 SXM' ? 'A100 SXM 80GB' : name);
+const groupTitle = (c, i) => 'G' + (i + 1) + ' · ' + gpuLabel(fleet(c)[i].gpu);
 const limits = (r, m) =>
   (r.replicaGroups?.[m] ?? Array(r.layout[m]).fill(0)).map((i) => fleet(r.config)[i].pools[m].limit);
 const strip = (c) =>
@@ -379,15 +380,24 @@ function updatePools() {
         value = load(s, m),
         capacity = cap(m);
       const chips = groups
-        .map((g) => (g.pools[m].cards ? g.gpu.split(' ')[0] + ' × ' + g.pools[m].cards : ''))
+        .map((g) => (g.pools[m].cards ? gpuLabel(g.gpu) + ' × ' + g.pools[m].cards : ''))
         .filter(Boolean)
         .join(' · ');
+      const mix = groups
+        .map((g, i) =>
+          g.pools[m].cards
+            ? (groups.length > 2 ? 'G' + (i + 1) : g.gpu.split(' ')[0]) + ' × ' + g.pools[m].cards
+            : '',
+        )
+        .filter(Boolean);
+      const compact =
+        mix.length > 3 ? mix.slice(0, 2).join(' · ') + ' 等 ' + mix.length + ' 组' : mix.join(' · ');
       const name = meta.models[m].name.replace('-FP8', '');
       return `<button class="poolRow" style="--tone:${colors[m]}" data-act="pool" data-val="${m}" title="${esc(chips)}　·　${n} 副本　·　${v.active} / ${capacity} 个并发槽，点击查看请求">
     <span class="gauge" style="--arc:${value * 3.6}deg"><b>${n ? fmt(value, 0) + '%' : '—'}</b></span>
     <span class="poolInfo"><span class="poolName">${esc(name)}</span>
     <span class="poolSpec">${poolCards(run.config, m)} 卡 · ${n} 副本 · ${capacity} 槽</span>
-    ${groups.length > 1 && chips ? '<span class="gpuMix">' + esc(chips) + '</span>' : ''}
+    ${groups.length > 1 && chips ? '<span class="gpuMix">' + esc(compact) + '</span>' : ''}
     <span class="poolStat">运行 <b>${v.active}</b><i></i>排队 <b class="${v.queue ? 'queued' : ''}">${v.queue}</b></span></span>
     ${icon('chevronRight', 15)}</button>`;
     })
@@ -831,7 +841,7 @@ function statusPanel() {
   const groups = fleet(c);
   const idle = sum(groups.map((g) => g.idle || 0));
   return `<div class="workStatus"><div id="validation"><small>检查配置中…</small></div>
- <span class="summaryInfo">${groups.length} 个卡组　<b>${cardCount(c)} 卡</b>　·　${allocation(c)}${idle ? '　·　待分配 ' + idle + ' 卡' : ''}</span>
+ <span class="summaryInfo">全局 · ${groups.length} 组　<b>${cardCount(c)} 卡</b>　·　H / M / L　${allocation(c)}${idle ? '　·　待分配 ' + idle + ' 卡' : ''}</span>
  ${btn('restoreSnapshot', '恢复上次运行', 'rotateCcw', 'plain')}</div>`;
 }
 function groupPicker() {
@@ -1056,6 +1066,27 @@ function deviceCapacity(g) {
     '</div>'
   );
 }
+function deviceRow(g, i) {
+  const path = i ? 'extra.' + (i - 1) + '.' : '';
+  const models = Object.fromEntries(Object.keys(meta.devices).map((k) => [k, gpuLabel(k)]));
+  const memory =
+    g.gpu === '自定义'
+      ? field(path + 'memory', '显存 GB', 8, 512)
+      : `<label class="field">显存 GB<input type="number" data-key="${path}memory" value="${g.memory}" readonly title="由卡型决定"></label>`;
+  return `<div class="device ${groupIndex === i ? 'selectedDevice' : ''}">
+   <button class="deviceId" data-act="group" data-val="${i}" title="编辑本组性能">G${i + 1}</button>
+   <div class="deviceForm">${select(path + 'gpu', '型号', models)}${memory}${field(path + 'total', '数量', 1, 256)}</div>
+   ${i ? btn('removeGroup', '', 'trash2', 'plain', i) : '<span></span>'}</div>`;
+}
+function performanceHint(g, m) {
+  const profile = meta.deviceProfiles[g.gpu],
+    p = profile.pools[m];
+  if (!profile.bandwidth) return '<p class="caption">自定义卡组初始沿用 H100 参数，请按实际设备修改。</p>';
+  const manual = p.size !== g.pools[m].size;
+  return `<div class="perfHint"><div class="between"><b>${esc(gpuLabel(g.gpu))} · ${profile.bandwidth} GB/s</b><small>标称显存带宽</small></div>
+ <div class="between"><span>${p.size} 卡参考值 · 仿真假设</span><span>Prefill ${fmt(p.prefill, 0)}　Decode ${fmt(p.decode, 1)}</span></div>
+ ${manual ? '<small>当前副本卡数有变化，请核对吞吐。</small>' : ''}</div>`;
+}
 function hardware() {
   const c = draft,
     g = selectedGroup(),
@@ -1066,24 +1097,20 @@ function hardware() {
   const inventory = block(
     'GPU 卡组',
     'cpu',
-    '<div class="inventory">' +
-      fleet(c)
-        .map(
-          (v, i) => `<div class="device ${groupIndex === i ? 'selectedDevice' : ''}">
-   <button class="deviceId" data-act="group" data-val="${i}" title="编辑本组性能">G${i + 1}</button><div class="deviceForm">${select(i ? 'extra.' + (i - 1) + '.gpu' : 'gpu', '型号', Object.fromEntries(Object.keys(meta.devices).map((k) => [k, k])))}${field(i ? 'extra.' + (i - 1) + '.memory' : 'memory', '显存 GB', 8, 512)}${field(i ? 'extra.' + (i - 1) + '.total' : 'total', '数量', 1, 256)}</div>
-   ${i ? btn('removeGroup', '', 'trash2', 'plain', i) : '<span></span>'}</div>`,
-        )
-        .join('') +
+    '<div class="inventoryLabels" aria-hidden="true"><span>型号</span><span>显存 GB</span><span>数量</span></div><div class="inventory">' +
+      fleet(c).map(deviceRow).join('') +
       '</div>' +
-      '<div class="between desc"><small>共 ' +
-      fleet(c).length +
-      ' 组 · ' +
-      cardCount(c) +
-      ' 张 GPU</small>' +
+      '<div class="between desc"><small>当前 G' +
+      (groupIndex + 1) +
+      ' · ' +
+      esc(gpuLabel(g.gpu)) +
+      ' · ' +
+      g.total +
+      ' 卡</small>' +
       link('policy', '分配 GPU', 'slidersHorizontal') +
       '</div>' +
       deviceCapacity(g) +
-      '<p class="caption">卡型预设仅提供显存参考。新增卡组后，请在右侧核对各模型吞吐。一个副本只使用同组 GPU。</p>' +
+      '<p class="caption">切换型号将载入该组的性能假设。副本只用同组 GPU。</p>' +
       '<div class="zone">' +
       title('组批与缓存') +
       '<div class="formTwo">' +
@@ -1101,6 +1128,7 @@ function hardware() {
       tabs('hw', { H: '大模型', M: '中模型', L: '小模型' }, m) +
       groupPicker() +
       '</div>' +
+      performanceHint(g, m) +
       '<div class="between zone"><h3>' +
       entity(m) +
       '</h3>' +
@@ -1110,7 +1138,7 @@ function hardware() {
     ${field(k + 'prefill', 'Prefill tok/s', 1, 1e7, 0.1)}${field(k + 'decode', 'Decode tok/s', 0.1, 10000, 0.1)}<label class="field">来源说明<input maxlength="100" data-key="${k}source" value="${esc(p.source)}"></label></div>
     <div id="budget${m}" class="budget"></div>
     <details ${p.curve.length ? 'open' : ''}><summary>多点吞吐曲线 · ${p.curve.length ? p.curve.length + ' 个测点' : '未启用'}</summary>
-    <p class="caption">参考批量 / 副本总 tok/s　${meta.models[m].reference
+    <p class="caption">H100 参考批量 / 副本总 tok/s　${meta.models[m].reference
       .slice(0, 6)
       .map((r) => r[0] + '/' + Math.round(r[1]))
       .join('　')}</p>
@@ -1122,7 +1150,7 @@ function hardware() {
       '</div>',
   );
   return (
-    workHead('硬件与性能', '按型号添加 GPU，独立设置每组的显存、副本规格和吞吐。') +
+    workHead('硬件与性能', '按卡组设置副本和吞吐。预设型号锁定显存，选「自定义」可手填。') +
     '<div class="workGrid">' +
     inventory +
     profile +
@@ -1200,7 +1228,7 @@ function resizeGroup(g) {
   for (const m of keys) {
     const p = g.pools[m],
       size = Math.max(1, Math.floor(p.size));
-    const share = m === 'L' ? left : g.total * (m === 'H' ? 0.75 : 0.21);
+    const share = m === 'L' ? left : g.gpu === 'L4' ? 0 : g.total * (m === 'H' ? 36 / 48 : 10 / 48);
     p.cards = Math.floor(Math.min(left, share) / size) * size;
     left -= p.cards;
   }
@@ -1615,11 +1643,17 @@ function openPlans() {
   const d = $('modal');
   d.innerHTML =
     title('选择方案', btn('cancel', '', 'x', 'plain')) +
+    '<div class="line"><span>H100 · 48 卡基线</span>' +
+    btn('defaultFleet', '载入', '', 'link') +
+    '</div>' +
+    '<div class="line"><span>H100 + A100 + H200 · 116 卡</span>' +
+    btn('mixedDemo', '载入', '', 'link') +
+    '</div>' +
     (plans
       .map(
         (p, i) => `<div class="line"><span>${esc(p.name)}</span>${btn('use', '载入', '', 'link', i)}</div>`,
       )
-      .join('') || '<p>尚无保存的方案</p>') +
+      .join('') || '') +
     '<div class="section">' +
     btn('importPlan', '导入 JSON', 'upload') +
     '</div>';
@@ -1738,15 +1772,26 @@ function change(e) {
       return;
     }
     if (value === get(path)) return;
+    const previous = get(path);
     remember();
     put(path, value);
     const match = path.match(/^extra\.(\d+)\./);
     const local = path.replace(/^extra\.\d+\./, '');
     const g = match ? draft.extra[Number(match[1])] : draft;
     if (['total', 'memory', 'gpu'].includes(local)) groupIndex = match ? Number(match[1]) + 1 : 0;
-    if (local === 'gpu') g.memory = meta.devices[value];
-    if (['gpu', 'memory'].includes(local)) keys.forEach((m) => (g.pools[m].source = '沿用参考 · 假设'));
-    if (local === 'total') resizeGroup(g);
+    if (local === 'gpu') {
+      const prev = g.pools;
+      g.memory = meta.devices[value];
+      g.pools = copy(meta.deviceProfiles[value].pools);
+      if (value === 'L4' || keys.some((m) => prev[m].cards % g.pools[m].size) || previous === 'L4')
+        resizeGroup(g);
+      else keys.forEach((m) => (g.pools[m].cards = prev[m].cards));
+      if (!g.pools[hwModel].cards) hwModel = keys.find((m) => g.pools[m].cards) || 'H';
+    }
+    if (local === 'total') {
+      resizeGroup(g);
+      if (!g.pools[hwModel].cards) hwModel = keys.find((m) => g.pools[m].cards) || 'H';
+    }
     if (local.startsWith('pools.')) {
       const p = g.pools[local.split('.')[1]];
       if (local.endsWith('cards')) g.idle = Math.max(0, g.total - sum(keys.map((m) => g.pools[m].cards)));
@@ -1914,7 +1959,31 @@ document.addEventListener('click', async (e) => {
           render();
         }
         break;
+      case 'mixedDemo':
+        remember();
+        draft = copy(meta.defaults);
+        draft.extra = ['A100 SXM', 'H200 SXM'].map((gpu, i) => {
+          const g = {
+            gpu,
+            total: i ? 60 : 8,
+            memory: meta.devices[gpu],
+            pools: copy(meta.deviceProfiles[gpu].pools),
+            idle: 0,
+          };
+          resizeGroup(g);
+          return g;
+        });
+        groupIndex = 2;
+        hwModel = 'H';
+        $('modal').close();
+        render();
+        break;
+      case 'defaultFleet':
+        $('modal').close();
+      // fall through
       case 'reset':
+        groupIndex = 0;
+        hwModel = 'H';
         remember();
         draft = copy(meta.defaults);
         render();
@@ -1933,11 +2002,12 @@ document.addEventListener('click', async (e) => {
           gpu,
           total: Math.min(8, 256 - cardCount(draft)),
           memory: meta.devices[gpu],
-          pools: copy(meta.defaults.pools),
+          pools: copy(meta.deviceProfiles[gpu].pools),
           idle: 0,
         };
-        keys.forEach((m) => (g.pools[m].source = '沿用参考 · 假设'));
+
         resizeGroup(g);
+        hwModel = keys.find((m) => g.pools[m].cards) || 'H';
         remember();
         (draft.extra ??= []).push(g);
         groupIndex = draft.extra.length;
@@ -1952,12 +2022,13 @@ document.addEventListener('click', async (e) => {
         break;
       case 'stock':
         remember();
-        selectedGroup().pools[v] = {
-          ...meta.defaults.pools[v],
-          cards: selectedGroup().pools[v].cards,
-          size: selectedGroup().pools[v].size,
-          source: selectedGroup().gpu === 'H100 SXM' ? 'W3 假设' : '沿用参考假设',
-        };
+        {
+          const g = selectedGroup(),
+            ref = copy(meta.deviceProfiles[g.gpu].pools[v]);
+          ref.cards = Math.floor(g.pools[v].cards / ref.size) * ref.size;
+          g.pools[v] = ref;
+          g.idle = Math.max(0, g.total - sum(keys.map((m) => g.pools[m].cards)));
+        }
         render();
         break;
       case 'alpha':
@@ -2194,7 +2265,12 @@ window.onresize = () => {
   if ($('network')) drawNetwork();
 };
 async function init() {
-  meta = await api('meta');
+  const current = await api('meta');
+  if (!current.deviceProfiles || !Array.isArray(current.defaults?.extra)) {
+    $('run').disabled = true;
+    throw Error('后端版本过旧。请在 gf2 目录重启 python3 -m week4，再刷新页面。');
+  }
+  meta = current;
   gridRows = await api('grid').catch(() => []);
   draft = copy(meta.defaults);
   historyLog = read('log', []);
