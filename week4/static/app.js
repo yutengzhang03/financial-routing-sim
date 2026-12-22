@@ -106,7 +106,7 @@ const title = (name, right = '') => `<div class="panel-top"><h2>${name}</h2>${ri
 const panel = (content, cls = '') => `<section class="panel ${cls}">${content}</section>`;
 const tile = (label, v) => `<div class="tile"><small>${label}</small><strong>${v}</strong></div>`;
 const method = (c) =>
-  meta.methods[c.method] + (c.method === 'cluster' ? (c.dynamic ? ' · 动态 α' : ' · α ' + c.alpha) : '');
+  meta.methods[c.method] + (c.method === 'cluster' ? (c.dynamic ? ' · 动态alpha' : ' · α ' + c.alpha) : '');
 const describe = (c) => [routerName(c.router), method(c), flowNames[c.flow], '种子 ' + c.seed].join('　/　');
 const allocation = (c) => keys.map((m) => c.pools[m].cards).join(' / ');
 const changed = () => run && JSON.stringify(draft) !== JSON.stringify(run.config);
@@ -792,7 +792,7 @@ function policy() {
             ' 段。</p></div>'
           : '') +
         (c.method === 'cluster'
-          ? `<div class="section between"><h3>同批延迟权重 α</h3>${tabs('alpha', { boost: '动态 α', fixed: '固定 α' }, c.dynamic ? 'boost' : 'fixed')}</div>
+          ? `<div class="section between"><h3>同批延迟权重 α</h3>${tabs('alpha', { boost: '动态alpha', fixed: '固定 α' }, c.dynamic ? 'boost' : 'fixed')}</div>
  ${c.dynamic ? '<p class="callout">α = g × [1 + 4u(1 − u)]　·　有余量时鼓励分流，满载时回到基础权重。u 为最高并发占用率，g 由在途数与缓存决定。</p>' : '<div class="range section"><input aria-label="调整 α" data-key="alpha" type="range" min="0" max="2" step=".05" value="' + c.alpha + '">' + field('alpha', '', 0, 2, 0.05) + '</div><p class="caption">0 只考虑自身耗时，1 同等考虑同批其他请求的额外延迟。</p>'}`
           : ''),
     ) +
@@ -1035,7 +1035,7 @@ function diffs(a, b, prefix = '') {
     method: '调度策略',
     target: '质量门槛',
     alpha: '固定 α',
-    dynamic: '动态 α',
+    dynamic: '动态alpha',
     enabled: '启用档位',
     calibrate: '校准',
     historical: '历史耗时',
@@ -1083,9 +1083,9 @@ const cases = {
   expected: '只计自身 · α = 0',
   cluster: '固定 α = 1',
   double: '固定 α = 2',
-  boost: '动态 α · 36 / 10 / 2',
-  'alt-cards': '动态 α · 32 / 12 / 4',
-  'alt-speed': '动态 α · 大池预填充 +20%',
+  boost: '动态alpha · 36 / 10 / 2',
+  'alt-cards': '动态alpha · 32 / 12 / 4',
+  'alt-speed': '动态alpha · 大池预填充 +20%',
 };
 function gridPanel() {
   if (!gridRows.length) return '';
@@ -1180,7 +1180,7 @@ function compare() {
       panel(
         '<h2>快速对照</h2><p>将当前回放作为 A 组，保持请求流与硬件配置相同，单独更换调度策略后运行 B 组。</p><div class="row section">' +
           btn('baseline', '对照期望完成', 'gitCompareArrows', 'pillBtn', 'expected') +
-          btn('baseline', '对照动态 α', 'gitCompareArrows', '', 'cluster') +
+          btn('baseline', '对照动态alpha', 'gitCompareArrows', '', 'cluster') +
           '</div>',
       ) +
       '</div>'
