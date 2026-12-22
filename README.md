@@ -14,7 +14,7 @@ python3 -m week4
 
 第一次使用，建议从一次配卡对照开始。
 
-1. 在[方案对比](http://127.0.0.1:8956/#compare)中点击「运行配卡对照」，对同一批请求比较两种 GPU 分配方案。
+1. 在[方案对比](http://127.0.0.1:8956/#compare)中切换到「配卡与性能」，点击「运行配卡对照」，对同一批请求比较两种 GPU 分配方案。
 2. 在[性能监控](http://127.0.0.1:8956/#monitor)中点击排队曲线的峰值，选择「定位请求」。
 3. 打开一段对话，逐轮查看候选模型的预测答对率、预计耗时和实际仿真结果，了解调度器为什么选择该档位。
 
@@ -26,7 +26,7 @@ python3 -m week4
 |---|---|---|
 | 查看集群状态与动态分流 | [集群概览](http://127.0.0.1:8956/#home) · [调度回放](http://127.0.0.1:8956/#play) | [使用说明](week4/README.md) · [回放预览](week4/preview/flow.png) |
 | 调整 Router、质量门槛、思考档位与 GPU 配额 | [路由策略](http://127.0.0.1:8956/#policy) | [示例方案](week4/examples/) · [动态权重公式](week3/alpha/README.md) |
-| 设置设备、吞吐、任务长度与峰谷流量 | [仿真控制](http://127.0.0.1:8956/#sim) | [流量设计](docs/W4_TRAFFIC.md) · [性能曲线示例](week4/examples/h100-curve-example.json) |
+| 设置设备、吞吐、任务长度与峰谷流量 | [任务与流量](http://127.0.0.1:8956/#sim) · [硬件与性能](http://127.0.0.1:8956/#hardware) | [流量设计](docs/W4_TRAFFIC.md) · [性能曲线示例](week4/examples/h100-curve-example.json) |
 | 从延迟峰值追查单轮决策 | [性能监控](http://127.0.0.1:8956/#monitor) · [请求追踪](http://127.0.0.1:8956/#trace) | [候选评分与耗时分解](week4/preview/details.png) |
 | 保存配置、回看历史与比较方案 | [方案与记录](http://127.0.0.1:8956/#history) · [方案对比](http://127.0.0.1:8956/#compare) | [A/B 对照预览](week4/preview/ab.png) · [90 次实验明细](week4/results/grid.csv) |
 | 测试 GPU、训练与评测 Router | [测试与评测](http://127.0.0.1:8956/#lab) | [数据格式与命令行](week4/lab/README.md) · [自有任务模板](week4/lab/examples/unanswered.json) · [GPU 测试样例](week4/lab/examples/gpu.json) |
@@ -55,7 +55,7 @@ python3 -m week4
 
 ```bash
 python3 -m unittest discover
-node --test week2/demo/tests/*.mjs
+node --test week2/demo/tests/*.mjs week4/tests/*.mjs
 ```
 
 Python 测试覆盖四周仿真。前端测试需要 Node.js。

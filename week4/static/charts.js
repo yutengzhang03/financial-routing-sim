@@ -130,91 +130,399 @@ export function plot(el, { lines, max, digits, unit }, second, pick) {
   el.onpointerleave = () => (tip.hidden = true);
   el.onclick = (e) => pick(index(e) + start);
 }
-export function network(el, r, time, colors, select) {
-  const [g, w, h] = surface(el),
-    pools = ['H', 'M', 'L'],
-    s = r.series[Math.min(r.series.length - 1, Math.floor(time))];
-  const x = w * 0.33,
-    end = w * 0.65,
-    mid = h * 0.5;
-  const y = (j) => h * (0.17 + 0.33 * j);
-  function text(str, x, y, size, color = '#e7eefb', align = 'left') {
-    g.fillStyle = color;
-    g.font = '500 ' + size + 'px -apple-system, sans-serif';
-    g.textAlign = align;
-    g.fillText(str, x, y);
-  }
-  function circle(x, y, r, c) {
-    g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
-    g.fillStyle = c;
-    g.fill();
-  }
-  function path(a, b, c, d, t, hue) {
-    const k = (a + c) / 2;
-    if (t === null) {
-      g.strokeStyle = hue + '88';
-      g.lineWidth = 1.35;
-      g.beginPath();
-      g.moveTo(a, b);
-      g.bezierCurveTo(k, b, k, d, c, d);
-      g.stroke();
-      return;
+// W3 return-rail geometry and cadence. The W4 trace is decoded once per run.
+// Both layers end exactly at admission. The schematic lead time never enters metrics.
+export const FORWARD_SECONDS = 0.85;
+const RETURN_SECONDS = 1.45;
+export const PREVIEW_SECONDS = FORWARD_SECONDS + RETURN_SECONDS;
+
+export function phase(call, t, loop) {
+  const duration = loop && call.fromPool ? call.preview : FORWARD_SECONDS;
+  const remaining = call.arrival - t;
+  if (remaining <= 0 || remaining > duration) return null;
+  // First requests always enter directly. Allow short successive calls to use
+  // a compressed path without showing a return before the previous admission.
+  const elapsed = 1 - remaining / duration;
+  const split = loop && call.fromPool ? RETURN_SECONDS / PREVIEW_SECONDS : 0;
+  return elapsed < split
+    ? { returning: true, progress: elapsed / split }
+    : { returning: false, progress: (elapsed - split) / (1 - split) };
+}
+
+// Round each bend once. Drawing and distance-based motion use the same samples.
+function track(vertices, radius) {
+  const points = [];
+  const append = ([x, y]) => {
+    const p = points.at(-1);
+    const distance = p ? Math.hypot(x - p.x, y - p.y) : 0;
+    if (!p || distance) points.push({ x, y, s: (p?.s ?? 0) + distance });
+  };
+  append(vertices[0]);
+  for (let i = 1; i < vertices.length - 1; i++) {
+    const [x, y] = vertices[i];
+    const toward = ([u, v]) => {
+      const a = Math.min(0.5, radius / (Math.hypot(u - x, v - y) || 1));
+      return [x + a * (u - x), y + a * (v - y)];
+    };
+    const a = toward(vertices[i - 1]),
+      b = toward(vertices[i + 1]);
+    for (let j = 0; j <= 10; j++) {
+      const t = j / 10,
+        u = 1 - t;
+      append([u * u * a[0] + 2 * u * t * x + t * t * b[0], u * u * a[1] + 2 * u * t * y + t * t * b[1]]);
     }
-    const px = a * (1 - t) ** 3 + 3 * k * (1 - t) * t + c * t ** 3,
-      py = b * (1 - 3 * t * t + 2 * t ** 3) + d * t * t * (3 - 2 * t);
-    circle(px, py, 6, hue + '33');
-    circle(px, py, 3, hue);
   }
-  for (let j = 0; j < 7; j++) path(13, 33 + (j * (h - 66)) / 6, x - 44, mid, null, '#539cc5');
-  const slots = pools.map((m) => Array(r.layout[m]).fill(0));
-  for (const e of r.events) {
-    const [, j, ri, at, start, done] = e;
-    if (at > time + 1.6) break;
-    if (start <= time && time < done) slots[j][ri]++;
+  append(vertices.at(-1));
+  const length = points.at(-1).s;
+  function sample(s) {
+    let i = 1;
+    while (i + 1 < points.length && points[i].s < s) i++;
+    const a = points[i - 1],
+      b = points[i];
+    const f = (s - a.s) / (b.s - a.s);
+    return [a.x + f * (b.x - a.x), a.y + f * (b.y - a.y)];
+  }
+  return { points, length, sample };
+}
+
+export function geometry(w, h, small, outlets, origins) {
+  const inset = small ? 9 : 18;
+  const right = w - inset,
+    bottom = h - (small ? 10 : 15);
+  const left = inset,
+    end = origins[0][0] - (small ? 61 : 76);
+  const tracks = {};
+  for (const [pool, start] of Object.entries(outlets)) {
+    tracks[pool] = {};
+    for (let i = 1; i < origins.length; i++) {
+      const y = origins[i][1];
+      tracks[pool][i] = track(
+        [start, [right, start[1]], [right, bottom], [left, bottom], [left, y], [end, y]],
+        small ? 7 : 13,
+      );
+    }
+  }
+  return { tracks, right, bottom, left, end };
+}
+
+function arrow(ctx, x, y, angle, color, size) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(-size, -size * 0.68);
+  ctx.lineTo(0, 0);
+  ctx.lineTo(-size, size * 0.68);
+  ctx.strokeStyle = color;
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawReturn(ctx, layout, origins, outlets, packets, colors, small) {
+  const { tracks, right, bottom, left, end } = layout;
+  ctx.save();
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.lineWidth = small ? 1.15 : 1.45;
+  // Opaque strokes avoid multiplying brightness where branches share the rail.
+  ctx.strokeStyle = '#365368';
+  for (const branches of Object.values(tracks)) {
+    for (const path of Object.values(branches)) {
+      ctx.beginPath();
+      for (const p of path.points) ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    }
+  }
+  for (const [id, [x, y]] of Object.entries(outlets)) {
+    ctx.fillStyle = colors[id];
+    ctx.beginPath();
+    ctx.arc(x, y, small ? 2 : 3, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  const size = small ? 4 : 5;
+  for (let i = 1; i < origins.length; i++) arrow(ctx, end, origins[i][1], 0, colors[i], size);
+  for (const f of [0.2, 0.5, 0.8]) arrow(ctx, left + f * (right - left), bottom, Math.PI, '#88aabd', size);
+  arrow(
+    ctx,
+    right,
+    (Math.min(...Object.values(outlets).map((p) => p[1])) + bottom) / 2,
+    Math.PI / 2,
+    '#88aabd',
+    size,
+  );
+  const density = Math.max(1, packets.length / (small ? 16 : 62));
+  for (const { call, progress } of packets) {
+    const path = tracks[call.fromPool]?.[call.source];
+    if (!path) continue;
+    const s = path.length * progress;
+    const c = colors[call.source];
+    const head = path.sample(s);
+    ctx.strokeStyle = ctx.fillStyle = c;
+    ctx.globalAlpha = 0.48 / density;
+    ctx.beginPath();
+    for (let i = small ? 6 : 14; i >= 0; i -= 2) ctx.lineTo(...path.sample(Math.max(0, s - i)));
+    ctx.stroke();
+    ctx.globalAlpha = 0.94 / Math.sqrt(density);
+    ctx.beginPath();
+    ctx.arc(...head, small ? 1.45 : 2.05, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+const flows = new WeakMap();
+const tones = ['#66e5cb', '#b9a1ff', '#76beff', '#ffb563'];
+const sources = ['新任务', '沿用模型', '切换模型', '重新生成'];
+const poolColors = [tones[1], tones[2], tones[0]];
+export function packetsFor(r) {
+  if (flows.has(r)) return flows.get(r);
+  const last = new Map(),
+    all = r.events.map(([task, pool, replica, arrival, start, done, action, retry, switching, index]) => {
+      const prev = last.get(task);
+      const source = retry ? 3 : switching ? 2 : index ? 1 : 0;
+      const fromPool = prev?.pool ?? 'HML'.indexOf(r.tasks[task][8][index - 1]);
+      const call = {
+        task,
+        pool,
+        replica,
+        arrival,
+        start,
+        done,
+        source,
+        fromPool: fromPool < 0 ? null : String(fromPool),
+        preview: Math.min(PREVIEW_SECONDS, prev ? arrival - prev.arrival : PREVIEW_SECONDS),
+        color: retry ? 3 : [2, 5, 6, 8, 9].includes(action) ? 1 : 0,
+      };
+      last.set(task, call);
+      return call;
+    });
+  flows.set(r, all);
+  return all;
+}
+function point(a, b, t) {
+  const k = (a[0] + b[0]) / 2;
+  return [
+    a[0] * (1 - t) ** 3 + 3 * k * t * (1 - t) + b[0] * t ** 3,
+    a[1] + (b[1] - a[1]) * t * t * (3 - 2 * t),
+  ];
+}
+function stroke(g, a, b, color) {
+  const k = (a[0] + b[0]) / 2;
+  g.beginPath();
+  g.moveTo(...a);
+  g.bezierCurveTo(k, a[1], k, b[1], ...b);
+  g.lineWidth = 1.55;
+  g.strokeStyle = color;
+  g.stroke();
+}
+function glow(g, x, y, color, r = 2.8) {
+  g.beginPath();
+  g.fillStyle = color;
+  g.shadowColor = color;
+  g.shadowBlur = 7;
+  g.arc(x, y, r, 0, Math.PI * 2);
+  g.fill();
+  g.shadowBlur = 0;
+}
+function box(g, x, y, w, h, r, fill, border) {
+  g.beginPath();
+  g.roundRect(x, y, w, h, r);
+  g.fillStyle = fill;
+  g.fill();
+  if (border) {
+    g.strokeStyle = border;
+    g.lineWidth = 1;
+    g.stroke();
+  }
+}
+function text(g, x, y, word, size, color, align = 'left', bold = 500, max = 999) {
+  g.font = bold + ' ' + size + 'px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif';
+  g.textAlign = align;
+  g.fillStyle = color;
+  g.textBaseline = 'middle';
+  g.fillText(word, x, y, max);
+}
+export function network(el, r, time, router, select, returns) {
+  const [g, w, h] = surface(el);
+  if (w < 1 || h < 1) return;
+  const mobile = w < 680;
+  const routeH = mobile ? h * 0.44 : h;
+  const compact = w < 920,
+    hub = [Math.round(w * (mobile ? 0.52 : 0.31)), routeH * 0.48];
+  const radius = Math.min(mobile ? 31 : compact ? 40 : 54, routeH * 0.145);
+  const startX = mobile ? 85 : compact ? 109 : 139,
+    dst = Math.round(w * 0.48),
+    right = w - (mobile ? 8 : returns ? 47 : 20),
+    width = right - (mobile ? 8 : dst);
+  const pad = mobile ? 7 : returns ? 36 : 18,
+    gap = mobile ? 6 : Math.min(17, h * 0.033),
+    boxH = (h - (mobile ? routeH : 13) - pad - 2 * gap) / 3;
+  const origins = sources.map((_, i) => [startX, hub[1] + (i - 1.5) * routeH * 0.193]);
+  const slots = Array.from('HML', (m) => Array.from({ length: r.layout[m] }, () => []));
+  const wait = [0, 0, 0],
+    hits = [],
+    outlets = {},
+    dest = [],
+    packets = [],
+    moving = [];
+  for (const c of packetsFor(r)) {
+    if (c.arrival > time + PREVIEW_SECONDS) break;
+    if (c.arrival > time) {
+      const pos = phase(c, time, returns);
+      if (pos) (pos.returning ? packets : moving).push({ call: c, ...pos });
+    } else if (c.done > time) {
+      if (c.start > time) wait[c.pool]++;
+      else slots[c.pool][c.replica].push(c);
+    }
   }
   for (let j = 0; j < 3; j++) {
-    const m = pools[j],
-      v = s[m],
-      c = colors[m],
-      n = r.layout[m],
-      p = r.config.pools[m];
-    path(x + 44, mid, end, y(j), null, c);
-    const left = end + 13,
-      top = y(j) - 47;
-    g.fillStyle = '#192c46';
-    g.beginPath();
-    g.roundRect(end, top, w - end - 5, 94, 10);
-    g.fill();
-    text(m + '  ' + ['DeepSeek V4 Flash', 'Qwen4 35B', 'Qwen3.5 4B'][j], left, top + 23, 14);
-    text(n ? Math.round((100 * v.active) / (p.limit * n)) + '%' : '停用', w - 18, top + 23, 15, c, 'right');
-    const cols = Math.min(n, 48),
-      slot = (w - end - 34) / Math.max(cols, 1);
-    for (let i = 0; i < cols; i++) {
-      const b = slots[j].slice(Math.floor((i * n) / cols), Math.floor(((i + 1) * n) / cols));
-      const ratio = sum(b) / (b.length * p.limit);
-      g.fillStyle = '#334760';
-      g.fillRect(left + slot * i, top + 36, slot - 2, 22);
-      g.fillStyle = c;
-      g.fillRect(left + slot * i, top + 58 - ratio * 22, slot - 2, ratio * 22);
+    const y = 13 + j * (boxH + gap) + boxH / 2;
+    dest.push(mobile ? [w - 43, routeH * (0.17 + j * 0.31)] : [dst, y]);
+    if (mobile) text(g, w - 35, dest[j][1], 'HML'[j], 13, poolColors[j]);
+    if (slots[j].length) {
+      stroke(g, hub, dest[j], poolColors[j] + 'a8');
+      outlets[j] = mobile ? [w - 21, dest[j][1]] : [right, y];
     }
-    text(p.cards + ' 卡 · ' + n + ' 副本', left, top + 80, 12, '#b6c9e2');
-    text('运行 ' + v.active + '   排队 ' + v.queue, w - 18, top + 80, 12, '#b6c9e2', 'right');
   }
-  for (const e of r.events) {
-    const [id, j, , at] = e;
-    if (at > time + 1.6) break;
-    if (at < time) continue;
-    let t = (time - at + 1.6) / 1.6;
-    if (t < 0.5) path(13, 33 + ((id % 7) * (h - 66)) / 6, x - 44, mid, t * 2, '#7bcadf');
-    else path(x + 44, mid, end, y(j), 2 * t - 1, colors[pools[j]]);
+  if (returns) {
+    const signature = [w, h, ...slots.map((a) => a.length)].join('/');
+    if (el.railKey !== signature) {
+      el.railKey = signature;
+      el.rail = geometry(w, routeH, mobile, outlets, origins);
+    }
+    const layout = el.rail;
+    drawReturn(g, layout, origins, outlets, packets, [null, '#94b4dd', tones[2], tones[3]], mobile);
   }
-  circle(x, mid, 57, '#4ce4c41a');
-  circle(x, mid, 47, '#68ead0');
-  circle(x, mid, 45, '#153f4a');
-  text('Router', x, mid + 5, 16, '#7af5da', 'center');
-  el.style.cursor = 'pointer';
+  for (const [i, from] of origins.entries()) {
+    stroke(g, from, hub, ['#436680', '#49657e', '#406b9d', '#825b36'][i]);
+    const col = i < 2 ? '#c0d2ec' : tones[i];
+    text(g, startX - 11, from[1], sources[i], compact ? 12 : 14, col, 'right');
+    glow(g, ...from, col, 2.3);
+  }
+  for (const { call: c, progress: t } of moving) {
+    const [a, b, f] = t < 0.48 ? [origins[c.source], hub, t / 0.48] : [hub, dest[c.pool], (t - 0.48) / 0.52];
+    const p = point(a, b, f),
+      col = tones[c.color];
+    g.beginPath();
+    g.moveTo(...point(a, b, Math.max(f - 0.055, 0)));
+    g.lineTo(...p);
+    g.lineWidth = 2;
+    g.strokeStyle = col + '88';
+    g.stroke();
+    if (c.source === 2) glow(g, ...p, tones[2], 4.6);
+    glow(g, ...p, col, c.color === 3 ? 3.5 : 2.6);
+  }
+  g.save();
+  g.translate(...hub);
+  const grad = g.createRadialGradient(0, 0, 0, 0, 0, radius * 1.6);
+  grad.addColorStop(0, '#1d595a');
+  grad.addColorStop(0.61, '#123240');
+  grad.addColorStop(0.65, '#56e9ce26');
+  grad.addColorStop(1, '#54e9c800');
+  g.fillStyle = grad;
+  g.fillRect(-radius * 2, -radius * 2, radius * 4, radius * 4);
+  for (let i = 0; i < 2; i++) {
+    g.beginPath();
+    g.arc(0, 0, radius + i * 7, 0, Math.PI * 2);
+    g.strokeStyle = i ? '#49bda0a8' : '#6bf1d2';
+    g.lineWidth = i ? 1 : 2;
+    g.stroke();
+  }
+  glow(g, Math.cos(time * 1.5) * (radius + 7), Math.sin(time * 1.5) * (radius + 7), tones[0], 2.7);
+  text(g, 0, -8, router, compact ? 13 : 16, '#a0f6de', 'center', 650, radius * 1.82);
+  text(g, 0, 12, 'ROUTER', 10, '#86b8bd', 'center', 600);
+  g.restore();
+  let running = 0;
+  for (let i = 0; i < 3; i++) {
+    const m = 'HML'[i],
+      p = r.config.pools[m],
+      col = poolColors[i],
+      mid = mobile ? routeH + boxH / 2 + i * (boxH + gap) : dest[i][1],
+      top = mid - boxH / 2;
+    const n = slots[i].length,
+      nActive = sum(slots[i].map((a) => a.length));
+    running += nActive;
+    const size = compact ? 12 : 14,
+      x = (mobile ? 8 : dst) + (compact ? 12 : 19);
+    box(g, mobile ? 8 : dst, top, width, boxH, 12, '#111f32', n ? col + '75' : '#324055');
+    if (n) {
+      glow(g, ...dest[i], col, 3.3);
+      if (returns) glow(g, ...outlets[i], col, 3);
+    }
+    text(
+      g,
+      x,
+      mid - 14,
+      ['DeepSeek-V4-Flash', 'Qwen4-35B-A3B', 'Qwen3.5-4B'][i],
+      size + 2,
+      n ? col : '#8594ac',
+      'left',
+      650,
+      width * 0.405,
+    );
+    const ratio = n ? Math.round((100 * nActive) / (n * p.limit)) : 0;
+    text(
+      g,
+      x,
+      mid + 13,
+      n ? p.cards + ' 卡 · ' + n + ' 副本 · ' + ratio + '%' : '未部署',
+      size - 1,
+      '#a8bdd7',
+      'left',
+      450,
+      width * 0.4,
+    );
+    const sx = (mobile ? 8 : dst) + width * 0.46,
+      space = width * 0.305;
+    const cols = Math.min(n, Math.floor(space / 5)),
+      step = Math.min(19, space / cols);
+    for (let j = 0; j < cols; j++) {
+      const group = slots[i].slice(Math.floor((j * n) / cols), Math.floor(((j + 1) * n) / cols));
+      const list = group.flat(),
+        cap = p.limit * group.length;
+      const barW = Math.max(2, step - 2.2),
+        sx0 = sx + j * step;
+      const bh = Math.min(boxH - 20, 100),
+        y0 = mid - bh / 2;
+      g.save();
+      box(g, sx0, y0, barW, bh, Math.min(3, barW / 2), '#283a51');
+      g.clip();
+      const dy = bh / cap,
+        margin = Math.min(0.94, dy * 0.28);
+      for (let z = 0; z < list.length; z++) {
+        const c = list[z];
+        g.fillStyle = tones[c.color];
+        if (dy >= 1.65) {
+          const floor = Math.round(y0 + bh - z * dy),
+            ceil = Math.round(y0 + bh - (z + 1) * dy);
+          g.fillRect(sx0, ceil, barW, Math.max(1, floor - ceil - 1));
+        } else g.fillRect(sx0, y0 + bh - (z + 1) * dy, barW, dy - margin);
+      }
+      g.restore();
+    }
+    for (const [j, nm] of ['运行', '排队'].entries()) {
+      const y = mid + (j ? 14 : -14),
+        v = j ? wait[i] : nActive;
+      text(g, right - (compact ? 43 : 58), y, nm, size - 1, '#94aaca', 'right');
+      text(
+        g,
+        right - (compact ? 9 : 16),
+        y,
+        String(v),
+        size + 2,
+        j ? tones[3] : '#f4f8ff',
+        'right',
+        650,
+        compact ? 32 : 41,
+      );
+    }
+    hits.push([top, top + boxH, m]);
+  }
   el.onclick = (e) => {
-    if (e.offsetX >= end) select(pools[Math.min(2, Math.floor((e.offsetY * 3) / h))]);
+    const hit = hits.find(([y, b]) => e.offsetY >= y && e.offsetY <= b);
+    if (hit && e.offsetX >= (mobile ? 8 : dst) && e.offsetX <= right) select(hit[2]);
   };
+  el.onpointermove = (e) => {
+    el.style.cursor = e.offsetX >= (mobile ? 8 : dst) && e.offsetX <= right ? 'pointer' : 'default';
+  };
+  return { running, queued: sum(wait) };
 }

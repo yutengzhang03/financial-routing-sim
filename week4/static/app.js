@@ -37,11 +37,24 @@ const pages = {
   monitor: ['activity', '性能监控'],
   trace: ['listTree', '请求追踪'],
   policy: ['gitFork', '路由策略'],
-  sim: ['slidersHorizontal', '仿真控制'],
+  sim: ['slidersHorizontal', '任务与流量'],
+  hardware: ['cpu', '硬件与性能'],
   compare: ['gitCompareArrows', '方案对比'],
   history: ['history', '方案与记录'],
   lab: ['flaskConical', '测试与评测'],
 };
+const sections = {
+  观测平台: ['home', 'play', 'monitor', 'trace'],
+  路由控制: ['policy'],
+  仿真控制: ['sim', 'hardware'],
+  实验管理: ['compare', 'history', 'lab'],
+};
+const observing = () => sections['观测平台'].includes(page);
+let compareTab = 'pairs',
+  monitorTab = 'load',
+  simTab = 'traffic',
+  hwModel = 'H',
+  returnFlow = true;
 let meta,
   draft,
   run,
@@ -147,22 +160,31 @@ function chrome() {
   $('save').innerHTML = icon('bookmark', 16) + '保存方案';
   $('undo').innerHTML = icon('undo2');
   $('undo').disabled = !undoStack.length || busy;
-  $('run').innerHTML = busy ? '<i class="spin"></i>计算中' : icon('play', 15) + '运行仿真';
+  $('run').innerHTML = busy ? '<i class="spin"></i>计算中' : icon('zap', 15) + '运行仿真';
   $('run').disabled = busy;
   $('crumb').innerHTML =
     icon('chevronRight', 14) + pages[page][1] + (changed() ? '<span class="tag warn">配置待运行</span>' : '');
-  $('nav').innerHTML = Object.entries(pages)
+  $('group').textContent = Object.keys(sections).find((k) => sections[k].includes(page));
+  $('nav').innerHTML = Object.entries(sections)
     .map(
-      ([key, [ic, l]]) =>
-        (key === 'home'
-          ? '<small>运行观测</small>'
-          : key === 'policy'
-            ? '<small>控制中心</small>'
-            : key === 'compare'
-              ? '<small>实验管理</small>'
-              : '') + `<a href="#${key}" class="${page === key ? 'on' : ''}">${icon(ic, 18)}${l}</a>`,
+      ([label, links]) =>
+        '<small>' +
+        label +
+        '</small>' +
+        links
+          .map((key) => {
+            const [ic, l] = pages[key];
+            return `<a href="#${key}" class="${page === key ? 'on' : ''}" ${page === key ? 'aria-current="page"' : ''}>${icon(ic, 18)}${l}</a>`;
+          })
+          .join(''),
     )
     .join('');
+  const bar = $('transport');
+  bar.hidden = !observing() || !run;
+  if (run && bar.dataset.snapshot !== run.id) {
+    bar.innerHTML = player();
+    bar.dataset.snapshot = run.id;
+  }
   $('env').innerHTML =
     `<div class="between"><b>${esc(c.gpu)}</b>${icon('cpu', 17)}</div>${strip(c)}<small>${c.total} 卡　·　${allocation(c)}</small>`;
 }
@@ -196,6 +218,7 @@ async function loadRun(id) {
 }
 async function simulate(compare = false) {
   if (busy) return;
+  pause();
   busy = true;
   chrome();
   const c = copy(draft);
@@ -206,6 +229,7 @@ async function simulate(compare = false) {
     await loadRun(m.id);
     if ($('toast').textContent.startsWith('正在生成')) $('toast').hidden = true;
     if (compare) {
+      compareTab = 'pairs';
       B = m;
       store('B', B);
       nav('compare');
@@ -236,6 +260,7 @@ function redraw() {
     if (!$(id)) return;
     plot($(id), spec, second, (t) => {
       second = t;
+      elapsed = 0;
       pause();
       sync();
     });
@@ -251,7 +276,7 @@ function byPool(field) {
     cache: '缓存命中率',
     prefill: '预填充吞吐',
   };
-  const series = run.series.slice(range ? -range : 0);
+  const series = run.series.slice(page === 'monitor' && range ? -range : 0);
   const lines = keys
     .filter((m) => focus === 'all' || focus === m)
     .map((m) => ({
@@ -359,14 +384,16 @@ function home() {
       '集群概览',
       describe(c),
       '<span class="pill"><i class="dot"></i>仿真完成</span>' +
-        btn('pin', '设为 A 组', 'gitCompareArrows', '', run.id),
+        (A
+          ? btn('pinB', '设为 B 组', 'gitCompareArrows', '', run.id) +
+            btn('pin', A.id === run.id ? '已设为 A 组' : '重设 A 组', '', 'plain', run.id)
+          : btn('pin', '设为 A 组', 'gitCompareArrows', '', run.id)),
     ) +
     kpis() +
     '<div class="grid">' +
     panel(
       title('负载趋势', tabs('metric', { load: '并发占用', queue: '排队', output: '吞吐' }, metric)) +
-        byPool(metric) +
-        player(),
+        byPool(metric),
     ) +
     pools() +
     '</div>' +
@@ -376,20 +403,20 @@ function home() {
 }
 function playView() {
   return (
-    heading('调度回放', describe(run.config), btn('locate', '查看此刻的请求', 'scan')) +
-    '<div class="stack">' +
-    panel(
-      '<div class="between"><h2>请求分流与队列</h2><span id="live"></span></div><div class="networkWrap"><canvas id="network"></canvas></div>' +
-        player(),
-      'dark',
+    heading(
+      '调度回放',
+      describe(run.config),
+      btn('returns', returnFlow ? '回流线路已开' : '回流线路已关', 'route', returnFlow ? 'pillBtn' : ''),
     ) +
-    '<div class="layout">' +
     panel(
-      title('当前状态', '<small>按秒采样</small>') +
-        '<div id="moment"></div><p class="caption">沿线圆点表示调用进入模型池，动画提前约 1 秒预览路径。点击模型池检查同一时刻的请求。超过 48 个副本时合并相邻副本显示。</p>',
+      `<div class="between replayHead"><h2>多轮请求分流</h2><span id="live"></span></div>
+     <div class="networkWrap"><canvas id="network" aria-label="任务来源、路由决策和三个模型池的实时副本负载"></canvas></div>
+     <div class="flowLegend">${['关闭或轻档', '高档', '切换模型', '重新生成'].map((txt, i) => '<span><i class="dot" style="background:' + ['#66e5cb', '#b9a1ff', '#76beff', '#ffb563'][i] + '"></i>' + txt + '</span>').join('')}
+       <small>每列一个副本 · 按请求显示并发槽 · 点击模型池追踪任务</small></div>
+     <div id="moment"></div>`,
+      'dark stageBoard',
     ) +
-    pools() +
-    '</div></div>'
+    '<p class="caption">动画提前展示即将入池的请求。回流线路从上一次调用所在的模型池出发。副本过多时合并相邻列。</p>'
   );
 }
 function monitors() {
@@ -402,51 +429,67 @@ function monitors() {
       describe(run.config),
       `<select id="window" aria-label="统计窗口">${options({ 0: '完整窗口', 10: '末 10 秒', 30: '末 30 秒', 60: '末 60 秒' }, range)}</select><select id="focus" aria-label="模型池">${options({ all: '全部模型池', H: '大模型 H', M: '中模型 M', L: '小模型 L' }, focus)}</select>`,
     ) +
-    panel(
-      '<div class="between wrap"><h2>集群时间轴</h2><small>点击曲线或拖动时间轴，定位到对应的请求</small></div>' +
-        player() +
-        '<div id="moment" class="section"></div>',
-    ) +
-    '<div class="pair section">' +
-    [
-      ['并发槽占用率', 'load'],
-      ['排队调用数', 'queue'],
-      ['解码批量 · 按步加权', 'batch'],
-      ['输出 Token/s', 'output'],
-      ['预填充 Token/s', 'prefill'],
-      ['输入缓存命中率', 'cache'],
-    ]
-      .map(([n, f]) => panel(title(n) + byPool(f)))
-      .join('') +
-    panel(
-      title('对话流量 · 全集群') +
-        chart('io', [scalar('arrivals', '提交 / 秒', colors.M), scalar('completed', '完成 / 秒', colors.L)]),
-    ) +
-    panel(
-      title('每秒完成对话的平均耗时') +
-        chart('lat', [scalar('latency', '系统耗时', colors.H)], null, 2, ' s'),
-    ) +
-    panel(title('同批权重 · 全集群') + chart('alpha', [scalar('alpha', '每秒决策平均 α', colors.H)], 2, 2)) +
-    panel(
-      title('对话统计', '<small>完整提交窗口</small>') +
-        line('切换模型 / 重新生成', k.switches + ' / ' + k.retries) +
-        line('输入缓存命中率', pct(k.cache)) +
-        line('窗口结束时未完成', k.late + ' 段') +
-        line('模型调用', fmt(k.calls, 0) + ' 次') +
-        line('输出合计', fmt(k.tokens, 0) + ' tokens') +
-        line('未达质量门槛轮数', k.fallback),
-    ) +
+    '<div class="between monitorTools">' +
+    tabs('monitorTab', { load: '负载与排队', tokens: '吞吐与缓存', requests: '对话与调度' }, monitorTab) +
+    '<small>点击曲线定位时刻</small></div>' +
+    '<div class="pair monitorGrid">' +
+    (monitorTab !== 'requests'
+      ? (monitorTab === 'load'
+          ? [
+              ['并发槽占用率', 'load'],
+              ['排队调用数', 'queue'],
+              ['解码批量 · 按步加权', 'batch'],
+              ['入池调用 / 秒', 'incoming'],
+            ]
+          : [
+              ['输出 Token/s', 'output'],
+              ['预填充 Token/s', 'prefill'],
+              ['输入缓存命中率', 'cache'],
+              ['解码批量 · 按步加权', 'batch'],
+            ]
+        )
+          .map(([n, f]) => panel(title(n) + byPool(f)))
+          .join('')
+      : panel(
+          title('对话流量 · 全集群') +
+            chart('io', [
+              scalar('arrivals', '提交 / 秒', colors.M),
+              scalar('completed', '完成 / 秒', colors.L),
+            ]),
+        ) +
+        panel(
+          title('每秒完成对话的平均耗时') +
+            chart('lat', [scalar('latency', '系统耗时', colors.H)], null, 2, ' s'),
+        ) +
+        panel(
+          title('同批权重 · 全集群') + chart('alpha', [scalar('alpha', '每秒决策平均 α', colors.H)], 2, 2),
+        ) +
+        panel(
+          title('对话统计', '<small>完整提交窗口</small>') +
+            line('切换模型 / 重新生成', k.switches + ' / ' + k.retries) +
+            line('输入缓存命中率', pct(k.cache)) +
+            line('窗口结束时未完成', k.late + ' 段') +
+            line('模型调用', fmt(k.calls, 0) + ' 次') +
+            line('输出合计', fmt(k.tokens, 0) + ' tokens') +
+            line('未达质量门槛轮数', k.fallback),
+        )) +
     '</div>'
   );
 }
 function pause() {
   playing = false;
-  elapsed = 0;
+  if ($('toggle')) {
+    $('toggle').innerHTML = icon('play');
+    $('toggle').title = '播放';
+    $('toggle').setAttribute('aria-label', '播放');
+  }
 }
 function sync() {
   if (!run) return;
   if ($('toggle')) {
     $('toggle').innerHTML = icon(playing ? 'pause' : 'play');
+    $('toggle').setAttribute('aria-label', playing ? '暂停' : '播放');
+    $('toggle').title = playing ? '暂停' : '播放';
     $('clock').textContent = second + ' / ' + run.series.length + ' s';
     $('seek').value = second;
     $('speed').value = speed === 0.5 ? '.5' : speed;
@@ -468,21 +511,50 @@ function sync() {
         .map((x) => tile(...x))
         .join('') +
       '</div>';
-  if ($('live'))
-    $('live').textContent =
-      'α ' + fmt(s.alpha) + '　·　运行 ' + total(s, 'active') + '　·　排队 ' + total(s, 'queue');
+  if (page === 'home' && $('tasks') && $('tasks').dataset.at !== String(second)) {
+    drawTasks();
+    $('tasks').dataset.at = second;
+  }
+  if (page === 'trace' && $('tasks') && $('tasks').dataset.at !== String(second)) {
+    const info = $('main').querySelector('.heading button');
+    if (info && cursorOnly) info.lastChild.textContent = '第 ' + second + ' 秒在途 · 清除';
+    if (cursorOnly) {
+      offset = 0;
+      drawTasks();
+    }
+    $('tasks').dataset.at = second;
+  }
   if ($('network')) drawNetwork();
 }
 function drawNetwork() {
-  network($('network'), run, second - 1 + elapsed, colors, (m) => locate(m));
+  const data = network(
+    $('network'),
+    run,
+    Math.min(second + elapsed, run.series.length) - 0.00001,
+    routerName(run.config.router),
+    locate,
+    returnFlow,
+  );
+  if (data)
+    $('live').textContent =
+      'α ' + fmt(selected().alpha) + '　·　运行 ' + data.running + '　·　排队 ' + data.queued;
 }
 function loop(now) {
-  if (playing && run && $('seek') && !document.hidden && !document.querySelector('dialog[open]')) {
+  if (
+    playing &&
+    observing() &&
+    run &&
+    $('seek') &&
+    !document.hidden &&
+    !document.querySelector('dialog[open]')
+  ) {
     elapsed += Math.min(0.1, (now - frame) / 1000) * speed;
     if (elapsed >= 1) {
       elapsed %= 1;
-      if (second >= run.series.length) pause();
-      else second++;
+      if (second >= run.series.length) {
+        pause();
+        elapsed = 0.9999;
+      } else second++;
       sync();
     } else if ($('network')) drawNetwork();
   }
@@ -491,6 +563,7 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 function locate(m = focus) {
+  pause();
   focus = m;
   cursorOnly = true;
   offset = 0;
@@ -502,7 +575,7 @@ function locate(m = focus) {
 function listPanel(compact = false) {
   return panel(
     title(
-      compact ? '请求追踪' : '任务明细',
+      compact ? '最近完成的请求' : '任务明细',
       compact
         ? btn('all', '查看全部', 'chevronRight', 'link')
         : `<div class="row">
@@ -528,7 +601,7 @@ function taskRows() {
   }
   return run.tasks
     .filter((r) => {
-      if (f) return r[2] >= 0;
+      if (f) return r[3] >= 0 && r[3] <= second;
       if (visible ? !visible.has(r[0]) : r[2] < 0) return false;
       if (m !== 'all' && !r[8].includes(m)) return false;
       if (search && !(taskId(r[0]) + ' ' + r[1]).toLowerCase().includes(search.toLowerCase().trim()))
@@ -544,8 +617,8 @@ function taskRows() {
     })
     .sort(
       (a, b) =>
-        b[f || sort === 'last' ? 2 : sort === 'time' ? 4 : 5] -
-        a[f || sort === 'last' ? 2 : sort === 'time' ? 4 : 5],
+        b[f ? 3 : sort === 'last' ? 2 : sort === 'time' ? 4 : 5] -
+        a[f ? 3 : sort === 'last' ? 2 : sort === 'time' ? 4 : 5],
     );
 }
 function drawTasks() {
@@ -577,9 +650,7 @@ function traces() {
     heading(
       '请求追踪',
       '按整段对话查看每一轮预测、实际执行和最终结果。',
-      cursorOnly
-        ? btn('all', '第 ' + second + ' 秒在途 · 清除', 'x', 'pillBtn')
-        : btn('locate', '定位第 ' + second + ' 秒', 'scan'),
+      cursorOnly ? btn('all', '第 ' + second + ' 秒在途 · 清除', 'x', 'pillBtn') : '',
     ) +
     listPanel() +
     `<p class="caption">${cursorOnly ? '筛选该秒与排队或运行区间相交的任务，含预热带入。' : '展示提交窗口内的任务，含窗口结束后才完成的对话。'} 调用路径含重新生成。结果按末轮判定。</p>`
@@ -741,8 +812,7 @@ function statusPanel() {
           (c.flow === 'segments' ? sum(c.steps.map((s) => s.seconds)) : c.duration) + ' / ' + c.warmup + ' s',
         ) +
         '<div id="validation" class="caption">正在检查显存与参数…</div><div class="stack section">' +
-        btn('run', '运行仿真', 'play', 'primary w100') +
-        btn('save', '保存当前配置', 'bookmark', 'w100') +
+        btn('restoreSnapshot', '恢复上次运行配置', 'rotateCcw', 'w100') +
         '</div>',
     ) +
     panel(
@@ -766,7 +836,7 @@ function policy() {
   return (
     heading(
       '路由策略',
-      '配置预测来源、选模目标和各模型池的 GPU 配额。',
+      '选择路由器与决策目标，为模型池分配 GPU 和可用档位。',
       btn('loadPlan', '加载方案', 'files'),
     ) +
     '<div class="layout"><div class="stack">' +
@@ -775,11 +845,9 @@ function policy() {
         '<div class="fields">' +
         select('router', 'Router', routers) +
         select('method', '调度目标', meta.methods) +
-        field('target', '本轮预测答对率下限（%）', 0, 100) +
-        field('retry', '用户重新生成概率（%）', 0, 10) +
+        field('target', '答对率下限（%）', 0, 100) +
         '</div>' +
-        `<div class="row wrap section">${tick('calibrate', '独立校准')}${tick('historical', '采用 Router 历史中位耗时')}<small>默认 8 ms</small></div>
- <p class="caption">${meta.routers[c.router] ? esc(meta.routers[c.router].version) + ' · 427 轮真实预测 · 调用中位数 ' + fmt(meta.routers[c.router].ms, 0) + ' ms' : '模拟或导入的预测使用 8 ms。'}　${['strong', 'all10', 'rule'].includes(c.method) ? '固定与完全随机策略不强制筛选。' : '无合格档位时保留预测答对率最高的候选。'}</p>` +
+        `<div class="row wrap section">${tick('calibrate', '独立校准')}<small>${meta.routers[c.router] ? esc(meta.routers[c.router].version) + ' · 427 轮真实预测 · 调用中位数 ' + fmt(meta.routers[c.router].ms, 0) + ' ms' : '模拟或导入的预测使用 8 ms。'}　${['strong', 'all10', 'rule'].includes(c.method) ? '固定与完全随机策略不强制筛选。' : '无合格档位时保留预测答对率最高的候选。'}</small></div>` +
         (isCustom
           ? '<div class="section">' +
             btn('template', '下载 427 轮模板', 'download') +
@@ -797,7 +865,7 @@ function policy() {
           : ''),
     ) +
     panel(
-      title('GPU 分配', link('sim', c.total + ' 张 · 更改硬件', 'cpu')) +
+      title('GPU 分配', link('hardware', c.total + ' 张 · 更改硬件', 'cpu')) +
         '<div class="allocation">' +
         strip(c) +
         '</div><p class="caption">拖动滑块从其他池调拨，或直接输入三池卡数。分配 0 张可停用模型。</p>' +
@@ -839,45 +907,65 @@ function sim() {
         '</div><p class="caption">预热沿用首段流量。各段按顺序提交，切换阶段时保留队列和缓存。</p></div>'
       : '';
   return (
-    heading(
-      '仿真控制',
-      '配置独立运行的硬件环境和请求来源，所有推理在本机离线模拟。',
-      btn('loadPlan', '加载方案', 'files'),
-    ) +
+    heading('任务与流量', '设定任务来源、用户行为和到达节奏。', btn('loadPlan', '加载方案', 'files')) +
     '<div class="layout"><div class="stack">' +
     panel(
-      title('任务与流量') +
-        '<div class="fields">' +
-        select('source', '任务来源', { ConvFinQA: 'ConvFinQA · 120 段多轮财报', synthetic: '模拟金融对话' }) +
-        select('flow', '请求模式', flowNames) +
-        field('seed', '随机种子', 1, 999999) +
-        field('warmup', '预热（秒）', 0, 300) +
-        (c.flow !== 'segments' ? field('duration', '提交时长（秒）', 10, 300) : '') +
-        (c.flow === 'people'
-          ? field('people', '活跃用户数', 60, 5600) +
-            select('pace', '阅读与打字节奏', { normal: '常规阅读', fast: '快速浏览', careful: '仔细核对' })
-          : c.flow === 'steady'
-            ? field('rate', '每秒新对话', 0.1, 40, 0.1)
-            : c.flow === 'fixed'
-              ? field('parallel', '目标在途对话', 1, 2400)
-              : '') +
-        '</div>' +
-        stream +
-        '<div class="section"><h3>难度分布</h3><div class="triple">' +
-        ['简单', '中等', '困难'].map((l, i) => field('mix.' + i, l + ' %', 0, 100)).join('') +
-        '</div><p class="caption">合计 ' +
-        sum(c.mix) +
-        '% · ' +
-        (c.source === 'synthetic' ? '按轮采样，使用模拟路由器。' : '按整段对话难度抽样，保留原始追问关系。') +
-        '</p></div>' +
-        '<div class="triple section">' +
-        field('prompt', '输入 Token', 0, 16384) +
-        field('visible', '回答 Token', 0, 2048) +
-        field('thinking', '思考预算（%）', 0, 250) +
-        '</div><p class="caption">输入和回答填 0 时沿用题目和 W3 回答分布，非零时固定每轮长度。思考预算按档位缩放，0 表示不生成思考 Token。</p>' +
-        bands('inputBands', '输入') +
-        bands('answerBands', '回答'),
+      title('请求设置', tabs('simTab', { traffic: '流量与行为', length: 'Token 长度' }, simTab)) +
+        (simTab === 'traffic'
+          ? '<div class="fields">' +
+            select('source', '任务来源', {
+              ConvFinQA: 'ConvFinQA · 120 段多轮财报',
+              synthetic: '模拟金融对话',
+            }) +
+            select('flow', '请求模式', flowNames) +
+            field('seed', '随机种子', 1, 999999) +
+            field('warmup', '预热（秒）', 0, 300) +
+            field('retry', '用户重新生成概率（%）', 0, 10) +
+            (c.flow !== 'segments' ? field('duration', '提交时长（秒）', 10, 300) : '') +
+            (c.flow === 'people'
+              ? field('people', '活跃用户数', 60, 5600) +
+                select('pace', '阅读与打字节奏', {
+                  normal: '常规阅读',
+                  fast: '快速浏览',
+                  careful: '仔细核对',
+                })
+              : c.flow === 'steady'
+                ? field('rate', '每秒新对话', 0.1, 40, 0.1)
+                : c.flow === 'fixed'
+                  ? field('parallel', '目标在途对话', 1, 2400)
+                  : '') +
+            '</div>' +
+            '<div class="section row wrap">' +
+            tick('historical', '使用 Router 历史中位耗时') +
+            '<small>关闭时统一按 8 ms 估算</small></div>' +
+            stream +
+            '<div class="section"><h3>难度分布</h3><div class="triple">' +
+            ['简单', '中等', '困难'].map((l, i) => field('mix.' + i, l + ' %', 0, 100)).join('') +
+            '</div><p class="caption">合计 ' +
+            sum(c.mix) +
+            '% · ' +
+            (c.source === 'synthetic'
+              ? '按轮采样，使用模拟路由器。'
+              : '按整段对话难度抽样，保留原始追问关系。') +
+            '</p></div>'
+          : '<div class="triple section">' +
+            field('prompt', '输入 Token', 0, 16384) +
+            field('visible', '回答 Token', 0, 2048) +
+            field('thinking', '思考预算（%）', 0, 250) +
+            '</div><p class="caption">输入和回答填 0 时沿用题目和 W3 回答分布，非零时固定每轮长度。思考预算按档位缩放，0 表示不生成思考 Token。</p>' +
+            bands('inputBands', '输入') +
+            bands('answerBands', '回答')),
     ) +
+    '</div>' +
+    statusPanel() +
+    '</div>'
+  );
+}
+function hardware() {
+  const c = draft;
+  return (
+    heading('硬件与性能', '配置集群总容量、缓存与各模型的推理参数。', btn('loadPlan', '加载方案', 'files')) +
+    '<div class="layout"><div class="stack">' +
     panel(
       title('集群硬件', link('policy', '分配 GPU', 'slidersHorizontal')) +
         '<div class="fields">' +
@@ -900,7 +988,8 @@ function sim() {
           '</div>',
       ) +
         '<p class="caption">按每副本填写。Decode 默认按单序列速度缩放 W3 曲线，参考上下文为 2,048 Token。调整副本卡数后需重新核对吞吐。权重按卡数均分估算，沿用 W3 运行时预留和中模型主机卸载假设。</p>' +
-        keys
+        tabs('hw', { H: '大模型 H', M: '中模型 M', L: '小模型 L' }, hwModel) +
+        [hwModel]
           .map((m) => {
             const p = c.pools[m],
               k = 'pools.' + m + '.';
@@ -1117,6 +1206,7 @@ function gridPanel() {
 }
 async function example() {
   if (busy) return;
+  pause();
   busy = true;
   chrome();
   notify('正在复现两次配卡实验，种子 301…');
@@ -1135,6 +1225,7 @@ async function example() {
     await loadRun(b.id);
     remember();
     draft = copy(c);
+    compareTab = 'pairs';
     nav('compare');
     notify('两组已完成，输入指纹已核对');
   } finally {
@@ -1143,6 +1234,9 @@ async function example() {
   }
 }
 function compare() {
+  const controls = tabs('compareTab', { pairs: 'A/B 方案', grid: '配卡与性能' }, compareTab);
+  if (compareTab === 'grid')
+    return heading('方案对比', '相同流量下的策略与配卡实验。', controls) + gridPanel();
   const cards = [A, B]
     .map((r, i) => {
       const id = i ? 'B' : 'A',
@@ -1160,7 +1254,7 @@ function compare() {
               line('任务流', flowNames[r.config.flow] + ' · ' + r.kpi.n + ' 段') +
               line('输入指纹', '<span class="mono">' + r.stream.slice(0, 12) + '</span>') +
               btn('reuse', '载入设置并修改', 'slidersHorizontal', 'link', r.id)
-            : '<p class="caption">先设 A 组，再修改设置并点击下方按钮运行 B 组。</p>'),
+            : '<p class="caption">先设 A 组，再修改配置并运行 B 组。</p>'),
       );
     })
     .join('');
@@ -1168,7 +1262,7 @@ function compare() {
     heading(
       '方案对比',
       '比较已完成的实验。配对检查会核对对话 ID、提交时间、种子和输入设置。',
-      btn('paired', '用当前草稿运行 B 组', 'play', 'primary'),
+      controls + btn('paired', '运行 B 组', 'zap', 'primary'),
     ) +
     '<div class="pair">' +
     cards +
@@ -1279,7 +1373,8 @@ const lab = createLab({
     await api('check', c);
     remember();
     draft = c;
-    nav('sim');
+    hwModel = pool;
+    nav('hardware');
     notify('性能曲线已载入草稿，运行仿真后生效');
   },
 });
@@ -1287,13 +1382,15 @@ function render() {
   page = location.hash.slice(1);
   if (!Object.hasOwn(pages, page)) page = 'home';
   if (!meta) return;
+  $('main').dataset.page = page;
   chartStore.clear();
   chrome();
   if (page === 'lab') {
     lab.mount($('main'));
     return;
   }
-  if (!run && !['policy', 'sim', 'history'].includes(page)) return;
+  if (!run && !['policy', 'sim', 'hardware', 'history'].includes(page)) return;
+  const scrollState = $$('.layout > .stack').map((x) => x.scrollTop);
   const fn = {
     home,
     play: playView,
@@ -1301,16 +1398,18 @@ function render() {
     trace: traces,
     policy,
     sim,
-    compare: () => compare() + gridPanel(),
+    hardware,
+    compare,
     history: audit,
   };
   $('main').innerHTML = fn[page]();
-  if (run && changed() && !['sim', 'policy', 'history'].includes(page))
+  $$('.layout > .stack').forEach((x, i) => (x.scrollTop = scrollState[i] || 0));
+  if (run && changed() && !['sim', 'hardware', 'policy', 'history'].includes(page))
     $('main').insertAdjacentHTML(
       'afterbegin',
       '<div class="banner warn">当前显示已运行的快照。新设置将在点击「运行仿真」后生效。</div>',
     );
-  if (page === 'sim') {
+  if (page === 'sim' && simTab === 'length') {
     for (const [key, field] of [
       ['inputBands', 'prompt'],
       ['answerBands', 'visible'],
@@ -1318,7 +1417,7 @@ function render() {
       document.querySelector('[data-key="' + field + '"]').disabled = !!draft[key].length;
     }
   }
-  drawTasks();
+  if (page === 'trace' && !cursorOnly) drawTasks();
   sync();
   validate();
 }
@@ -1395,6 +1494,16 @@ function pin(id, k) {
   } else {
     B = r;
     store(k, B);
+  }
+  if (page === 'home') {
+    if (k === 'B') {
+      compareTab = 'pairs';
+      nav('compare');
+      return;
+    }
+    render();
+    notify('已设为 A 组，运行另一套配置后可设为 B 组');
+    return;
   }
   if (page === 'compare') render();
   else notify('已设为 ' + k + ' 组，可在「方案对比」查看');
@@ -1530,6 +1639,7 @@ function change(e) {
   if (el.id === 'seek') {
     pause();
     second = +v;
+    elapsed = 0;
     sync();
   }
   if (el.id === 'speed') speed = +v;
@@ -1552,6 +1662,7 @@ document.addEventListener('input', (e) => {
   if (t.id === 'seek') {
     pause();
     second = +t.value;
+    elapsed = 0;
     sync();
   }
   if (t.type === 'range' && t.dataset.alloc)
@@ -1579,6 +1690,10 @@ document.addEventListener('click', async (e) => {
         document.body.classList.remove('menu');
         $('mask').hidden = true;
         break;
+      case 'compareTab':
+        compareTab = v;
+        render();
+        break;
       case 'gridRate':
         gridRate = v;
         render();
@@ -1604,6 +1719,14 @@ document.addEventListener('click', async (e) => {
         break;
       case 'save':
         save();
+        break;
+      case 'restoreSnapshot':
+        if (run) {
+          remember();
+          draft = copy(run.config);
+          render();
+          notify('已恢复上次运行配置');
+        } else notify('尚无运行记录');
         break;
       case 'loadPlan':
         openPlans();
@@ -1695,9 +1818,28 @@ document.addEventListener('click', async (e) => {
         search = '';
         nav('trace');
         break;
+      case 'monitorTab':
+        monitorTab = v;
+        render();
+        break;
+      case 'simTab':
+        simTab = v;
+        render();
+        break;
+      case 'hw':
+        hwModel = v;
+        render();
+        break;
+      case 'returns':
+        returnFlow = !returnFlow;
+        render();
+        break;
       case 'play':
         playing = !playing;
-        if (playing && second === run.series.length) second = 1;
+        if (playing && second === run.series.length) {
+          second = 1;
+          elapsed = 0;
+        }
         sync();
         break;
       case 'inspect':
@@ -1753,7 +1895,7 @@ document.addEventListener('click', async (e) => {
         $('modal').close();
         remember();
         draft = copy((k === 'use' ? plans[+v] : record(v)).config);
-        nav(page === 'sim' ? 'sim' : 'policy');
+        nav(['sim', 'hardware'].includes(page) ? page : 'policy');
         break;
       case 'delete':
         if (confirm('删除该保存方案？')) {
@@ -1818,16 +1960,28 @@ document.addEventListener('click', async (e) => {
   }
 });
 window.onhashchange = () => {
-  if (!run && !busy && meta && !['#lab', '#sim', '#history', '#policy'].includes(location.hash)) {
+  if (
+    !run &&
+    !busy &&
+    meta &&
+    !['#lab', '#sim', '#hardware', '#history', '#policy'].includes(location.hash)
+  ) {
     simulate();
   }
-  pause();
+  if (!sections['观测平台'].includes(location.hash.slice(1))) pause();
   if (location.hash !== '#trace' && location.hash !== '#monitor') focus = 'all';
   document.body.classList.remove('menu');
   $('mask').hidden = true;
-  scrollTo(0, 0);
+  $('main').scrollTop = 0;
+  $$('.layout > .stack').forEach((x) => (x.scrollTop = 0));
   render();
 };
+// Chart dimensions also change when navigation wraps or a draft warning appears.
+const chartResize = new ResizeObserver(() => {
+  redraw();
+  if ($('network')) drawNetwork();
+});
+chartResize.observe($('main'));
 window.onresize = () => {
   redraw();
   if ($('network')) drawNetwork();
