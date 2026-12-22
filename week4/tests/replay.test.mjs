@@ -51,7 +51,8 @@ test('return rails connect to the source label on mobile and desktop', () => {
 test('live chart window scrolls continuously and never selects an upcoming sample', () => {
   assert.deepEqual(liveWindow(60, 19.5, 15), { end: 19.5, left: 4.5, first: 4, last: 18, width: 15 });
   assert.deepEqual(liveWindow(60, 20, 15), { end: 20, left: 5, first: 5, last: 19, width: 15 });
-  for (const span of [10, 15, 30, 60]) {
+  assert.deepEqual(liveWindow(60, 55, 40), { end: 55, left: 15, first: 15, last: 54, width: 40 });
+  for (const span of [10, 15, 30, 40, 60]) {
     for (let now = 1; now < 61; now += 0.25) {
       const w = liveWindow(60, now, span);
       assert.ok(w.last + 1 <= now && w.first >= 0 && w.last < 60 && w.last >= w.first);

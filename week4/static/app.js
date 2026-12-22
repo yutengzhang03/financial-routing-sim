@@ -50,6 +50,7 @@ const sections = {
   实验管理: ['compare', 'history', 'lab'],
 };
 const observing = () => sections['观测平台'].includes(page);
+const LOAD_WINDOW = 40;
 let compareTab = 'pairs',
   monitorTab = 'load',
   simTab = 'traffic',
@@ -75,7 +76,7 @@ let meta,
   offset = 0,
   filter = 'all',
   cursorOnly = false,
-  range = 15,
+  range = LOAD_WINDOW,
   summaryMode = false,
   trace,
   turn = 0,
@@ -217,10 +218,10 @@ function addLog(m) {
 async function loadRun(id) {
   const res = await api('run/' + id);
   run = { id, ...res };
-  range = 15;
+  range = LOAD_WINDOW;
   summaryMode = false;
   elapsed = 0;
-  second = Math.min(15, Math.max(1, Math.floor(run.series.length / 2)));
+  second = Math.min(LOAD_WINDOW, Math.max(1, Math.floor((run.series.length * 2) / 3)));
   playing = true;
   focus = 'all';
   search = '';
@@ -265,7 +266,8 @@ const load = (s, m) => (cap(m) ? (s[m].active / cap(m)) * 100 : 0);
 const total = (s, f) => sum(keys.map((m) => s[m][f]));
 const chartStore = new Map();
 function chart(id, lines, max = null, digits = 0, unit = '') {
-  chartStore.set(id, { lines, max, digits, unit, span: page === 'monitor' ? range : 15 });
+  const span = page === 'monitor' ? range : page === 'home' ? LOAD_WINDOW : 15;
+  chartStore.set(id, { lines, max, digits, unit, span });
   return `<div class="legend">${lines.map((l) => `<span><i class="dot" style="background:${l.color}"></i>${l.name}</span>`).join('')}</div><div class="chart"><canvas id="${id}" aria-label="${lines.map((l) => l.name).join(' / ')}"></canvas><div class="tip" hidden></div></div>`;
 }
 function redraw() {
@@ -480,7 +482,7 @@ function home() {
     (summaryMode
       ? '全程指标按窗口内新提交的对话追踪至完成，包含当前时刻之后的结果。'
       : '近 15 秒统计已完成对话，包含预热阶段提交的对话。') +
-    '负载趋势显示最近 15 秒，悬停查看数值，点击定位请求时刻。</p>'
+    `负载趋势显示最近 ${LOAD_WINDOW} 秒，悬停查看数值，点击定位请求时刻。</p>`
   );
 }
 function playView() {
@@ -531,7 +533,7 @@ function monitors() {
     heading(
       '性能监控',
       describe(run.config),
-      `<select id="window" aria-label="统计窗口">${options({ 10: '近 10 秒', 15: '近 15 秒', 30: '近 30 秒', 60: '近 60 秒' }, range)}</select><select id="focus" aria-label="模型池">${options({ all: '全部模型池', H: '大模型 H', M: '中模型 M', L: '小模型 L' }, focus)}</select>`,
+      `<select id="window" aria-label="统计窗口">${options({ 10: '近 10 秒', 15: '近 15 秒', 30: '近 30 秒', [LOAD_WINDOW]: '近 40 秒', 60: '近 60 秒' }, range)}</select><select id="focus" aria-label="模型池">${options({ all: '全部模型池', H: '大模型 H', M: '中模型 M', L: '小模型 L' }, focus)}</select>`,
     ) +
     '<div class="between monitorTools">' +
     tabs('monitorTab', { load: '负载与排队', tokens: '吞吐与缓存', requests: '对话与调度' }, monitorTab) +

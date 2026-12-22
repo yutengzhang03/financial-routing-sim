@@ -58,7 +58,7 @@ export function plot(el, spec, now, pick) {
     g.fillText(v.toLocaleString('en-US') + (unit === '%' ? '%' : ''), left - 9, y(v) + 4);
   }
   g.textAlign = 'center';
-  const interval = Math.max(1, Math.ceil(width / (w < 400 ? 4 : 6)));
+  const interval = width === 40 ? (ww >= 440 ? 5 : 10) : Math.max(1, Math.ceil(width / (w < 400 ? 4 : 6)));
   for (let t = Math.ceil(from / interval) * interval; t <= end; t += interval) {
     g.fillText(t + 's', x(t - 1), h - 6);
   }
