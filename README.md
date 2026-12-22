@@ -24,7 +24,7 @@ python3 -m week4
 
 | 任务 | 控制台入口 | 说明与示例 |
 |---|---|---|
-| 查看集群状态与动态分流 | [集群概览](http://127.0.0.1:8956/#home) · [调度回放](http://127.0.0.1:8956/#play) | [使用说明](week4/README.md) · [回放预览](week4/preview/flow.png) |
+| 查看集群状态与动态分流 | [集群概览](http://127.0.0.1:8956/#home) · [调度实况](http://127.0.0.1:8956/#play) | [使用说明](week4/README.md) · [实况预览](week4/preview/flow.png) |
 | 调整 Router、质量门槛、思考档位与 GPU 配额 | [路由策略](http://127.0.0.1:8956/#policy) | [示例方案](week4/examples/) · [动态权重公式](week3/alpha/README.md) |
 | 设置设备、吞吐、任务长度与峰谷流量 | [任务与流量](http://127.0.0.1:8956/#sim) · [硬件与性能](http://127.0.0.1:8956/#hardware) | [流量设计](docs/W4_TRAFFIC.md) · [性能曲线示例](week4/examples/h100-curve-example.json) |
 | 从延迟峰值追查单轮决策 | [性能监控](http://127.0.0.1:8956/#monitor) · [请求追踪](http://127.0.0.1:8956/#trace) | [候选评分与耗时分解](week4/preview/details.png) |

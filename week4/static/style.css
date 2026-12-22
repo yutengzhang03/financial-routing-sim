@@ -2993,3 +2993,78 @@ main[data-page='compare'] .tablePanel td {
 .gauge {
   flex-shrink: 0;
 }
+#transport {
+  max-width: 385px;
+}
+#transport .player {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  white-space: nowrap;
+}
+#transport #clock {
+  width: 42px;
+  color: #283c59;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+}
+#transport .streamStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #5c6c82;
+  font-weight: 600;
+  padding-left: 4px;
+}
+.streamStatus::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: #93a3ba;
+  border-radius: 50%;
+}
+#transport .streamStatus.active {
+  color: #00816e;
+}
+.streamStatus.active::before {
+  background: #0abb9b;
+  box-shadow: 0 0 0 4px #0abb9b19;
+}
+#transport #toggle {
+  background: transparent;
+  color: var(--main);
+  border-radius: 6px;
+}
+#transport .restart {
+  height: 28px;
+  padding: 4px;
+}
+#transport #toggle:hover,
+#transport .restart:hover {
+  background: #e8edfa;
+}
+#transport .player [data-act='locate'] {
+  margin-left: 0;
+}
+#transport .player #speed {
+  width: 57px;
+}
+.tip {
+  white-space: nowrap;
+}
+@media (max-width: 1150px) {
+  #transport .player {
+    gap: 4px;
+  }
+  #transport .player [data-act='locate'] {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 740px) {
+  #transport {
+    max-width: none;
+  }
+}

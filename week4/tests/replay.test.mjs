@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { packetsFor, phase, geometry } from '../static/charts.js';
+import { packetsFor, phase, geometry, plot, liveWindow } from '../static/charts.js';
 
 test('recover the previous pool across interleaved requests, including H (index zero)', () => {
   const run = {
@@ -45,5 +45,53 @@ test('return rails connect to the source label on mobile and desktop', () => {
       assert.deepEqual(t.sample(0), [745, 80]);
       assert.deepEqual(t.sample(t.length), [rail.end, [60, 140, 200, 260][i]]);
     }
+  }
+});
+
+test('live chart window scrolls continuously and never selects an upcoming sample', () => {
+  assert.deepEqual(liveWindow(60, 19.5, 15), { end: 19.5, left: 4.5, first: 4, last: 18, width: 15 });
+  assert.deepEqual(liveWindow(60, 20, 15), { end: 20, left: 5, first: 5, last: 19, width: 15 });
+  for (const span of [10, 15, 30, 60]) {
+    for (let now = 1; now < 61; now += 0.25) {
+      const w = liveWindow(60, now, span);
+      assert.ok(w.last + 1 <= now && w.first >= 0 && w.last < 60 && w.last >= w.first);
+      assert.ok(w.width <= span && w.width > 0);
+    }
+  }
+});
+test('hover is the only source of a cursor, and the tooltip excludes future values', () => {
+  const oldWindow = globalThis.window;
+  globalThis.window = { devicePixelRatio: 1 };
+  try {
+    const dashes = [];
+    const ctx = new Proxy(
+      { setLineDash: (xs) => dashes.push(...xs), createLinearGradient: () => ({ addColorStop() {} }) },
+      {
+        get: (o, k) => o[k] ?? (() => {}),
+      },
+    );
+    const tip = { dataset: {}, style: {}, offsetWidth: 100 };
+    const canvas = { getContext: () => ctx, clientWidth: 440, clientHeight: 200, nextElementSibling: tip };
+    let clicked;
+    const spec = {
+      lines: [{ name: 'Pool', color: '#ffaaee', data: [11, 22, 9999] }],
+      span: 15,
+      digits: 0,
+      unit: '%',
+    };
+    plot(canvas, spec, 2.5, (t) => (clicked = t));
+    assert.equal(tip.hidden, true);
+    assert.equal(dashes.length, 0);
+    canvas.onpointermove({ offsetX: 414, offsetY: 51 });
+    assert.match(tip.innerHTML, /22%/);
+    assert.doesNotMatch(tip.innerHTML, /9999/);
+    assert.ok(dashes.length > 0);
+    canvas.onclick({ offsetX: 414 });
+    assert.equal(clicked, 2);
+    canvas.onpointerleave();
+    assert.equal(tip.hidden, true);
+  } finally {
+    if (oldWindow === undefined) delete globalThis.window;
+    else globalThis.window = oldWindow;
   }
 });

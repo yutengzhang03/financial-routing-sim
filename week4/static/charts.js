@@ -2,6 +2,7 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 export function spark(ys, color) {
   const step = Math.max(1, Math.floor(ys.length / 36)),
     x = ys.filter((_, i) => i % step === 0);
+  if (x.length < 2) return '';
   const min = Math.min(...x),
     max = Math.max(...x),
     pts = x.map((v, i) => [(i * 110) / (x.length - 1), 32 - ((v - min) / (max - min || 1)) * 26]);
@@ -21,16 +22,27 @@ function surface(el) {
   g.clearRect(0, 0, w, h);
   return [g, w, h];
 }
-export function plot(el, { lines, max, digits, unit }, second, pick) {
-  const [g, w, h] = surface(el),
-    n = lines[0].data.length,
-    start = lines[0].start || 1;
-  const left = unit.includes('tok') ? 50 : 38,
+// Samples are indexed by the second they finish. Never include later samples,
+// even in axis bounds or hit testing. The right edge moves between arrivals.
+export function liveWindow(length, now, span) {
+  const end = Math.min(length, Math.max(1, now)),
+    last = Math.floor(end) - 1;
+  const left = Math.max(0, end - span);
+  return { end, left, last, first: Math.floor(left), width: Math.max(1, end - left) };
+}
+export function plot(el, spec, now, pick) {
+  const { lines, max, digits, unit, span } = spec;
+  const [g, w, h] = surface(el);
+  if (w < 85 || h < 50) return;
+  const { end, left: from, last, first, width } = liveWindow(lines[0].data.length, now, span);
+  const left = unit.includes('tok') ? 56 : 38,
     top = 13,
-    ww = w - left - 17,
+    ww = w - left - 19,
     hh = h - 42;
-  const bound = max || Math.max(4, Math.ceil((Math.max(...lines.flatMap((l) => l.data)) * 1.04) / 4) * 4);
-  const x = (i) => left + (i * ww) / Math.max(1, n - 1),
+  const bound =
+    max ||
+    Math.max(4, Math.ceil((Math.max(...lines.flatMap((l) => l.data.slice(first, last + 1))) * 1.04) / 4) * 4);
+  const x = (i) => left + (ww * (i + 1 - from)) / width,
     y = (v) => top + hh * (1 - v / bound);
   g.font = '11px -apple-system, sans-serif';
   g.fillStyle = '#8090a5';
@@ -46,11 +58,14 @@ export function plot(el, { lines, max, digits, unit }, second, pick) {
     g.fillText(v.toLocaleString('en-US') + (unit === '%' ? '%' : ''), left - 9, y(v) + 4);
   }
   g.textAlign = 'center';
-  const ticks = Math.min(n - 1, w < 400 ? 4 : 6);
-  for (let j = 0; j <= ticks; j++) {
-    let i = Math.round(((n - 1) * j) / (ticks || 1));
-    g.fillText(i + start + 's', x(i), h - 6);
+  const interval = Math.max(1, Math.ceil(width / (w < 400 ? 4 : 6)));
+  for (let t = Math.ceil(from / interval) * interval; t <= end; t += interval) {
+    g.fillText(t + 's', x(t - 1), h - 6);
   }
+  g.save();
+  g.beginPath();
+  g.rect(left, 0, ww + 6, h);
+  g.clip();
   for (const l of lines) {
     let points = [];
     function draw() {
@@ -82,53 +97,78 @@ export function plot(el, { lines, max, digits, unit }, second, pick) {
       }
       points = [];
     }
-    l.data.forEach((v, i) => {
-      if (v == null) draw();
-      else points.push([x(i), y(v)]);
-    });
+    for (let i = Math.max(0, first - 1); i <= last; i++) {
+      if (l.data[i] == null) draw();
+      else points.push([x(i), y(l.data[i])]);
+    }
+    // Hold the most recent observation until the next whole-second sample.
+    if (points.length && end > last + 1) points.push([left + ww, y(l.data[last])]);
     draw();
+    if (l.data[last] != null) {
+      g.beginPath();
+      g.arc(left + ww, y(l.data[last]), 3, 0, Math.PI * 2);
+      g.fillStyle = l.color;
+      g.fill();
+      g.strokeStyle = 'white';
+      g.lineWidth = 1;
+      g.stroke();
+    }
   }
-  const ix = second - start;
-  if (ix >= 0 && ix < n) {
+  g.restore();
+  const tip = el.nextElementSibling;
+  const index = (px) => Math.min(last, Math.max(first, Math.round(from + ((px - left) * width) / ww) - 1));
+  const px = spec.pointer;
+  if (px != null && px >= left && px <= left + ww) {
+    const ix = index(px),
+      at = x(ix);
     g.beginPath();
     g.setLineDash([4, 4]);
     g.lineWidth = 1;
     g.strokeStyle = '#8b9cb5';
-    g.moveTo(x(ix), top);
-    g.lineTo(x(ix), y(0));
+    g.moveTo(at, top);
+    g.lineTo(at, y(0));
     g.stroke();
     g.setLineDash([]);
     for (const l of lines) {
       if (l.data[ix] == null) continue;
       g.beginPath();
-      g.arc(x(ix), y(l.data[ix]), 4.2, 0, Math.PI * 2);
+      g.arc(at, y(l.data[ix]), 4.2, 0, Math.PI * 2);
       g.fillStyle = l.color;
       g.fill();
       g.strokeStyle = 'white';
       g.lineWidth = 1.7;
       g.stroke();
     }
-  }
-  const index = (e) => Math.min(n - 1, Math.max(0, Math.round(((e.offsetX - left) / ww) * (n - 1))));
-  const tip = el.nextElementSibling;
-  el.onpointermove = (e) => {
-    let i = index(e);
     tip.hidden = false;
-    tip.innerHTML =
-      '<b>第 ' +
-      (start + i) +
-      ' 秒</b>' +
-      lines
-        .map(
-          (l) =>
-            `<div><i class="dot" style="background:${l.color}"></i> ${l.name}　${l.data[i] == null ? '—' : l.data[i].toFixed(digits) + unit}</div>`,
-        )
-        .join('');
-    tip.style.top = '6px';
-    tip.style.left = Math.max(0, Math.min(w - tip.offsetWidth, x(i) + 11)) + 'px';
+    if (tip.dataset.ix !== String(ix)) {
+      tip.dataset.ix = ix;
+      tip.innerHTML =
+        '<b>第 ' +
+        (ix + 1) +
+        ' 秒</b>' +
+        lines
+          .map(
+            (l) =>
+              `<div><i class="dot" style="background:${l.color}"></i> ${l.name}　${l.data[ix] == null ? '—' : l.data[ix].toFixed(digits) + unit}</div>`,
+          )
+          .join('');
+    }
+    tip.style.top = '4px';
+    tip.style.left = Math.max(0, at + tip.offsetWidth + 12 > w ? at - tip.offsetWidth - 11 : at + 11) + 'px';
+  } else tip.hidden = true;
+  el.onpointermove = (e) => {
+    spec.pointer = e.offsetY >= top - 6 && e.offsetY <= top + hh + 5 ? e.offsetX : null;
+    plot(el, spec, now, pick);
   };
-  el.onpointerleave = () => (tip.hidden = true);
-  el.onclick = (e) => pick(index(e) + start);
+  el.onpointerleave = el.onpointercancel = () => {
+    spec.pointer = null;
+    plot(el, spec, now, pick);
+  };
+  el.onclick = (e) => {
+    if (e.offsetX < left || e.offsetX > left + ww) return;
+    spec.pointer = null;
+    pick(index(e.offsetX) + 1);
+  };
 }
 // W3 return-rail geometry and cadence. The W4 trace is decoded once per run.
 // Both layers end exactly at admission. The schematic lead time never enters metrics.

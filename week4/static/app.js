@@ -33,7 +33,7 @@ const copy = structuredClone,
   flowNames = { segments: '分时流量', steady: '持续请求', fixed: '固定并发', people: '用户交互' };
 const pages = {
   home: ['layoutDashboard', '集群概览'],
-  play: ['workflow', '调度回放'],
+  play: ['workflow', '调度实况'],
   monitor: ['activity', '性能监控'],
   trace: ['listTree', '请求追踪'],
   policy: ['gitFork', '路由策略'],
@@ -75,7 +75,8 @@ let meta,
   offset = 0,
   filter = 'all',
   cursorOnly = false,
-  range = 0,
+  range = 15,
+  summaryMode = false,
   trace,
   turn = 0,
   traceToken = 0,
@@ -216,10 +217,11 @@ function addLog(m) {
 async function loadRun(id) {
   const res = await api('run/' + id);
   run = { id, ...res };
-  range = 0;
+  range = 15;
+  summaryMode = false;
   elapsed = 0;
-  second = Math.max(1, Math.round(run.series.length * 0.24));
-  playing = false;
+  second = Math.min(15, Math.max(1, Math.floor(run.series.length / 2)));
+  playing = true;
   focus = 'all';
   search = '';
   sort = 'last';
@@ -233,7 +235,7 @@ async function simulate(compare = false) {
   busy = true;
   chrome();
   const c = copy(draft);
-  if (run) notify('正在生成回放，当前仍显示上次结果');
+  if (run) notify('正在计算仿真，当前仍显示上次结果');
   try {
     const m = await api('run', c);
     addLog(m);
@@ -263,13 +265,13 @@ const load = (s, m) => (cap(m) ? (s[m].active / cap(m)) * 100 : 0);
 const total = (s, f) => sum(keys.map((m) => s[m][f]));
 const chartStore = new Map();
 function chart(id, lines, max = null, digits = 0, unit = '') {
-  chartStore.set(id, { lines, max, digits, unit });
+  chartStore.set(id, { lines, max, digits, unit, span: page === 'monitor' ? range : 15 });
   return `<div class="legend">${lines.map((l) => `<span><i class="dot" style="background:${l.color}"></i>${l.name}</span>`).join('')}</div><div class="chart"><canvas id="${id}" aria-label="${lines.map((l) => l.name).join(' / ')}"></canvas><div class="tip" hidden></div></div>`;
 }
 function redraw() {
   chartStore.forEach((spec, id) => {
     if (!$(id)) return;
-    plot($(id), spec, second, (t) => {
+    plot($(id), spec, second + elapsed, (t) => {
       second = t;
       elapsed = 0;
       pause();
@@ -287,7 +289,7 @@ function byPool(field) {
     cache: '缓存命中率',
     prefill: '预填充吞吐',
   };
-  const series = run.series.slice(page === 'monitor' && range ? -range : 0);
+  const series = run.series;
   const lines = keys
     .filter((m) => focus === 'all' || focus === m)
     .map((m) => ({
@@ -300,7 +302,6 @@ function byPool(field) {
             ? (s[m].hit * 100) / Math.max(1, s[m].prompt)
             : s[m][field],
       ),
-      start: series[0].t,
     }));
   return chart(
     'trend' + field,
@@ -312,7 +313,7 @@ function byPool(field) {
 }
 const sk = (label, v, unit, extra, ic, col, ys) =>
   `<div class="kpi" style="--tone:${col}"><div class="row">${icon(ic, 17)}${label}</div><div class="big">${v}<small>${unit}</small></div>${spark(ys, col)}<small>${extra}</small></div>`;
-function kpis() {
+function summaryKpis() {
   const k = run.kpi,
     s = run.series;
   const metrics = s.map(() => [[], [], []]);
@@ -327,7 +328,6 @@ function kpis() {
   const trend = (i) =>
     metrics.map((_, n) => mean(metrics.slice(Math.max(n - 4, 0), n + 1).flatMap((r) => r[i])));
   return (
-    '<div class="kpis">' +
     sk('平均完成时间', fmt(k.time), 's', 'P95　' + fmt(k.p95) + ' s', 'clock3', '#5855dc', trend(0)) +
     sk(
       '模拟准确率',
@@ -355,14 +355,64 @@ function kpis() {
       'zap',
       '#218ce7',
       s.map((x) => total(x, 'output')),
+    )
+  );
+}
+function liveKpis() {
+  const since = Math.max(0, second - 15),
+    s = run.series.slice(since, second);
+  const rows = run.tasks.filter((r) => r[3] >= since && r[3] < second);
+  const buckets = s.map(() => []);
+  for (const r of rows) buckets[Math.floor(r[3]) - since].push(r);
+  const trend = (k) =>
+    buckets.map((_, i) =>
+      mean(
+        buckets
+          .slice(Math.max(i - 4, 0), i + 1)
+          .flat()
+          .map((r) => r[k]),
+      ),
+    );
+  const avg = (k, scale = 1) => (rows.length ? mean(rows.map((r) => r[k])) * scale : null);
+  const p95 = rows.map((r) => r[4]).sort((a, b) => a - b)[Math.ceil(rows.length * 0.95) - 1];
+  const rates = s.map((v) => total(v, 'output'));
+  return (
+    sk('平均完成时间', fmt(avg(4)), 's', 'P95　' + fmt(p95) + ' s', 'clock3', '#5855dc', trend(4)) +
+    sk(
+      '模拟准确率',
+      fmt(avg(6, 100), 1),
+      '%',
+      '完成 ' + fmt(rows.length, 0) + ' 段对话',
+      'target',
+      '#009e87',
+      trend(6),
     ) +
-    '</div>'
+    sk(
+      '平均排队时间',
+      fmt(avg(5), 3),
+      's',
+      '当前排队　' + total(selected(), 'queue') + ' 次',
+      'hourglass',
+      '#d68e29',
+      trend(5),
+    ) +
+    sk(
+      '生成吞吐',
+      fmt(mean(rates), 0),
+      'tok/s',
+      '完成 ' + fmt(rows.length / s.length, 1) + ' 段 / 秒',
+      'zap',
+      '#218ce7',
+      rates,
+    )
   );
 }
 function player() {
-  return `<div class="player"><button class="plain" data-act="play" id="toggle" aria-label="播放或暂停">${icon('play')}</button>
- <span id="clock" class="mono"></span><input id="seek" type="range" min="1" max="${run.series.length}" value="${second}" aria-label="回放时刻">
- <select id="speed" aria-label="回放倍速">${options({ '.5': '0.5×', 1: '1×', 2: '2×', 4: '4×' }, speed === 0.5 ? '.5' : speed)}</select>
+  return `<div class="player"><span class="streamStatus" id="streamStatus"></span>
+ <span id="clock" class="mono"></span>
+ <button class="plain" data-act="play" id="toggle"></button>
+ <button class="plain restart" data-act="restart" title="从第 1 秒开始" aria-label="从第 1 秒开始">${icon('rotateCcw', 15)}</button>
+ <select id="speed" aria-label="仿真倍速">${options({ '.5': '0.5×', 1: '1×', 2: '2×', 4: '4×' }, speed === 0.5 ? '.5' : speed)}</select>
  ${btn('locate', '定位请求', 'scan', 'plain')}</div>`;
 }
 function pools() {
@@ -409,13 +459,15 @@ function home() {
     heading(
       '集群概览',
       describe(c),
-      '<span class="pill"><i class="dot"></i>仿真完成</span>' +
+      tabs('statMode', { live: '近 15 秒', full: '全程结果' }, summaryMode ? 'full' : 'live') +
         (A
           ? btn('pinB', '设为 B 组', 'gitCompareArrows', '', run.id) +
             btn('pin', A.id === run.id ? '已设为 A 组' : '重设 A 组', '', 'plain', run.id)
           : btn('pin', '设为 A 组', 'gitCompareArrows', '', run.id)),
     ) +
-    kpis() +
+    '<div class="kpis" id="homeKpis">' +
+    (summaryMode ? summaryKpis() : '') +
+    '</div>' +
     '<div class="grid">' +
     panel(
       title('负载趋势', tabs('metric', { load: '并发占用', queue: '排队', output: '吞吐' }, metric)) +
@@ -424,13 +476,17 @@ function home() {
     pools() +
     '</div>' +
     listPanel(true) +
-    '<p class="caption">准确率与耗时按提交窗口内新对话追踪至完成，用户读写时间单列。吞吐按窗口内执行量统计。负载为并发槽占用率。</p>'
+    '<p class="caption">' +
+    (summaryMode
+      ? '全程指标按窗口内新提交的对话追踪至完成，包含当前时刻之后的结果。'
+      : '近 15 秒统计已完成对话，包含预热阶段提交的对话。') +
+    '负载趋势显示最近 15 秒，悬停查看数值，点击定位请求时刻。</p>'
   );
 }
 function playView() {
   return (
     heading(
-      '调度回放',
+      '调度实况',
       describe(run.config),
       btn('returns', returnFlow ? '回流线路已开' : '回流线路已关', 'route', returnFlow ? 'pillBtn' : ''),
     ) +
@@ -469,18 +525,17 @@ function playView() {
   );
 }
 function monitors() {
-  const s = run.series.slice(range ? -range : 0),
-    k = run.kpi;
-  const scalar = (key, name, color) => ({ name, color, data: s.map((x) => x[key]), start: s[0].t });
+  const s = run.series;
+  const scalar = (key, name, color) => ({ name, color, data: s.map((x) => x[key]) });
   return (
     heading(
       '性能监控',
       describe(run.config),
-      `<select id="window" aria-label="统计窗口">${options({ 0: '完整窗口', 10: '末 10 秒', 30: '末 30 秒', 60: '末 60 秒' }, range)}</select><select id="focus" aria-label="模型池">${options({ all: '全部模型池', H: '大模型 H', M: '中模型 M', L: '小模型 L' }, focus)}</select>`,
+      `<select id="window" aria-label="统计窗口">${options({ 10: '近 10 秒', 15: '近 15 秒', 30: '近 30 秒', 60: '近 60 秒' }, range)}</select><select id="focus" aria-label="模型池">${options({ all: '全部模型池', H: '大模型 H', M: '中模型 M', L: '小模型 L' }, focus)}</select>`,
     ) +
     '<div class="between monitorTools">' +
     tabs('monitorTab', { load: '负载与排队', tokens: '吞吐与缓存', requests: '对话与调度' }, monitorTab) +
-    '<small>点击曲线定位时刻</small></div>' +
+    '<small>悬停查看数值 · 点击定位时刻</small></div>' +
     '<div class="pair monitorGrid">' +
     (monitorTab !== 'requests'
       ? (monitorTab === 'load'
@@ -513,35 +568,41 @@ function monitors() {
         panel(
           title('同批权重 · 全集群') + chart('alpha', [scalar('alpha', '每秒决策平均 α', colors.H)], 2, 2),
         ) +
-        panel(
-          title('对话统计', '<small>完整提交窗口</small>') +
-            line('切换模型 / 重新生成', k.switches + ' / ' + k.retries) +
-            line('输入缓存命中率', pct(k.cache)) +
-            line('窗口结束时未完成', k.late + ' 段') +
-            line('模型调用', fmt(k.calls, 0) + ' 次') +
-            line('输出合计', fmt(k.tokens, 0) + ' tokens') +
-            line('未达质量门槛轮数', k.fallback),
-        )) +
+        panel(title('对话统计', '<small>近 ' + range + ' 秒</small>') + '<div id="liveStats"></div>')) +
     '</div>'
   );
 }
+function updateTransport() {
+  if (!$('toggle') || !run) return;
+  const ended = second >= run.series.length;
+  const label = playing ? '暂停' : ended ? '重新开始' : '继续';
+  $('toggle').innerHTML = icon(playing ? 'pause' : 'play');
+  $('toggle').title = label;
+  $('toggle').setAttribute('aria-label', label);
+  $('streamStatus').classList.toggle('active', playing);
+  $('streamStatus').textContent = playing ? '仿真中' : ended ? '已结束' : '已暂停';
+  $('clock').textContent = [Math.floor(second / 60), second % 60]
+    .map((n) => String(n).padStart(2, '0'))
+    .join(':');
+  $('speed').value = speed === 0.5 ? '.5' : speed;
+}
 function pause() {
   playing = false;
-  if ($('toggle')) {
-    $('toggle').innerHTML = icon('play');
-    $('toggle').title = '播放';
-    $('toggle').setAttribute('aria-label', '播放');
-  }
+  updateTransport();
 }
 function sync() {
   if (!run) return;
-  if ($('toggle')) {
-    $('toggle').innerHTML = icon(playing ? 'pause' : 'play');
-    $('toggle').setAttribute('aria-label', playing ? '暂停' : '播放');
-    $('toggle').title = playing ? '暂停' : '播放';
-    $('clock').textContent = second + ' / ' + run.series.length + ' s';
-    $('seek').value = second;
-    $('speed').value = speed === 0.5 ? '.5' : speed;
+  updateTransport();
+  if ($('homeKpis') && !summaryMode) $('homeKpis').innerHTML = liveKpis();
+  if ($('liveStats')) {
+    const s = run.series.slice(Math.max(0, second - range), second);
+    const stats = (k) => sum(s.map((v) => total(v, k)));
+    $('liveStats').innerHTML =
+      line('提交 / 完成对话', sum(s.map((v) => v.arrivals)) + ' / ' + sum(s.map((v) => v.completed))) +
+      line('切换模型 / 重新生成', stats('switch') + ' / ' + stats('retry')) +
+      line('输入缓存命中率', pct(stats('hit') / Math.max(1, stats('prompt')))) +
+      line('模型调用', fmt(stats('incoming'), 0) + ' 次') +
+      line('输出合计', fmt(stats('output'), 0) + ' tokens');
   }
   updatePools();
   redraw();
@@ -579,24 +640,32 @@ function drawNetwork() {
     $('live').textContent =
       '提交 ' + selected().arrivals + ' 段/s　·　运行 ' + data.running + '　·　排队 ' + data.queued;
 }
+let chartFrame = 0;
 function loop(now) {
   if (
     playing &&
     observing() &&
     run &&
-    $('seek') &&
+    $('toggle') &&
     !document.hidden &&
     !document.querySelector('dialog[open]')
   ) {
     elapsed += Math.min(0.1, (now - frame) / 1000) * speed;
     if (elapsed >= 1) {
       elapsed %= 1;
-      if (second >= run.series.length) {
-        pause();
-        elapsed = 0.9999;
-      } else second++;
+      second = Math.min(second + 1, run.series.length);
+      if (second === run.series.length) {
+        playing = false;
+        elapsed = 0;
+      }
       sync();
-    } else if ($('network')) drawNetwork();
+    } else {
+      if (now - chartFrame >= 1000 / 25) {
+        redraw();
+        chartFrame = now;
+      }
+      if ($('network')) drawNetwork();
+    }
   }
   frame = now;
   requestAnimationFrame(loop);
@@ -1841,7 +1910,7 @@ function change(e) {
   }
   if (el.id === 'window') {
     range = +v;
-    if (range) second = Math.max(second, run.series.length - range + 1);
+
     render();
   }
   if (el.id === 'sort') {
@@ -1853,12 +1922,6 @@ function change(e) {
     filter = v;
     offset = 0;
     drawTasks();
-  }
-  if (el.id === 'seek') {
-    pause();
-    second = +v;
-    elapsed = 0;
-    sync();
   }
   if (el.id === 'speed') speed = +v;
   if (el.id === 'pickA' || el.id === 'pickB') {
@@ -1876,12 +1939,6 @@ document.addEventListener('input', (e) => {
     search = t.value;
     offset = 0;
     drawTasks();
-  }
-  if (t.id === 'seek') {
-    pause();
-    second = +t.value;
-    elapsed = 0;
-    sync();
   }
   if (t.type === 'range' && t.dataset.alloc)
     document.querySelector('[data-key="' + prefix() + 'pools.' + t.dataset.alloc + '.cards"]').value =
@@ -2110,6 +2167,16 @@ document.addEventListener('click', async (e) => {
       case 'returns':
         returnFlow = !returnFlow;
         render();
+        break;
+      case 'statMode':
+        summaryMode = v === 'full';
+        render();
+        break;
+      case 'restart':
+        second = 1;
+        elapsed = 0;
+        playing = true;
+        sync();
         break;
       case 'play':
         playing = !playing;
