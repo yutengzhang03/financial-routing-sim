@@ -3045,16 +3045,13 @@ main[data-page='compare'] .tablePanel td {
   background: #0abb9b;
   box-shadow: 0 0 0 4px #0abb9b19;
 }
-#transport #toggle {
-  background: transparent;
-  color: var(--main);
-  border-radius: 6px;
+#transport .player #toggle:hover {
+  background: #3948cd;
 }
 #transport .restart {
   height: 28px;
   padding: 4px;
 }
-#transport #toggle:hover,
 #transport .restart:hover {
   background: #e8edfa;
 }
@@ -3080,4 +3077,14 @@ main[data-page='compare'] .tablePanel td {
   #transport {
     max-width: none;
   }
+}
+
+#transport #toggle svg {
+  pointer-events: none;
+}
+#trafficPreset {
+  width: auto;
+  height: 30px;
+  padding: 3px 8px;
+  font-size: 12px;
 }

@@ -716,9 +716,14 @@ function updateTransport() {
   if (!$('toggle') || !run) return;
   const ended = live?.failed && (live.prime || second >= endOfBuffer());
   const label = playing ? '暂停' : ended ? '重新开始' : '继续';
-  $('toggle').innerHTML = icon(playing ? 'pause' : 'play');
-  $('toggle').title = label;
-  $('toggle').setAttribute('aria-label', label);
+  // A pointer may still be down on the SVG during a tick or a live refill.
+  // Replacing that target between down and up cancels the browser's click.
+  const toggle = $('toggle');
+  if (toggle.title !== label) {
+    toggle.innerHTML = icon(playing ? 'pause' : 'play');
+    toggle.title = label;
+    toggle.setAttribute('aria-label', label);
+  }
   $('streamStatus').classList.toggle('active', playing);
   $('streamStatus').textContent = playing
     ? second >= endOfBuffer()
@@ -1177,6 +1182,27 @@ function policy() {
     statusPanel()
   );
 }
+// Preserve the reference cycle's 726.74 expected arrivals and 60 s duration.
+// Start at the shoulder rate, since the first stage also sets the warm-up rate.
+const peakSteps = [
+  { seconds: 28, rate: 6.58 },
+  { seconds: 18, rate: 26.25 },
+  { seconds: 14, rate: 5 },
+];
+function trafficPresets(steps) {
+  const matches = (plan) =>
+    steps.length === plan.length &&
+    steps.every((s, i) => s.rate === plan[i].rate && s.seconds === plan[i].seconds);
+  const key = matches(meta.defaults.steps) ? 'base' : matches(peakSteps) ? 'peak' : '';
+  return (
+    '<div class="row"><select id="trafficPreset" aria-label="流量曲线预设">' +
+    (key ? '' : '<option value="" disabled selected>自定义</option>') +
+    options({ base: '默认分时', peak: '周期高峰' }, key) +
+    '</select>' +
+    btn('addStage', '添加阶段', 'plus', 'link') +
+    '</div>'
+  );
+}
 function stepsChart(c) {
   const duration = sum(c.steps.map((s) => s.seconds));
   const top = Math.max(1, ...c.steps.map((s) => s.rate));
@@ -1254,7 +1280,7 @@ function sim() {
     '</div>' +
     (c.flow === 'segments'
       ? '<div class="zone">' +
-        title('流量曲线', btn('addStage', '添加阶段', 'plus', 'link')) +
+        title('流量曲线', trafficPresets(c.steps)) +
         stepsChart(c) +
         '<div class="stage"><small></small><small>持续秒数</small><small>新对话 / 秒</small><small></small></div>' +
         c.steps
@@ -1263,7 +1289,7 @@ function sim() {
               `<div class="stage"><small>${String(i + 1).padStart(2, '0')}</small>${field('steps.' + i + '.seconds', '', 1, 300)}${field('steps.' + i + '.rate', '', 0.1, 40, 0.01)}${btn('removeStage', '', 'trash2', 'plain', i)}</div>`,
           )
           .join('') +
-        '<p class="caption">首段流量用于预热，各阶段延续队列与缓存。</p></div>'
+        '<p class="caption">首段流量用于预热。实况按顺序循环各阶段，队列和缓存保留。</p></div>'
       : '<div class="formTwo zone">' +
         field('duration', '提交时长（秒）', 10, 300) +
         (c.flow === 'people'
@@ -2219,6 +2245,12 @@ function change(e) {
     return;
   }
   const v = el.value;
+  if (el.id === 'trafficPreset') {
+    remember();
+    draft.steps = copy(v === 'peak' ? peakSteps : meta.defaults.steps);
+    render();
+    return;
+  }
   if (el.id === 'groupPicker') {
     groupIndex = Number(v);
     render();
