@@ -6,3 +6,4 @@
 - [第二周计划](WEEK2_PLAN.md) · [第二周演示与实验](../week2/README.md)
 - [第四周流量与仿真控制台](W4_TRAFFIC.md)
 - [最终答辩规划 · 项目定位、核心方法、实验与汇报结构](FINAL_DEFENSE_PLAN.md)
+- [最终实验方案 · 核心论点、数据复用、补充实验及公式依据](FINAL_EXPERIMENT_PLAN.md)
