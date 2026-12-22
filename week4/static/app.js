@@ -173,7 +173,7 @@ function chrome() {
   $('undo').innerHTML = icon('undo2');
   $('undo').disabled = !undoStack.length || busy;
   $('run').innerHTML = busy ? '<i class="spin"></i>计算中' : icon('zap', 15) + '运行仿真';
-  $('run').disabled = busy;
+  $('run').disabled = busy || !!placement;
   $('crumb').innerHTML =
     icon('chevronRight', 14) + pages[page][1] + (changed() ? '<span class="tag warn">配置待运行</span>' : '');
   $('group').textContent = Object.keys(sections).find((k) => sections[k].includes(page));
@@ -230,7 +230,7 @@ async function loadRun(id) {
   cursorOnly = false;
 }
 async function simulate(compare = false) {
-  if (busy) return;
+  if (busy || placement) return;
   pause();
   busy = true;
   chrome();
@@ -979,7 +979,7 @@ function policy() {
     'GPU 分配',
     'cpu',
     `<div class="splitbar">${keys.map((m) => `<i style="flex:${g.pools[m].cards};background:${colors[m]}"></i>`).join('')}<i style="flex:${g.idle || 0};background:#ccd4df"></i></div>
- <div class="between desc"><small>已分配 ${sum(keys.map((m) => g.pools[m].cards))} / ${g.total} 卡　·　空闲 ${g.idle || 0} 卡</small>${link('hardware', '编辑卡组', 'settings2')}</div>` +
+ <div class="between desc"><small>已分配 ${sum(keys.map((m) => g.pools[m].cards))} / ${g.total} 卡　·　空闲 ${g.idle || 0} 卡</small><div class="row">${btn('autoGroup', '自动配卡', 'refreshCw', 'link')}${link('hardware', '编辑卡组', 'settings2')}</div></div>` +
       keys
         .map((m) => {
           const p = g.pools[m],
@@ -1150,7 +1150,7 @@ function deviceRow(g, i) {
 function performanceHint(g, m) {
   const profile = meta.deviceProfiles[g.gpu],
     p = profile.pools[m];
-  if (!profile.bandwidth) return '<p class="caption">自定义卡组初始沿用 H100 参数，请按实际设备修改。</p>';
+  if (!profile.bandwidth) return '<p class="caption">自定义卡按显存选取参考规格，吞吐请按实测校准。</p>';
   const manual = p.size !== g.pools[m].size;
   return `<div class="perfHint"><div class="between"><b>${esc(gpuLabel(g.gpu))} · ${profile.bandwidth} GB/s</b><small>标称显存带宽</small></div>
  <div class="between"><span>${p.size} 卡参考值 · 仿真假设</span><span>Prefill ${fmt(p.prefill, 0)}　Decode ${fmt(p.decode, 1)}</span></div>
@@ -1176,10 +1176,13 @@ function hardware() {
       ' · ' +
       g.total +
       ' 卡</small>' +
-      link('policy', '分配 GPU', 'slidersHorizontal') +
+      '<div class="row">' +
+      btn('autoGroup', '自动配卡', 'refreshCw', 'link') +
+      link('policy', '手动调整', 'slidersHorizontal') +
+      '</div>' +
       '</div>' +
       deviceCapacity(g) +
-      '<p class="caption">切换型号将载入该组的性能假设。副本只用同组 GPU。</p>' +
+      '<p class="caption">按全局容量与本组性能自动配卡，其他卡组保持不变。</p>' +
       '<div class="zone">' +
       title('组批与缓存') +
       '<div class="formTwo">' +
@@ -1292,16 +1295,162 @@ function allocate(m, n) {
   draft = full;
   render();
 }
-function resizeGroup(g) {
-  let left = g.total;
+// Planning is local to the editor. Stored plans and the runtime router only see
+// whole replica counts. The demand prior is the 48-H100 baseline (seed 301).
+const planningDemand = { H: 1053, M: 1227, L: 392 };
+const planningLengths = { H: [771, 145, 221], M: [982, 136, 204], L: [1135, 167, 209] };
+function replicaRate(c, m, p) {
+  const [input, answer, thinking] = planningLengths[m];
+  const average = (bands, fallback) =>
+    bands.length ? sum(bands.map(([a, b, w]) => ((a + b) * w) / 200)) : fallback;
+  const prompt = average(c.inputBands, c.prompt || input);
+  const output = average(c.answerBands, c.visible || answer) + (thinking * c.thinking) / 100;
+  const curve = p.curve.length ? p.curve : meta.models[m].reference;
+  const batch = Math.min(p.limit, curve.at(-1)[0]);
+  const hi = curve.findIndex(([b]) => b >= batch);
+  const [b1, t1] = curve[Math.max(0, hi)],
+    [b0, t0] = curve[Math.max(0, hi - 1)];
+  const fraction = (batch - b0) / (b1 - b0 || 1);
+  const step =
+    (((1 - fraction) * b0) / t0 + (fraction * b1) / t1) * (p.curve.length ? 1 : curve[0][1] / p.decode);
+  return 1 / (prompt / p.prefill + (Math.max(0, output - 1) * step) / batch);
+}
+function planCards(c, index, caps) {
+  const devices = fleet(c),
+    g = devices[index];
+  const existing = {},
+    units = {},
+    rates = {};
   for (const m of keys) {
     const p = g.pools[m],
-      size = Math.max(1, Math.floor(p.size));
-    const share = m === 'L' ? left : g.gpu === 'L4' ? 0 : g.total * (m === 'H' ? 36 / 48 : 10 / 48);
-    p.cards = Math.floor(Math.min(left, share) / size) * size;
-    left -= p.cards;
+      cap = caps[m];
+    const enabled = c.enabled.some((a) => a.startsWith(m + '/')) && (c.method !== 'strong' || m === 'H');
+    const fits =
+      enabled &&
+      cap.need <= cap.memory &&
+      cap.maxBatch >= p.limit &&
+      p.size <= g.total &&
+      ((g.gpu !== 'L4' && !(g.gpu === '自定义' && g.memory < 40 && p.source === '自定义 · 待校准')) ||
+        m === 'L');
+    existing[m] = sum(
+      devices.map((other, i) => {
+        const pool = other.pools[m];
+        return i === index || !enabled ? 0 : Math.floor(pool.cards / pool.size) * replicaRate(c, m, pool);
+      }),
+    );
+    units[m] = fits ? p.size : g.total + 1;
+    rates[m] = fits ? replicaRate(c, m, p) : 0;
   }
-  g.idle = left;
+  // Max-min fairness across the entire fleet, normalized by demand per pool.
+  // For fixed H/M, adding every possible L replica can only improve the score.
+  let best;
+  for (let h = 0; h <= g.total; h += units.H) {
+    for (let m = 0; m <= g.total - h; m += units.M) {
+      const left = g.total - h - m,
+        l = Math.floor(left / units.L) * units.L;
+      const cards = { H: h, M: m, L: l };
+      const ratios = keys.map((k) => (existing[k] + (cards[k] / units[k]) * rates[k]) / planningDemand[k]);
+      const served = keys.filter((k, i) => ratios[i] > 0);
+      const rank = [
+        sum(served.map((k) => planningDemand[k])),
+        Math.min(...ratios.filter((v) => v > 0)),
+        h + m + l,
+        sum(ratios.map((v, i) => planningDemand[keys[i]] * Math.log1p(v * 1000))),
+      ];
+      const diff = best ? rank.findIndex((v, i) => v !== best.rank[i]) : 0;
+      if (!best || (diff >= 0 && rank[diff] > best.rank[diff])) best = { cards, rank };
+    }
+  }
+  return best.cards;
+}
+// A custom card has no vendor performance data. Seed unedited pools from a
+// conservative memory tier, preserving user-entered measurements and curves.
+function seedCustomPools(g) {
+  const tier =
+    ['L4', 'A100 SXM 40GB', 'L40S', 'H100 SXM'].filter((name) => meta.devices[name] <= g.memory).at(-1) ||
+    'L4';
+  for (const m of keys) {
+    const p = g.pools[m];
+    if (p.source !== '自定义 · 待校准' || p.curve.length) continue;
+    g.pools[m] = { ...copy(meta.deviceProfiles[tier].pools[m]), cards: p.cards, source: '自定义 · 待校准' };
+  }
+}
+let placement = null;
+async function autoPlace(index, keepModel = false) {
+  const c = copy(draft),
+    g = fleet(c)[index];
+  const operation = { draft, group: fleet(draft)[index] };
+  placement = operation;
+  $('run').disabled = true;
+  $('save').disabled = true;
+  try {
+    // Ask the same validator as the simulator for all three memory/KV budgets.
+    // It reports inactive pools too, provided at least one replica fits.
+    let caps, error;
+    const probe = {
+      ...c,
+      gpu: g.gpu,
+      memory: g.memory,
+      pools: g.pools,
+      extra: [],
+      idle: 0,
+      method: 'expected',
+      enabled: meta.defaults.enabled,
+    };
+    for (const m of ['L', 'M', 'H']) {
+      if (g.pools[m].size > g.total) continue;
+      probe.total = g.pools[m].size;
+      keys.forEach((k) => (probe.pools[k].cards = k === m ? probe.total : 0));
+      try {
+        caps = (await api('check', probe)).capacity;
+        break;
+      } catch (e) {
+        if (!(e.message.includes('每卡约需') || e.message.includes('KV 预算最多支持'))) throw e;
+        error = e;
+      }
+    }
+    if (placement !== operation || operation.draft !== draft || operation.group !== fleet(draft)[index])
+      return;
+    if (!caps) throw error || Error('当前卡组放不下一个完整副本');
+    const base = meta.defaults;
+    const stock =
+      g.gpu === base.gpu &&
+      g.total === base.total &&
+      index === 0 &&
+      c.method !== 'strong' &&
+      keys.every(
+        (m) =>
+          c.enabled.some((a) => a.startsWith(m + '/')) &&
+          caps[m].maxBatch >= g.pools[m].limit &&
+          JSON.stringify({ ...g.pools[m], cards: base.pools[m].cards }) === JSON.stringify(base.pools[m]),
+      );
+    const cards = stock
+      ? Object.fromEntries(keys.map((m) => [m, base.pools[m].cards]))
+      : planCards(c, index, caps);
+    const current = fleet(draft)[index];
+    keys.forEach((m) => (current.pools[m].cards = cards[m]));
+    current.idle = current.total - sum(Object.values(cards));
+    if (!keepModel && !cards[hwModel]) hwModel = keys.find((m) => cards[m]) || 'H';
+    if (current.idle === current.total)
+      notify('当前卡组无法部署已启用的模型，已留空。请检查卡数、显存和档位。', true);
+  } catch (e) {
+    if (placement !== operation || operation.draft !== draft || operation.group !== fleet(draft)[index])
+      return;
+    const current = fleet(draft)[index];
+    if (keepModel && sum(keys.map((m) => current.pools[m].cards)) + (current.idle || 0) === current.total) {
+      notify('自动配卡未完成 · ' + e.message, true);
+      return;
+    }
+    keys.forEach((m) => (current.pools[m].cards = 0));
+    current.idle = current.total;
+    notify('本组暂未配卡 · ' + e.message, true);
+  } finally {
+    if (placement === operation) {
+      placement = null;
+      $('save').disabled = false;
+      render();
+    }
+  }
 }
 function audit() {
   return (
@@ -1448,7 +1597,7 @@ function gridPanel() {
   );
 }
 async function example() {
-  if (busy) return;
+  if (busy || placement) return;
   pause();
   busy = true;
   chrome();
@@ -1816,7 +1965,7 @@ function change(e) {
       const p = selectedGroup().pools[el.dataset.curve];
       p.curve = curve;
       p.source = '手填曲线';
-      render();
+      return autoPlace(groupIndex, true);
     } catch {
       el.setCustomValidity('请输入合法的 JSON 数组');
       el.reportValidity();
@@ -1840,8 +1989,12 @@ function change(e) {
       notify('请填写 ' + el.min + ' 至 ' + el.max + ' 之间的有效数值', true);
       return;
     }
+    if (el.type === 'number' && el.step === '1' && !Number.isInteger(value)) {
+      el.value = get(path);
+      notify('请填写整数', true);
+      return;
+    }
     if (value === get(path)) return;
-    const previous = get(path);
     remember();
     put(path, value);
     const match = path.match(/^extra\.(\d+)\./);
@@ -1849,18 +2002,11 @@ function change(e) {
     const g = match ? draft.extra[Number(match[1])] : draft;
     if (['total', 'memory', 'gpu'].includes(local)) groupIndex = match ? Number(match[1]) + 1 : 0;
     if (local === 'gpu') {
-      const prev = g.pools;
       g.memory = meta.devices[value];
       g.pools = copy(meta.deviceProfiles[value].pools);
-      if (value === 'L4' || keys.some((m) => prev[m].cards % g.pools[m].size) || previous === 'L4')
-        resizeGroup(g);
-      else keys.forEach((m) => (g.pools[m].cards = prev[m].cards));
-      if (!g.pools[hwModel].cards) hwModel = keys.find((m) => g.pools[m].cards) || 'H';
     }
-    if (local === 'total') {
-      resizeGroup(g);
-      if (!g.pools[hwModel].cards) hwModel = keys.find((m) => g.pools[m].cards) || 'H';
-    }
+    if (local === 'memory' && g.gpu === '自定义') seedCustomPools(g);
+    if (['gpu', 'memory', 'total'].includes(local)) return autoPlace(groupIndex);
     if (local.startsWith('pools.')) {
       const p = g.pools[local.split('.')[1]];
       if (local.endsWith('cards')) g.idle = Math.max(0, g.total - sum(keys.map((m) => g.pools[m].cards)));
@@ -1871,6 +2017,7 @@ function change(e) {
       if (!local.endsWith('source') && !local.endsWith('cards')) {
         p.source = '手填假设';
         if (local.endsWith('decode')) p.curve = [];
+        return autoPlace(groupIndex, true);
       }
     }
     if (path === 'source') {
@@ -2027,7 +2174,8 @@ document.addEventListener('click', async (e) => {
             pools: copy(meta.deviceProfiles[gpu].pools),
             idle: 0,
           };
-          resizeGroup(g);
+          // Frozen 116-card experiment. Editing a group opts it into automatic placement.
+          keys.forEach((m, j) => (g.pools[m].cards = (i ? [44, 12, 4] : [4, 1, 3])[j]));
           return g;
         });
         groupIndex = 2;
@@ -2049,6 +2197,10 @@ document.addEventListener('click', async (e) => {
         groupIndex = Number(v);
         render();
         break;
+      case 'autoGroup':
+        remember();
+        await autoPlace(groupIndex, true);
+        break;
       case 'addGroup': {
         if (fleet(draft).length >= 8 || cardCount(draft) >= 256) {
           notify('当前最多 8 组、256 张卡', true);
@@ -2063,12 +2215,10 @@ document.addEventListener('click', async (e) => {
           idle: 0,
         };
 
-        resizeGroup(g);
-        hwModel = keys.find((m) => g.pools[m].cards) || 'H';
         remember();
         (draft.extra ??= []).push(g);
         groupIndex = draft.extra.length;
-        render();
+        await autoPlace(groupIndex);
         break;
       }
       case 'removeGroup':
@@ -2084,9 +2234,9 @@ document.addEventListener('click', async (e) => {
             ref = copy(meta.deviceProfiles[g.gpu].pools[v]);
           ref.cards = Math.floor(g.pools[v].cards / ref.size) * ref.size;
           g.pools[v] = ref;
-          g.idle = Math.max(0, g.total - sum(keys.map((m) => g.pools[m].cards)));
+          if (g.gpu === '自定义') seedCustomPools(g);
         }
-        render();
+        await autoPlace(groupIndex, true);
         break;
       case 'alpha':
         remember();
