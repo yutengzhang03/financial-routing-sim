@@ -2,7 +2,7 @@
 
 **核心结论**　在 48 张 H100、每秒 15 段财报问答的高峰仿真中，保持大中小模型配卡不变，集群感知路由比固定规则平均每段节省 11.5 秒，耗时降低 24.8%，模拟准确率提高 4.76 个百分点。
 
-[12 分钟口述提纲与 Q&A](QA.md) · [E1–E3 原始报告](README.md) · [方法和来源](METHOD.md) · [设定与公式依据](../docs/FINAL_EXPERIMENT_PLAN.md) · [稳定容量数据](results/capacity_summary.csv)
+[15 分钟口述提纲与 Q&A](QA.md) · [E1–E3 原始报告](README.md) · [方法和来源](METHOD.md) · [设定与公式依据](../docs/FINAL_EXPERIMENT_PLAN.md) · [稳定容量数据](results/capacity_summary.csv)
 
 ## 1　答辩先讲哪三个结论
 
@@ -16,7 +16,7 @@
 | 按预测质量筛选，最小化自身完成时间 | 35.161 秒 | 65.30 秒 | 87.86% |
 | 加入同批代价，α = 1 | 34.884 秒 | 65.09 秒 | 87.95% |
 
-[固定规则原始数据](results/e1_runs.csv)按种子匹配[七款 API 逐题回放](results/e3_keyed.csv)。核对请求流指纹、配卡、任务数、轮数、调用数和重答位置后计算组均值。固定规则只计基础派发开销，每个种子复用一条规则基线。第 7、10 页均采用七款 API 的历史逐题耗时，平均耗时降幅为 24.8%。原实验报告中的 25.3% 来自八款 Router 统一 8 毫秒的对照。差值以未舍入数据计算。
+[固定规则原始数据](results/e1_runs.csv)按种子匹配[七款 API 逐题回放](results/e3_keyed.csv)。核对请求流指纹、配卡、任务数、轮数、调用数和重答位置后计算组均值。固定规则只计基础派发开销，每个种子复用一条规则基线。第 12、15 页的高峰耗时均采用七款 API 的历史逐题耗时，平均耗时降幅为 24.8%。原实验报告中的 25.3% 来自八款 Router 统一 8 毫秒的对照。差值以未舍入数据计算。
 
 这些是公开金融任务上的离线仿真。真实部分包括题库文本、分词、路由预测及历史计时。执行模型能力、服务曲线和用户行为采用项目设定。没有公司生产 SLA、实际到达序列或三款执行模型在目标集群上的实测效果。
 
@@ -31,7 +31,7 @@
 | 5 | 算法消融 | [E2](figures/e2.png)与[100 个同状态分叉](figures/e2_forks.png)。按要求跳过 E4，未改变能力表或硬件曲线 |
 | 6 | 稳定容量 | [305 条长轨迹](capacity/)，含粗扫、细扫、长窗口复核及两种单模型对照 |
 | 7 | 结论、图表、来源 | 本文、下方汇总图、原始 CSV、公式对应文献及项目代码 |
-| 8 | 答辩与问答 | 项目介绍共 10 页（含封面），不设附录，另有[讲解与 Q&A](QA.md) |
+| 8 | 答辩与问答 | 项目介绍共 15 页（含封面），不设附录，另有[讲解与 Q&A](QA.md) |
 
 ## 3　E5 稳定容量
 
@@ -113,12 +113,12 @@ python3 -m defense.final_stats
 
 | 用在何处 | 支撑内容 | 原文或记录 |
 |---|---|---|
-| 第 3、6 页 | 多轮财报数值推理、对话与程序 | Chen 等，[ConvFinQA，EMNLP 2022](https://aclanthology.org/2022.emnlp-main.421/) · [本地分词与案例](../week2/benchmark/README.md) |
-| 第 4 页 | 质量约束与模型、预算联合选择 | Feng 等，[IPR](https://aclanthology.org/2025.emnlp-industry.170/) · Xue 等，[R2-Router](https://proceedings.mlr.press/v306/xue26h.html) |
-| 第 6 页 | 标称显存、服务速度来源与外推方法 | [NVIDIA H100](https://www.nvidia.com/en-us/data-center/h100.html) · [三种模型的性能依据](../week2/README.md) · [历史思考长度](../week2/lengths/README.md) |
+| 第 7、9 页 | 多轮财报数值推理、对话与程序 | Chen 等，[ConvFinQA，EMNLP 2022](https://aclanthology.org/2022.emnlp-main.421/) · [本地分词与案例](../week2/benchmark/README.md) |
+| 第 5、8 页 | 质量约束与模型、预算联合选择 | Feng 等，[IPR](https://aclanthology.org/2025.emnlp-industry.170/) · Xue 等，[R2-Router](https://proceedings.mlr.press/v306/xue26h.html) |
+| 第 9 页 | 标称显存、服务速度来源与外推方法 | [NVIDIA H100](https://www.nvidia.com/en-us/data-center/h100.html) · [三种模型的性能依据](../week2/README.md) · [历史思考长度](../week2/lengths/README.md) |
 | 第 5、8 页 | 输入和解码干扰的分解依据 | Jain 等，[Performance Aware LLM Load Balancer for Mixed Workloads，EuroMLSys 2025，第 4 页](https://euromlsys.eu/pdf/euromlsys25-20.pdf#page=4) |
-| 第 4 页 | 前缀复用、分块预填充和连续组批 | [vLLM 实现说明](https://vllm.ai/blog/2025-09-05-anatomy-of-vllm) · Agrawal 等，[Sarathi-Serve，OSDI 2024](https://www.usenix.org/conference/osdi24/presentation/agrawal) |
+| 第 7 页 | 前缀复用、分块预填充和连续组批 | [vLLM 实现说明](https://vllm.ai/blog/2025-09-05-anatomy-of-vllm) · Agrawal 等，[Sarathi-Serve，OSDI 2024](https://www.usenix.org/conference/osdi24/presentation/agrawal) |
 | 第 5、8 页 | 干扰的秒数化、解码重叠和动态权重为项目实现 | [同批估计](../week3/lab/external.py) · [动态 α](../week3/alpha/policy.py) · [权重对照](../week3/alpha/README.md) |
-| 第 6–10 页 | 单模型、消融、历史路由时间、稳定容量及工程追踪 | [方法说明](METHOD.md) · [配对记录](results/paired.csv) · [容量数据](results/capacity_summary.csv) · [追踪案例](../week4/SCALING.md) |
+| 第 10–15 页 | 单模型、消融、历史路由时间、稳定容量及工程追踪 | [方法说明](METHOD.md) · [配对记录](results/paired.csv) · [容量数据](results/capacity_summary.csv) · [追踪案例](../week4/SCALING.md) |
 
 论文支持设计思路，秒数估算、同批重叠和动态 α 的具体函数由本项目构造。所有相对收益均来自本项目仿真。未对公司实际设备作性能或采购承诺。
