@@ -122,7 +122,7 @@ class Trial(IdealClock):
             return choose_dynamic("boost", self.limits, viable, first, retry, detail)[0]
         return super().select(state, prev, viable, first, retry, detail)
 
-    def evaluate(self):
+    def evaluate(self, *, check_archive=True):
         tasks = workload(self.rate, self.seed, HORIZON, DEFAULT_MIX)
         self.run([(t, [t]) for t in tasks])
         histories = [self.sessions[t.id].history for t in tasks]
@@ -180,6 +180,8 @@ class Trial(IdealClock):
             },
             **{name: counts[name] for name in NAMES}
         )
+        if not check_archive:
+            return snapshot
         ref = archive("expected")[
             self.rate, self.seed, self.router if self.router != "none" else "luna"
         ]
