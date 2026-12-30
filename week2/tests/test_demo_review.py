@@ -1,5 +1,7 @@
 """Verify interactive regeneration and retain the archived reference behavior."""
 
+from unittest import skipUnless
+
 import gzip
 import json
 import unittest
@@ -20,6 +22,8 @@ def rows(**overrides):
 
 
 class ReviewTests(unittest.TestCase):
+    @skipUnless((Path(__file__).resolve().parents[2] / "week2/predict/results/examples.json").is_file(),
+                "Requires local week2/predict/results/examples.json")
     def test_reproduce_original_examples(self):
         saved = Path(__file__).parents[1] / "predict/results/examples.json"
         baseline = json.loads(saved.read_text())
