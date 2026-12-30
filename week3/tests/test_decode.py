@@ -1,3 +1,5 @@
+from unittest import skipUnless
+from pathlib import Path
 from dataclasses import replace
 import unittest
 from week3.lab.decode_fit import (
@@ -25,6 +27,8 @@ class DecodeTests(unittest.TestCase):
         self.assertEqual(f(0, 8, 101, 0, 10), 10)
         self.assertFalse(set(TRAIN) & (set(WAIT_TRAIN) | set(SEEDS)))
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/lab/results/decode_fit.json").is_file(),
+                "Requires local week3/lab/results/decode_fit.json")
     def test_ablation(self):
         for mode in ("length", "timing"):
             cells = model("luna", mode).cells
@@ -33,6 +37,8 @@ class DecodeTests(unittest.TestCase):
                 all((k.count("/") == 1) == (mode == "timing") for k in cells)
             )
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_no_execution_leakage(self):
         tasks = workload(800, 301, 5, DEFAULT_MIX)
 
@@ -50,6 +56,8 @@ class DecodeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay(lambda *args: float("nan"))
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/lab/results/queue_runs.csv").is_file(),
+                "Requires local week3/lab/results/queue_runs.csv")
     def test_streams_and_accounting(self):
         old = index("queue_runs.csv", WEIGHTS)
         for mode, weights in EXPERIMENTS.items():

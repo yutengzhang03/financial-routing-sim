@@ -1,3 +1,5 @@
+from unittest import skipUnless
+from pathlib import Path
 from unittest import TestCase
 from week3.lab.router_curve import (
     SIM,
@@ -34,6 +36,8 @@ class CurveTests(TestCase):
         with self.assertRaises(ValueError):
             CurveClock("routefm", 301, "hard")
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/lab/results/curve_native.csv").is_file(),
+                "Requires local week3/lab/results/curve_native.csv")
     def test_pairing_and_reference(self):
         data = load()
         self.assertEqual(len(data), 360)
@@ -62,6 +66,8 @@ class CurveTests(TestCase):
             hit = [float(data["native", m, 900, s]["hit"]) for m in SIM]
             self.assertEqual(hit, sorted(hit))
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/lab/results/curve_native.csv").is_file(),
+                "Requires local week3/lab/results/curve_native.csv")
     def test_reproduce_and_pool_accounting(self):
         data = load()
         job = ("native", "sim95", 900, 301)

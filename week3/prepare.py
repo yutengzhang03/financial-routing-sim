@@ -214,6 +214,7 @@ def build(runs, archive):
         ),
     )
     print(metadata)
+    (HERE / "fixtures").mkdir(exist_ok=True)
     (HERE / "fixtures/router.json").write_text(
         json.dumps(
             dict(**metadata, cases=output), separators=(",", ":"), allow_nan=False

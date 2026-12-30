@@ -1,5 +1,7 @@
 """W2 and W3 own separate players and prediction endpoints."""
 
+from unittest import skipUnless
+
 import unittest
 from pathlib import Path
 
@@ -54,6 +56,11 @@ class DemoIsolationTest(unittest.TestCase):
 
 
 class AlphaReplayTest(unittest.TestCase):
+    def test_simulated_replay_without_archives(self):
+        result = self.replay(router="simulated", alpha_mode="boost")
+        self.assertEqual(result["router"], "simulated")
+        self.assertTrue(result["calls"])
+
     def replay(self, **options):
         import gzip, json
 
@@ -76,6 +83,8 @@ class AlphaReplayTest(unittest.TestCase):
         )
         return json.loads(gzip.decompress(w3.predict({**base, **options})))
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_short_warmup(self):
         for settings in ({}, {"fixed": True}, {"pace": "normal"}):
             with self.subTest(settings=settings):
@@ -84,6 +93,8 @@ class AlphaReplayTest(unittest.TestCase):
                 arrivals = [c[5] for c in data["calls"]]
                 self.assertTrue(min(arrivals) < 180e6 < max(arrivals) <= 360e6)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_fixed_and_validation(self):
         base = self.replay(alpha_mode="fixed", alpha=0)
         self.assertEqual(base["calls"], self.replay(variant="original")["calls"])
@@ -106,6 +117,8 @@ class AlphaReplayTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.replay(**kwargs)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_decisions_cover_all_traffic_modes(self):
         for mode in ("boost", "guard", "ramp"):
             for traffic in ({}, {"fixed": True}, {"pace": "fast", "warmup": 300}):
@@ -128,6 +141,8 @@ class AlphaReplayTest(unittest.TestCase):
                             x["arrivals"][: sum(c[1] == 1 for c in first)],
                         )
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_dynamic_policy_matches_offline_scheduler(self):
         from week3.alpha.replay import Adaptive
         from week3.demo.live import TrafficReplay

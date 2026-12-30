@@ -1,3 +1,5 @@
+from unittest import skipUnless
+from pathlib import Path
 from collections import defaultdict
 from dataclasses import replace
 from types import SimpleNamespace
@@ -16,6 +18,8 @@ from week3.lab.summarize import read
 
 
 class LabTests(TestCase):
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/lab/results/fits.json").is_file(),
+                "Requires local week3/lab/results/fits.json")
     def test_independent_folds_and_reliability(self):
         folds = fold_map()
         self.assertEqual(len(folds), 79)
@@ -46,6 +50,8 @@ class LabTests(TestCase):
             victim.end = 9.0
             self.assertEqual(effect(), 0)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_decision_uses_feasible_set(self):
         cfg = config(75)
         tasks = workload(200, 11, 75, DEFAULT_MIX)
@@ -71,6 +77,8 @@ class LabTests(TestCase):
         _, _, base = simulate(tasks, 11, replace(opts, external_weight=0), cfg)
         self.assertEqual(len(calls), len(base))
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_users_wait_and_clock_ages(self):
         def run(pace):
             c = HumanClock(
@@ -96,6 +104,8 @@ class LabTests(TestCase):
             for left, right in zip(seq, seq[1:]):
                 self.assertGreater(right.arrival, left.end)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_api_and_no_double_counting(self):
         base = dict(
             users=100,
@@ -141,6 +151,8 @@ class LabTests(TestCase):
             with self.assertRaises(ValueError):
                 generate({**base, **extra})
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/lab/results/paired.csv").is_file(),
+                "Requires local week3/lab/results/paired.csv")
     def test_archives(self):
         self.assertEqual(len(read("paired.csv")), 480)
         self.assertEqual(len(read("sensitivity.csv")), 200)

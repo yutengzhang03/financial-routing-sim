@@ -1,3 +1,4 @@
+from unittest import skipUnless
 import unittest
 from pathlib import Path
 from math import isclose
@@ -78,6 +79,8 @@ class PredictiveRoutingTests(unittest.TestCase):
         self.assertEqual(first, hist[0][1][0].decision)
         self.assertAlmostEqual(sum(posterior("math", 0, 0.8)), 1)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week2/switch/results/runs.csv").is_file(),
+                "Requires local week2/switch/results/runs.csv")
     def test_same_inputs_and_frozen_rule_results(self):
         import csv
 

@@ -1,37 +1,23 @@
-# Finroute · 金融任务路由仿真
+# Finroute · 金融问答的模型路由与集群调度
 
-在 48 张 H100 的假设环境中，对比大、中、小模型的路由、思考强度、平均耗时和任务准确率。演示运行在本机 CPU 上，不调用外部模型。结果只描述当前仿真假设。
+在仓库根目录使用 Python 3.10 或更高版本启动演示。
 
-## 本机演示
+实验生成的预测、校准文件、报表与演示材料保存在本地。仓库保留仿真代码、配置及运行所需的输入。
 
-在仓库根目录使用 Python 3.10 或以上版本运行。两周可以在不同终端同时启动，按 Ctrl+C 停止对应服务。
-
-|演示|启动命令|本机地址|
-|---|---|---|
-|[W2 多步路由](week2/demo/README.md)|`python3 -m week2.demo`|[打开 W2](http://127.0.0.1:8954)|
-|[W3 路由模型对照](week3/demo/README.md)|`python3 -m week3.demo`|[打开 W3](http://127.0.0.1:8955)|
-
-W3 也支持原命令 `python3 -m week3`。默认使用 GPT-6 Luna、动态 α（负载自适应权重）、高流量和 36 / 10 / 2 卡。可切换至用户交互模式，按人数和节奏模拟请求。按 Ctrl+C 停止服务。
-
-[第三周汇报 PPT](week3/Week3-多轮财报问答中的八种路由器对比.pptx) · [交互实验汇报](week3/lab/results/index.html) · [实验方法](week3/lab/README.md) · [W3 初版评测](week3/README.md) · [Router 对比图](week3/results/routers.png) · [W2 历史预览](week2/demo/preview/回流预览.mp4)
+没有本地路由记录时，演示默认使用模拟预测。真实路由回放需要先通过 [数据准备](week3/prepare.py) 和 [预测导入](week3/import_full.py) 生成本地输入。历史对照测试需要相应的本地实验档案。
 
 ## 项目导航
 
-| 目录 | 内容 |
+| 模块 | 实验代码 |
 |---|---|
-| [week1](week1/README.md) | 单轮基线、[连续组批](week1/batch/README.md)和[第一周演示](week1/demo/README.md) |
-| [week2](week2/README.md) | 多轮金融问答、[固定规则](week2/switch/README.md)、[期望耗时路由](week2/predict/README.md)和[对照实验](week2/studies/README.md) |
-| [week3](week3/README.md) | 八个 Router 的 427 轮离线预测、阈值扫描、路由开销与队列对照 |
-| [docs](docs/README.md) | 调研、假设、资料来源和后续仿真设计 |
-| [PLAN.md](PLAN.md) | 四周工作安排与进展 |
+| [W1 · 单轮路由](week1/) | [请求流](week1/workload.py) · [排队仿真](week1/engine.py) |
+| [W2 · 多步路由](week2/) | [模型切换](week2/switch/policy.py) · [动作选择](week2/predict/solver.py) |
+| [W3 · 集群调度](week3/) | [路由接口](week3/router.py) · [调度策略](week3/lab/ideal.py) · [动态权重](week3/alpha/policy.py) |
 
-第一周演示单独运行 `python3 -m week1.demo.server`，打开 [单轮路由](http://127.0.0.1:8949)。
+### 独立演示
 
-## 回归检查
-
-```bash
-python3 -m unittest discover
-node --test week2/demo/tests/*.mjs
-```
-
-Python 测试覆盖三周仿真，前端测试需要 Node.js。图表重建依赖见各实验说明。
+| 演示 | 启动命令 | 本机地址 |
+|---|---|---|
+| [W1 单轮路由](week1/demo/README.md) | `python3 -m week1.demo.server` | [打开 W1](http://127.0.0.1:8949) |
+| [W2 多步路由](week2/demo/README.md) | `python3 -m week2.demo` | [打开 W2](http://127.0.0.1:8954) |
+| [W3 集群调度](week3/demo/README.md) | `python3 -m week3.demo` | [打开 W3](http://127.0.0.1:8955) |
