@@ -2,7 +2,7 @@
 
 Finroute 在相同的金融问答流量下比较模型选择、思考强度和集群调度方式。路由模型判断任务需求，调度器结合排队、组批和前缀缓存决定由哪个模型执行。你可以在控制台追踪一轮请求，也可以用配对回放比较整段对话的质量、等待和完成时间。
 
-[启动控制台](#快速开始) · [第四周使用指南](week4/docs/GUIDE.md) · [决策模型对照](defense/decision/README.md) · [服务容量](defense/decision/comparison/README.md) · [复现实验](defense/decision/REPRODUCE.md)
+[启动控制台](#快速开始) · [控制台使用指南](week4/docs/GUIDE.md) · [决策模型对照](defense/decision/README.md) · [服务容量](defense/decision/comparison/README.md) · [复现实验](defense/decision/REPRODUCE.md)
 
 ## 快速开始
 
@@ -11,8 +11,6 @@ Finroute 在相同的金融问答流量下比较模型选择、思考强度和�
 ```bash
 python3 -m finroute
 ```
-
-在 macOS 或 Linux 上也可以直接运行 `./finroute.py`。打开 [Finroute 控制台](http://127.0.0.1:8956)。端口被占用时可通过 `--port` 指定其他端口。按 `Ctrl+C` 停止服务。
 
 第一次使用，建议从一次配卡对照开始。
 
@@ -33,16 +31,7 @@ python3 -m finroute
 | 保存配置、回看历史与比较方案 | [方案与记录](http://127.0.0.1:8956/#history) · [方案对比](http://127.0.0.1:8956/#compare) | [A/B 对照预览](week4/docs/preview/ab.png) · [90 次实验明细](week4/results/grid.csv) |
 | 测试 GPU、训练与评测 Router | [测试与评测](http://127.0.0.1:8956/#lab) | [数据格式与命令行](week4/lab/README.md) · [自有任务模板](week4/lab/examples/unanswered.json) · [GPU 测试样例](week4/lab/examples/gpu.json) |
 
-## 从哪里开始读实验
-
-| 想了解的问题 | 入口 | 数据范围 |
-|---|---|---|
-| 同一个问题换路由器会怎样？ | [七款决策模型](defense/decision/README.md) · [配对结果](defense/decision/comparison/router_pairs.csv) | 固定部署、问题和请求流，分别比较仅路由和集群优化 |
-| 排队和完成时间能降低多少？ | [服务与容量对照](defense/decision/comparison/README.md) · [指标](defense/decision/comparison/metrics.csv) | 固定 Decider 1.2，比较策略与三档流量 |
-| 如何用自己的题目和硬件？ | [测试与评测](week4/lab/README.md) · [GPU 预设](week4/docs/GPU_PRESETS.md) | 任务判分、分组、GPU 分阶段计时与吞吐曲线导入 |
-| 较早的对照与报告在哪里？ | [实验索引](defense/EXPERIMENTS.md) · [研究记录](docs/README.md) | 保留各次研究的模型池、计时方法和原始结果 |
-
-主回放基于 ConvFinQA 的 120 段对话、427 轮问题。路由判断来自本机推理或历史 API 请求。执行模型的正误、排队和完成时间来自仿真。控制台沿用第三周的预测集，决策模型复评采用独立的七款候选。复现结果时请先核对路由器、负载与计时方法。
+主回放基于120 段对话、427 轮问题。路由判断来自本机推理或历史 API 请求。执行模型的正误、排队和完成时间来自仿真。控制台沿用第三周的预测集，决策模型复评采用独立的七款候选。复现结果时请先核对路由器、负载与计时方法。
 
 ## 项目导航
 
@@ -59,14 +48,7 @@ python3 -m finroute
 
 | 演示 | 启动命令 | 本机地址 |
 |---|---|---|
+| [W1 单轮路由](week1/demo/README.md) | `python3 -m week1.demo.server` | [打开 W1](http://127.0.0.1:8949) |
 | [W2 多步路由](week2/demo/README.md) | `python3 -m week2.demo` | [打开 W2](http://127.0.0.1:8954) |
 | [W3 路由模型对照](week3/demo/README.md) | `python3 -m week3.demo` | [打开 W3](http://127.0.0.1:8955) |
-
-## 回归检查
-
-```bash
-python3 -m unittest discover
-node --test week2/demo/tests/*.mjs week4/tests/*.mjs
-```
-
-Python 测试覆盖四周仿真。前端测试需要 Node.js。
+| [W4 路由控制台](week4/docs/GUIDE.md) | `python3 -m finroute` | [打开 W4](http://127.0.0.1:8956) |
