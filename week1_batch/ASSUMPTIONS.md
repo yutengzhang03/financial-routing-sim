@@ -20,7 +20,7 @@
 | 新旧对照 | 同到达内容、窗口、截止；另设continuous reserved控制KV变化 | 首token及scheduler均改变，不能把版本差异全部归因“batch更好” |
 | 统计 | 3个seed；配对请求流；平均逐seed P95和t区间 | 区间只覆盖条件随机性；不同服务假设的不确定性单独扫描 |
 
-证据：[服务规则与耗时](evidence/service.md)，[旧版模型画像](../week1/evidence/models.md)，[长度代理](../week1/evidence/workloads.md)。完整数值和矩阵以`results/config_snapshot.json`为准。
+证据：服务规则与耗时，旧版模型画像，长度代理。完整数值和矩阵以`results/config_snapshot.json`为准。
 
 当前主动省略：多轮、跨模型迁移、动态搬卡、负载峰谷控制器、prefix跨请求复用、路由CPU/网络/检索耗时。低负载绝对时延可能因此被低估；目标是比较给定服务画像下的机制和趋势。
 

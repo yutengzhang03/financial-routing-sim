@@ -1,26 +1,17 @@
-# Financial Routing Simulation
+# Finroute · 金融问答的模型路由与集群调度
 
-金融模型路由与共享GPU排队的理论仿真。参数优先采用公开证据，缺口明确假设，逐步增加复杂度。
+在仓库根目录使用 Python 3.10 或更高版本启动演示。
 
-**状态：连续batch升级版位于 `w1-batch` 分支；上一版保留在 `w1-sim` 及 `week1/`。** 48×H100 SXM80GB，单轮；目标部署为DeepSeek-V4-Flash与Qwen4-35B-A3B-FP8，质量强弱尚未验证。
+实验生成的预测、校准文件、报表与演示材料保存在本地。仓库保留仿真代码、配置及运行所需的输入。
 
-| 文件 | 用途 |
+## 项目导航
+
+| 模块 | 实验代码 |
 |---|---|
-| [week1_batch/README.md](week1_batch/README.md) | 连续batch版运行入口与结果 |
-| [week1/README.md](week1/README.md) | 上一版基线 |
-| [PLAN.md](PLAN.md) | 当前决定与下一步工作 |
-| [SOURCES.md](SOURCES.md) | 已知证据、来源和缺口 |
-| [ASSUMPTION_REGISTER.md](ASSUMPTION_REGISTER.md) | 待逐项加入的假设角度 |
-| [backgroud-prompt.txt](backgroud-prompt.txt) | 用户背景原稿 |
+| [W1 · 单轮路由](week1/) | [请求流](week1/workload.py) · [排队仿真](week1/engine.py) |
 
-本地打开 `week1_batch/results/report.html` 查看连续batch、吞吐、排队与新旧对照；[简要结果](week1_batch/results/REPORT.md)。模型质量约束仍留后续。
+### 独立演示
 
-`gf2`独立管理仿真；旧`gf`及真实API实验保持独立。原详细笔记保留在Git历史中。密钥、模型权重、环境和真实API运行数据不提交；本轮纯合成仿真配置与结果随实验分支保存。
-
-## 交互展示 · Finroute Studio
-
-`python3 -m demo.server` 启动后打开终端打印的地址。当前只显示动态路由页面，支持难度优先与随机路由；[运行与数值口径](demo/README.md)。
-
-第一周调研汇报：[精简主稿](docs/WEEK1_RESEARCH_BRIEF.md) · [来源与口径附录](docs/WEEK1_RESEARCH_EVIDENCE.md)。按业务问题、调研证据、选型取舍和验证结果讲述，Demo放最后。
-
-当前三档配置、Qwen3.5-4B的H100吞吐依据和配对实验见[三模型报告](docs/THREE_TIER.md)。启动 `python3 -m demo.server` 可回放相同服务模型的三池请求流。
+| 演示 | 启动命令 | 本机地址 |
+|---|---|---|
+| [W1 单轮路由](demo/README.md) | `python3 -m demo.server` | [打开 W1](http://127.0.0.1:8949) |

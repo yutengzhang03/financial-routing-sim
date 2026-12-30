@@ -1,6 +1,6 @@
 # 证据与缺口
 
-基础调研记录：2026-12-09。**第一周新增的精确revision、权重/状态预算、服务曲线和长度代理见 [模型证据](week1/evidence/models.md) 与 [工作负载证据](week1/evidence/workloads.md)**；下表保留起点问题，当前冻结估计见`week1/results/config_snapshot.json`。
+基础调研记录：2026-12-09。**第一周新增的精确revision、权重/状态预算、服务曲线和长度代理见 模型证据 与 工作负载证据**；下表保留起点问题，当前冻结估计见`week1/results/config_snapshot.json`。
 
 ## 金融请求
 
@@ -25,4 +25,4 @@
 
 当前缺口：目标输入分布、目标实际输出分布、两模型可比H100服务曲线。完整早期调研记录保留在Git历史中。
 
-连续batch升级的调度/混合步骤/状态证据见 [week1_batch/evidence/service.md](week1_batch/evidence/service.md)。这部分增强调度机制，不新增目标模型实测性能来源。
+连续batch升级的调度/混合步骤/状态证据见 week1_batch/evidence/service.md。这部分增强调度机制，不新增目标模型实测性能来源。
