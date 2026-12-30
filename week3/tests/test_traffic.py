@@ -1,5 +1,8 @@
 """Scheduled traffic must use a single simulation and keep the original controls."""
 
+from unittest import skipUnless
+from pathlib import Path
+
 import gzip
 import json
 import unittest
@@ -58,6 +61,8 @@ class TestTraffic(unittest.TestCase):
                 offline_time(800, 0, ends[0], 0, length), ends[1] - ends[0]
             )
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_short_demo_horizons(self):
         args = dict(
             users=60,
@@ -103,6 +108,8 @@ class TestTraffic(unittest.TestCase):
             self.assertEqual([p["end"] for p in x["phases"]], [13, 23, 40])
             self.assertLessEqual(max(c[5] for c in x["calls"]), 40e6)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_presets_and_pairing(self):
         args = dict(
             users=945,

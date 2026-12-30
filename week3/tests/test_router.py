@@ -1,3 +1,5 @@
+from unittest import skipUnless
+from pathlib import Path
 import csv
 import gzip
 import json
@@ -16,6 +18,8 @@ from week3.study import OUT, SEEDS
 
 
 class RouterTests(unittest.TestCase):
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_complete_and_aligned(self):
         data = load()
         self.assertEqual(len(data["cases"]), 120)
@@ -38,6 +42,8 @@ class RouterTests(unittest.TestCase):
                     self.assertAlmostEqual(sum(probs), 1)
                     self.assertEqual(scores is not None, name == "routefm")
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_reject_misaligned_data(self):
         for field in ("actions", "quality", "cases"):
             data = deepcopy(load())
@@ -52,6 +58,8 @@ class RouterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             latency("unknown", False)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_real_predictors_never_use_simulated_observer(self):
         cfg = Config(
             cards=CARDS,
@@ -108,6 +116,8 @@ class RouterTests(unittest.TestCase):
                         ),
                     )
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_cache_and_modes(self):
         base = dict(
             users=60,
@@ -147,6 +157,8 @@ class RouterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fetch(router="routefm", **bad)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/results/runs.csv").is_file(),
+                "Requires local week3/results/runs.csv")
     def test_paired_coverage(self):
         for name in ("routers", "overhead", "thresholds", "window", "diagnostics"):
             self.assertTrue(FILES["/" + name + ".png"][1].is_file())

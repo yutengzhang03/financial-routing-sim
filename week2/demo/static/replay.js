@@ -253,6 +253,13 @@ async function init() {
     .querySelectorAll("dialog .close")
     .forEach((btn) => (btn.onclick = () => btn.closest("dialog").close()));
   const breakdown = setupDistribution(actions, cluster);
+  const assets = await (await fetch("/local-figures.json")).json();
+  for (const tab of $("figure-tabs").children) {
+    const id = tab.dataset.fig;
+    tab.hidden = id !== "distribution" && (!assets.includes("/" + id + ".png"));
+  }
+  for (const a of document.querySelectorAll('#report-footer a[href$=".pdf"]'))
+    a.hidden = !assets.includes(a.getAttribute("href"));
   for (const tab of $("figure-tabs").children)
     tab.onclick = () => {
       for (const b of $("figure-tabs").children) b.setAttribute("aria-pressed", b === tab);

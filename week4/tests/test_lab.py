@@ -1,3 +1,4 @@
+from unittest import skipUnless
 import json
 import unittest
 from collections import Counter
@@ -122,6 +123,8 @@ class Dataset(unittest.TestCase):
         with self.assertRaises(ValueError):
             to_console(rows + rows[:1], scores)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week4/lab/results/paired.json").is_file(),
+                "Requires local week4/lab/results/paired.json")
     def test_true_history(self):
         pairs = read(ROOT / "results/paired.json")
         counts = Counter(

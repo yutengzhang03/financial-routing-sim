@@ -1,3 +1,5 @@
+from unittest import skipUnless
+from pathlib import Path
 import unittest
 from dataclasses import replace
 from week3.lab.queue_fit import (
@@ -32,6 +34,8 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(f("M", 0, 32, 0), 0)
         self.assertEqual(f("L", 60, 48, 2), 2)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_prediction_only_does_not_change_clock(self):
         tasks = workload(450, 303, 3, DEFAULT_MIX)
         opt = options("luna", "combined")
@@ -48,6 +52,8 @@ class QueueTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             replay(lambda *args: -1)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/lab/results/queue_fit.json").is_file(),
+                "Requires local week3/lab/results/queue_fit.json")
     def test_paired_outputs(self):
         load_model()
         old = baseline()

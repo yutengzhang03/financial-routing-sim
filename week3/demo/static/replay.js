@@ -238,7 +238,8 @@ async function init() {
   qualityTables = [previous,actions,refined,optimized];
   const routerResponse = await fetch("/router-menu.json");
   if (!routerResponse.ok) throw new Error("路由器目录加载失败");
-  cluster.configure(verification, models, await routerResponse.json());
+  const menu = await routerResponse.json();
+  cluster.configure(verification, models, menu);
   const legacy = models.some(m => m.limit == null);
   if (legacy) {
     $("seq-note").title = "请重新启动服务以使用分模型上限";
@@ -274,6 +275,13 @@ async function init() {
     .querySelectorAll("dialog .close")
     .forEach((btn) => (btn.onclick = () => btn.closest("dialog").close()));
   const breakdown = setupDistribution(actions, cluster);
+  const assets = await (await fetch("/local-figures.json")).json();
+  for (const tab of $("figure-tabs").children) {
+    const id = tab.dataset.fig;
+    tab.hidden = id !== "distribution" && (id === "luna" ? !menu.luna : !assets.includes("/" + id + ".png"));
+  }
+  for (const a of document.querySelectorAll('#report-footer a[href$=".pdf"]'))
+    a.hidden = !assets.includes(a.getAttribute("href"));
   const figures = {
     diagnostics: "运算类别 · ConvFinQA 427 轮",
     paired: "固定请求流 · 四种策略 · 8 个路由器等权",

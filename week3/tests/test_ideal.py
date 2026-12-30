@@ -1,3 +1,5 @@
+from unittest import skipUnless
+from pathlib import Path
 from unittest import TestCase
 from week2.predict.engine import simulate, ACTIONS
 from week3.lab.ideal import IdealClock, workload, DEFAULT_MIX, SEEDS, RATES, METHODS
@@ -38,6 +40,8 @@ class IdealTests(TestCase):
             ][-1]
             self.assertAlmostEqual(last.end - row["start"], row[ACTIONS[i].name])
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/lab/results/ideal_branches.csv").is_file(),
+                "Requires local week3/lab/results/ideal_branches.csv")
     def test_counterfactuals(self):
         rows = read("branches")
         self.assertEqual(len(rows), 2 * len(SEEDS) * len(RATES) * SAMPLE)
@@ -62,6 +66,8 @@ class IdealTests(TestCase):
             )
         self.assertEqual(len(keys) * 2, len(rows))
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/lab/results/ideal_runs.csv").is_file(),
+                "Requires local week3/lab/results/ideal_runs.csv")
     def test_bounds_and_pairs(self):
         runs = read("runs")
         self.assertEqual(len(runs), len(SEEDS) * len(RATES) * len(METHODS))

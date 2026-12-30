@@ -1,5 +1,5 @@
 // All input stays on the local console. Live model collection is CLI-only.
-export function createLab({ api, heading, esc, icon, fmt, notify, download, getHardware, applyHardware }) {
+export function createLab({ hasArchive, api, heading, esc, icon, fmt, notify, download, getHardware, applyHardware }) {
   let host,
     view = 'router',
     pending = false,
@@ -30,7 +30,7 @@ export function createLab({ api, heading, esc, icon, fmt, notify, download, getH
   const tabs = () =>
     '<div class="tabs">' +
     [
-      ['router', 'Router 评测'],
+      ...(hasArchive() ? [['router', 'Router 评测']] : []),
       ['tasks', '自有任务'],
       ['gpu', 'GPU 测试'],
     ]
@@ -242,6 +242,7 @@ export function createLab({ api, heading, esc, icon, fmt, notify, download, getH
   }
   function paint() {
     if (!host || location.hash !== '#lab') return;
+    if (view === 'router' && !hasArchive()) view = 'tasks';
     host.innerHTML =
       heading('测试与评测', '导入离线记录，验证路由选择和硬件性能。', tabs()) +
       '<div class="stack">' +

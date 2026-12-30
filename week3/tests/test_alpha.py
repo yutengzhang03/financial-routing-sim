@@ -1,10 +1,15 @@
 """Invariants for the offline dynamic-weight experiment."""
 
+from unittest import skipUnless
+from pathlib import Path
+
 import unittest
 from week3.alpha.replay import OUT, POLICIES, weight, run
 from week3.alpha.summarize import check, load, summary
 
 
+@skipUnless((Path(__file__).resolve().parents[2] / "week3/alpha/results/expected.csv").is_file(),
+            "Requires local week3/alpha/results/expected.csv")
 class AlphaTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

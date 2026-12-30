@@ -1,3 +1,5 @@
+from unittest import skipUnless
+from pathlib import Path
 import csv
 import unittest
 from copy import deepcopy
@@ -17,6 +19,8 @@ from week2.switch.policy import BANK
 
 
 class ExpansionTests(unittest.TestCase):
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/expanded.json").is_file(),
+                "Requires local week3/fixtures/expanded.json")
     def test_matched_subset_and_timing(self):
         for m in EXPANDED:
             self.assertEqual(latency(m, False), 8)
@@ -39,6 +43,8 @@ class ExpansionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 latency(m, True)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/expanded.json").is_file(),
+                "Requires local week3/fixtures/expanded.json")
     def test_strict_coverage(self):
         a = deepcopy(expanded())
         a["drex"]["cases"].popitem()
@@ -49,6 +55,8 @@ class ExpansionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_expanded(b)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/results/api_summary.csv").is_file(),
+                "Requires local week3/results/api_summary.csv")
     def test_report(self):
         with (OUT / "api_summary.csv").open() as f:
             records = list(csv.DictReader(f))

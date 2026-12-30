@@ -85,7 +85,9 @@ def latency(name, historical):
         return expanded()[name]["ms"]
     if historical and name.startswith(pilot.PREFIX):
         return pilot.load()["models"][name]["ms"]
-    return load()["latency_ms"].get(name, 8.0) if historical else 8.0
+    if not historical or name == "simulated":
+        return 8.0
+    return load()["latency_ms"].get(name, 8.0)
 
 
 def forecast(name, case, turn, signal):
@@ -119,6 +121,8 @@ def forecast(name, case, turn, signal):
 
 def full_menu():
     """Expose only routers that cover all questions, with measured latency."""
+    if not PATH.is_file() or not PATH.with_name("expanded.json").is_file():
+        return {}
     labels = {"jev": ("Jev", "jev-1.14.0"), "routefm": ("RouteFM", "RouteFM-BGE")}
     labels.update({k: (v["label"], v["version"]) for k, v in expanded().items()})
     return {

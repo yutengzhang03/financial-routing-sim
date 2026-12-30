@@ -1195,7 +1195,7 @@ function policy() {
       '</div>' +
       custom +
       '<div class="calibr">' +
-      tick('calibrate', '独立校准') +
+      (meta.routers[c.router] ? tick('calibrate', '独立校准') : '') +
       '<small>' +
       (meta.routers[c.router] ? '427 轮离线预测' : '仅真实 Router 支持校准') +
       '</small></div>' +
@@ -1331,11 +1331,13 @@ function sim() {
       title('用户重新生成概率', '<small>每轮最多一次</small>') +
       `<div class="range"><input type="range" data-key="retry" aria-label="用户重新生成概率" min="0" max="10" value="${c.retry}"><div class="unitBox">${field('retry', '', 0, 10)}%</div></div></div>` +
       '<div class="calibr">' +
-      tick('historical', '使用 Router 历史中位耗时') +
+      (meta.routers[c.router] ? tick('historical', '使用 Router 历史中位耗时') : '') +
       '<small>默认 8 ms</small></div>' +
       trafficSummary(c),
   );
-  const mode = select('flow', '请求模式', flowNames);
+  const modes = { ...flowNames };
+  if (!meta.routers.luna && c.router !== 'custom') delete modes.people;
+  const mode = select('flow', '请求模式', modes);
   const loadBody =
     '<div class="formThree">' +
     mode +
@@ -1833,7 +1835,10 @@ const cases = {
   'alt-speed': '动态 α · 大池预填充 +20%',
 };
 function gridPanel() {
-  if (!gridRows.length) return '';
+  if (!gridRows.length)
+    return panel(title('配卡与性能对照', tabs('gridRate', {'7.5':'7.5 段/s','13.3333':'13.33 段/s','15':'15 段/s'}, gridRate)) +
+      '<p class="caption">使用相同的请求流，比较 36 / 10 / 2 和 32 / 12 / 4 两组配卡。</p>' +
+      btn('example', '运行配卡对照', 'play', 'pillBtn'));
   const rates = [...new Set(gridRows.map((x) => x.rate))];
   const rows = Object.entries(cases)
     .map(([k, label]) => {
@@ -2001,6 +2006,7 @@ function compare() {
   );
 }
 const lab = createLab({
+  hasArchive: () => meta.hasArchive,
   api,
   heading,
   esc,
@@ -2291,7 +2297,7 @@ function change(e) {
         draft.mix = [55, 35, 10];
         if (draft.flow === 'people') draft.flow = 'steady';
       } else {
-        draft.router = 'luna';
+        draft.router = meta.defaults.router;
         draft.mix = [39, 33, 28];
       }
     }
@@ -2303,7 +2309,7 @@ function change(e) {
     }
     if (path === 'flow' && value === 'people') {
       draft.source = 'ConvFinQA';
-      if (draft.router === 'simulated') draft.router = 'luna';
+      if (draft.router === 'simulated') draft.router = meta.defaults.router;
     }
     render();
     return;

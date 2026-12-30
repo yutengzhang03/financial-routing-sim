@@ -1,3 +1,4 @@
+from unittest import skipUnless
 import csv
 import json
 import tempfile
@@ -47,6 +48,12 @@ class Console(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "KV"):
             validate(c)
 
+    def test_simulation_without_local_predictions(self):
+        from unittest.mock import patch
+        with patch(defaults.__module__ + ".full_menu", return_value={}):
+            self.assertEqual(defaults()["router"], "simulated")
+            validate(defaults())
+
     def test_limits(self):
         for k, v in [
             ("method", "invalid"),
@@ -55,7 +62,7 @@ class Console(unittest.TestCase):
             ("rate", float("nan")),
             ("mix", [10, 31, 48]),
             ("steps", []),
-            ("source", "synthetic"),
+            ("source", "invalid"),
             ("enabled", []),
             ("inputBands", [[5, 12, 66]]),
             ("gpu", "unknown"),
@@ -65,6 +72,8 @@ class Console(unittest.TestCase):
             with self.subTest(k=k), self.assertRaises(ValueError):
                 validate({**self.c, k: v})
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/router.json").is_file(),
+                "Requires local week3/fixtures/router.json")
     def test_w3_reference(self):
         r = self.run_config(warmup=0, duration=HORIZON, rate=7.5)
         k = r["kpi"]
@@ -80,6 +89,10 @@ class Console(unittest.TestCase):
                 self.assertEqual(r["kpi"]["n"], len(r["tasks"]))
                 if m == "strong":
                     self.assertEqual(r["kpi"]["H"], 1.0)
+
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/lab/results/fits.json").is_file(),
+                "Requires local router calibration")
+    def test_calibrated_routers(self):
         for router in MEASURED:
             with self.subTest(router=router):
                 data = self.run_config(router=router, calibrate=True)
@@ -165,7 +178,9 @@ class Console(unittest.TestCase):
             dict(flow="people", people=300, warmup=60),
             dict(flow="steady", source="synthetic", router="simulated"),
         ]:
-            with self.subTest(**settings):
+            if settings["flow"] == "people" and self.c["router"] == "simulated":
+                settings.update(router="custom", custom={k: [[0.96] * 10 for _ in v] for k, v in BANK.items()})
+            with self.subTest(flow=settings["flow"]):
                 data = self.run_config(**settings)
                 self.assertGreater(data["kpi"]["calls"], 0)
                 self.assertEqual(
@@ -199,6 +214,8 @@ class Console(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate(self.c)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week4/results/grid.csv").is_file(),
+                "Requires local week4/results/grid.csv")
     def test_grid(self):
         with (Path(__file__).parents[1] / "results/grid.csv").open() as f:
             rows = list(csv.DictReader(f))

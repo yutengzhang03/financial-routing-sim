@@ -61,7 +61,7 @@ def defaults():
         extra=[],
         idle=0,
         pools=pools,
-        router="luna",
+        router="luna" if "luna" in full_menu() else "simulated",
         method="cluster",
         target=95,
         alpha=1,
