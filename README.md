@@ -2,7 +2,7 @@
 
 在多轮财报问答中，同一条追问可以交给不同模型，也可以使用不同的思考强度。Finroute 将路由器的预测与队列、批量和缓存状态结合，逐轮选择执行方案，并比较不同策略对回答准确率、完成时间和排队时间的影响。
 
-[答辩结论与容量实验](defense/FINAL.md) · [15 分钟讲解与问答](defense/QA.md)
+[答辩结论与容量实验](defense/FINAL.md) · [答辩问答](defense/QA.md)
 
 [最终答辩实验 E1–E3](defense/README.md) · [实验口径与复现方法](defense/METHOD.md)
 
