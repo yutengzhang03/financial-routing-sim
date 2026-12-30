@@ -24,6 +24,7 @@ SWEEP = (90, 92, 95, 96, 98)
 
 
 def write(name, rows):
+    OUT.mkdir(exist_ok=True)
     with (OUT / name).open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=rows[0], lineterminator="\n")
         w.writeheader()

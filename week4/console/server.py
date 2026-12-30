@@ -122,10 +122,14 @@ class Handler(BaseHTTPRequestHandler):
                 "plan": "examples/gpu.json",
                 "paired": "results/paired.json",
             }[path.rsplit("/", 1)[1]]
+            if not (ROOT / "lab" / name).is_file():
+                return self.reply(404, {"error": "本机未导入该评测档案"})
             return self.reply(200, (ROOT / "lab" / name).read_bytes())
         if path == "/api/meta":
-            return self.reply(200, metadata())
+            return self.reply(200, dict(metadata(), hasArchive=(ROOT / "lab/results/paired.json").is_file()))
         if path == "/api/grid":
+            if not (ROOT / "results/grid.csv").is_file():
+                return self.reply(200, [])
             with (ROOT / "results/grid.csv").open() as f:
                 return self.reply(200, list(csv.DictReader(f)))
         if path == "/api/template":

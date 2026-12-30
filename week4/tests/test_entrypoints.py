@@ -30,8 +30,8 @@ class Entrypoints(unittest.TestCase):
         for route, filename in server.FILES.items():
             with self.subTest(route=route):
                 self.assertTrue((server.STATIC / filename).is_file())
-        self.assertTrue((server.ROOT / "lab/results/paired.json").is_file())
-        self.assertTrue((server.ROOT / "results/grid.csv").is_file())
+        for name in ("tasks", "gpu", "gpu-simulation"):
+            self.assertTrue((server.ROOT / "lab/examples" / (name + ".json")).is_file())
 
     def test_worker_and_cache(self):
         config = dict(defaults(), flow="steady", rate=2, warmup=0, duration=12)

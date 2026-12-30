@@ -17,6 +17,7 @@ def extract():
     if not os.environ.get("GF_RUNS"):
         raise SystemExit("Set GF_RUNS to the directory with the original offline archives.")
     root = Path(os.environ["GF_RUNS"])
+    DST.mkdir(exist_ok=True)
     with (root / "jev-w3/convfinqa/decisions.csv").open(encoding="utf-8-sig") as f:
         rows = list(csv.DictReader(f))
     reused = {i for i, _ in choose(rows)}

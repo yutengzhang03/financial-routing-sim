@@ -85,6 +85,7 @@ def score(ps, ys):
 
 
 def build():
+    OUT.mkdir(exist_ok=True)
     folds = fold_map()
     keys = [
         (case, t, folds[report(case)])

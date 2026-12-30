@@ -42,12 +42,14 @@ def main():
     a = parser.parse_args()
     jobs = list(product([7.5, 800 / 60, 15], range(301, 306), SETUPS))
     refs = {}
-    for k in SETUPS[:4]:
+    # Only compare to archived Luna runs when the matching local fixtures exist.
+    compare = defaults()["router"] == "luna" and (Path(week3.__file__).parent / "alpha/results").is_dir()
+    for k in SETUPS[:4] if compare else ():
         with (Path(week3.__file__).parent / "alpha/results" / (k + ".csv")).open() as f:
             for row in csv.DictReader(f):
                 if row["dataset"] == "dialogue" and row["router"] == "luna":
                     refs[float(row["rate"]), int(row["seed"]), k] = row
-    if len(refs) != 60:
+    if compare and len(refs) != 60:
         raise ValueError("W3 reference grid incomplete")
     rows = []
     with ProcessPoolExecutor(a.workers) as pool:

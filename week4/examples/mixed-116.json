@@ -113,7 +113,7 @@
       "curve": []
     }
   },
-  "router": "luna",
+  "router": "simulated",
   "method": "cluster",
   "target": 95,
   "alpha": 1,

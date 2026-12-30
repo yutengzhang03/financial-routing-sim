@@ -69,6 +69,10 @@ class ReplayHandler(BaseHTTPRequestHandler):
         self.reply("application/json", body, compressed=True)
 
     def do_GET(self):
+        if self.path == "/local-figures.json":
+            names = [key for key, (_, path) in FILES.items() if path.is_file()]
+            self.reply("application/json", json.dumps(names).encode())
+            return
         if self.path == "/luna-summary.json":
             from week3.diagnostics import luna_summary
 

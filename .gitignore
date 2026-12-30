@@ -17,7 +17,7 @@ outputs/
 *.sqlite*
 *.db
 
-# Disposable smoke outputs; full synthetic week1/results are versioned.
+# Disposable smoke outputs; local archives are not versioned.
 week1/results-quick/
 
 week1/batch/results-quick/
@@ -40,3 +40,81 @@ week1/batch/results/checkpoint.jsonl
 
 # Keep speaker scripts and rehearsal copies local.
 /defense/QA-*
+
+# Local experiment archives and presentation material
+**/results/
+*.pptx
+*.pdf
+*.mp4
+*.gif
+*.png
+*.svg
+*.csv
+!/week2/benchmark/turn_lengths.csv
+!/week2/baseline/d4/prefixes.csv
+/week3/fixtures/
+/week3/report/
+/defense/figures/
+/defense/capacity/
+/week2/baseline/d2/
+/week2/baseline/d5/
+/week2/studies/*/index.html
+/PLAN.md
+/defense/EXPERIMENTS.md
+/defense/FINAL.md
+/defense/METHOD.md
+/defense/QA.md
+/defense/decision/README.md
+/defense/decision/REPRODUCE.md
+/defense/decision/comparison/README.md
+/defense/dynamic/README.md
+/defense/localstudy/README.md
+/defense/localstudy/REPRODUCE.md
+/defense/serving/README.md
+/docs/ASSUMPTION_REGISTER.md
+/docs/FINAL_DEFENSE_PLAN.md
+/docs/FINAL_EXPERIMENT_PLAN.md
+/docs/README.md
+/docs/THREE_TIER.md
+/docs/W4_TRAFFIC.md
+/docs/WEEK1_RESEARCH_BRIEF.md
+/docs/WEEK1_RESEARCH_EVIDENCE.md
+/docs/WEEK2_PLAN.md
+/docs/background-prompt.txt
+/week1/BASELINE.md
+/week1/batch/README.md
+/week1/batch/evidence/service.md
+/week1/evidence/models.md
+/week1/evidence/workloads.md
+/week2/BASELINE.md
+/week2/baseline/README.md
+/week2/baseline/d2/README.md
+/week2/baseline/d3/README.md
+/week2/baseline/d4/README.md
+/week2/baseline/d5/README.md
+/week2/batching/README.md
+/week2/demo/DIALOGUES.md
+/week2/demo/EFFORT.md
+/week2/demo/REFINEMENT.md
+/week2/demo/TOKEN_LOAD.md
+/week2/demo/TUNING.md
+/week2/lengths/README.md
+/week2/predict/README.md
+/week2/studies/README.md
+/week2/studies/allocation/README.md
+/week2/studies/answer_mix/README.md
+/week2/studies/display_study/README.md
+/week2/studies/quality_study/README.md
+/week2/studies/quality_study/route_comparison/README.md
+/week2/studies/step_mix/README.md
+/week2/switch/README.md
+/week3/PILOT.md
+/week3/ROUTERS.md
+/week3/alpha/README.md
+/week3/lab/BASELINES.md
+/week3/lab/CURVE.md
+/week3/lab/DECODE.md
+/week3/lab/IDEAL.md
+/week3/lab/QUEUE.md
+/week3/lab/README.md
+/week4/docs/SCALING.md

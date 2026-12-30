@@ -1,5 +1,8 @@
 """Invariants for the matched model/effort baselines."""
 
+from unittest import skipUnless
+from pathlib import Path
+
 import csv
 from types import SimpleNamespace
 from unittest import TestCase
@@ -52,6 +55,8 @@ class BaselineTests(TestCase):
         with self.assertRaises(ValueError):
             path_probability(steps, [0])
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/lab/results/baseline_runs.csv").is_file(),
+                "Requires local week3/lab/results/baseline_runs.csv")
     def test_matched_results(self):
         rows = read("baseline_runs")
         for v in rows:
@@ -71,6 +76,8 @@ class BaselineTests(TestCase):
         self.assertTrue(all(v["below"] == 0 for v in rows if v["router"] == "ideal"))
         self.assertTrue(all(v["below"] > 0 for v in rows if v["router"] == "none"))
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/lab/results/baseline_summary.csv").is_file(),
+                "Requires local week3/lab/results/baseline_summary.csv")
     def test_pilot_reference(self):
         summaries = read("baseline_summary")
         for method, acc, seconds in (
@@ -88,6 +95,8 @@ class BaselineTests(TestCase):
             self.assertAlmostEqual(float(r["accuracy"]), acc, delta=0.00001)
             self.assertAlmostEqual(float(r["seconds"]), seconds, delta=0.00001)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/lab/results/ideal_runs.csv").is_file(),
+                "Requires local week3/lab/results/ideal_runs.csv")
     def test_prior_series(self):
         ideal = {(x["method"], x["rate"], x["seed"]): x for x in read("ideal_runs")}
         measured = {

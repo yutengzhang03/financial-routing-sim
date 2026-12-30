@@ -1,3 +1,5 @@
+from unittest import skipUnless
+from pathlib import Path
 import unittest
 from types import SimpleNamespace
 from statistics import median
@@ -27,6 +29,8 @@ class Defense(unittest.TestCase):
         self.assertAlmostEqual(dec, 0.515)
         self.assertAlmostEqual(first, peers + 0.5)
 
+    @skipUnless((Path(__file__).resolve().parents[1] / "defense/results/timing_ms.csv").is_file(),
+                "Requires local defense/results/timing_ms.csv")
     def test_source_keys(self):
         t = timings()
         self.assertEqual(len(t), 427)
@@ -37,6 +41,8 @@ class Defense(unittest.TestCase):
                 delta=0.001,
             )
 
+    @skipUnless((Path(__file__).resolve().parents[1] / "defense/results/e1_runs.csv").is_file(),
+                "Requires local defense/results/e1_runs.csv")
     def test_same_choices_same_quality(self):
         fixed = read(OUT / "e1_runs.csv")
         for row in read(OUT / "e1_pool.csv"):
@@ -55,6 +61,8 @@ class Defense(unittest.TestCase):
             ):
                 self.assertEqual(row[col], full[col])
 
+    @skipUnless((Path(__file__).resolve().parents[1] / "defense/results/e2_forks.csv").is_file(),
+                "Requires local defense/results/e2_forks.csv")
     def test_branch_consistency(self):
         for row in read(OUT / "e2_forks.csv"):
             self.assertAlmostEqual(
@@ -63,6 +71,8 @@ class Defense(unittest.TestCase):
             if row["waiting"] == "0":
                 self.assertEqual(row["actual"], row["including_waiting"])
 
+    @skipUnless((Path(__file__).resolve().parents[1] / "defense/results/e3_keyed.csv").is_file(),
+                "Requires local defense/results/e3_keyed.csv")
     def test_source_level_counts(self):
         rows = read(OUT / "e3_keyed.csv")
         self.assertEqual(len(rows), 70)

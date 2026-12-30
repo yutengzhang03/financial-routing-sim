@@ -1,3 +1,5 @@
+from unittest import skipUnless
+from pathlib import Path
 import csv
 import unittest
 from decimal import Decimal
@@ -39,6 +41,8 @@ class LunaTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             answer_map(answers, questions)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/results/luna_usage.csv").is_file(),
+                "Requires local week3/results/luna_usage.csv")
     def test_ledger(self):
         with (OUT / "luna_usage.csv").open() as f:
             rows = list(csv.DictReader(f))

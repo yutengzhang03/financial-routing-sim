@@ -27,6 +27,9 @@ class Continuous(unittest.TestCase):
                     dict(rate=4, seconds=10),
                 ],
             )
+            if mode == "people" and c["router"] == "simulated":
+                from week2.switch.policy import BANK
+                c.update(router="custom", custom={k: [[0.96] * 10 for _ in v] for k, v in BANK.items()})
             with self.subTest(mode=mode), TemporaryDirectory() as d:
                 path = Path(d) / "fixed.zip"
                 compute(c, path)

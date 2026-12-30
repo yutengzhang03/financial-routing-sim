@@ -1,3 +1,5 @@
+from unittest import skipUnless
+from pathlib import Path
 import unittest
 import csv, json, gzip
 from copy import deepcopy
@@ -11,6 +13,8 @@ from week3.study import OUT
 
 
 class PilotTests(unittest.TestCase):
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/pilot.json").is_file(),
+                "Requires local week3/fixtures/pilot.json")
     def test_coverage(self):
         d = load()
         self.assertEqual(
@@ -41,6 +45,8 @@ class PilotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate(broken)
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/fixtures/pilot.json").is_file(),
+                "Requires local week3/fixtures/pilot.json")
     def test_paired_workload(self):
         cases = load()["cases"]
         tasks = workload(450, 101, 90)
@@ -92,6 +98,8 @@ class PilotTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     generate(dict(base, router=m, synthetic=True))
 
+    @skipUnless((Path(__file__).resolve().parents[2] / "week3/results/pilot_runs.csv").is_file(),
+                "Requires local week3/results/pilot_runs.csv")
     def test_report(self):
         self.assertNotIn("/pilot.png", FILES)
         with (OUT / "pilot_runs.csv").open() as f:
