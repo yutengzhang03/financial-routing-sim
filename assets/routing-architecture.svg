@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1270" height="500" viewBox="0 0 1270 500" role="img" aria-labelledby="title desc">
+<title id="title">Finroute 多模型路由与集群调度架构</title>
+<desc id="desc">根据本轮问题和对话历史评估十种模型与思考强度组合。调度器结合队列、组批及 KV 缓存，在质量达标的方案中权衡本次耗时与同批请求增加的等待时间。图中示例选中 Qwen4-35B-A3B 的高思考档。执行后更新集群状态。</desc>
+<defs>
+<linearGradient id="panel" x2=".7" y2="1"><stop stop-color="#eafbf6"/><stop offset="1" stop-color="#f5fcfb"/></linearGradient>
+<linearGradient id="ice" x2="1" y2="1"><stop stop-color="#e4f5ff"/><stop offset="1" stop-color="#b6dcff"/></linearGradient>
+<linearGradient id="apricot" x2="1" y2=".8"><stop stop-color="#fff1cf"/><stop offset="1" stop-color="#ffd195"/></linearGradient>
+<linearGradient id="sea" x2="1" y2="1"><stop stop-color="#c3f5ee"/><stop offset="1" stop-color="#7be1cb"/></linearGradient>
+<style>text{font-family: -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.en{font-family:Arial,"Helvetica Neue",sans-serif}.math{font-family:"Times New Roman","Liberation Serif",serif}</style>
+</defs>
+<rect width="1270" height="500" fill="#fff"/>
+<g stroke-linecap="round" stroke-linejoin="round">
+<text x="98" y="45" font-size="24" font-weight="650" fill="#122640" text-anchor="middle" class="">对话请求</text>
+<text x="324" y="45" font-size="24" font-weight="650" fill="#122640" text-anchor="middle" class="">路由模型</text>
+<path d="M52 82H106Q120 82 120 96V119Q120 131 106 131H74L54 146V131H52Q38 131 38 117V96Q38 82 52 82Z" stroke="#122640" stroke-width="2.8" fill="url(#ice)" />
+<path d="M54 99H101 M54 111H78" stroke="#122640" stroke-width="2.5" fill="none" />
+<path d="M97 115H144Q158 115 158 129V150Q158 163 144 163H141L142 176L122 163H97Q84 163 84 150V128Q84 115 97 115Z" stroke="#122640" stroke-width="2.8" fill="#fff" />
+<circle cx="104" cy="139" r="3.5" fill="#2266a5" stroke="none" stroke-width="2.5"/>
+<circle cx="121" cy="139" r="3.5" fill="#2266a5" stroke="none" stroke-width="2.5"/>
+<circle cx="138" cy="139" r="3.5" fill="#2266a5" stroke="none" stroke-width="2.5"/>
+<path d="M172 126 H227" stroke="#607993" stroke-width="3" fill="none" />
+<path d="M225 120l11 6 -11 6Z" stroke="#607993" stroke-width="1.3" fill="#607993" />
+<path d="M266 88L324 75" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M266 88L324 109" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M266 88L324 143" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M266 88L324 177" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M266 126L324 75" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M266 126L324 109" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M266 126L324 143" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M266 126L324 177" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M266 164L324 75" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M266 164L324 109" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M266 164L324 143" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M266 164L324 177" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M324 75L382 88" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M324 75L382 126" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M324 75L382 164" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M324 109L382 88" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M324 109L382 126" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M324 109L382 164" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M324 143L382 88" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M324 143L382 126" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M324 143L382 164" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M324 177L382 88" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M324 177L382 126" stroke="#607994" stroke-width="1.55" fill="none" />
+<path d="M324 177L382 164" stroke="#607994" stroke-width="1.55" fill="none" />
+<circle cx="266" cy="88" r="11" fill="url(#ice)" stroke="#122640" stroke-width="2.15"/>
+<circle cx="266" cy="126" r="11" fill="url(#ice)" stroke="#122640" stroke-width="2.15"/>
+<circle cx="266" cy="164" r="11" fill="url(#ice)" stroke="#122640" stroke-width="2.15"/>
+<circle cx="324" cy="75" r="11" fill="#94c8fd" stroke="#122640" stroke-width="2.15"/>
+<circle cx="324" cy="109" r="11" fill="#94c8fd" stroke="#122640" stroke-width="2.15"/>
+<circle cx="324" cy="143" r="11" fill="#94c8fd" stroke="#122640" stroke-width="2.15"/>
+<circle cx="324" cy="177" r="11" fill="#94c8fd" stroke="#122640" stroke-width="2.15"/>
+<circle cx="382" cy="88" r="11" fill="url(#ice)" stroke="#122640" stroke-width="2.15"/>
+<circle cx="382" cy="126" r="11" fill="url(#ice)" stroke="#122640" stroke-width="2.15"/>
+<circle cx="382" cy="164" r="11" fill="url(#ice)" stroke="#122640" stroke-width="2.15"/>
+<text x="98" y="217" font-size="19" font-weight="500" fill="#49617b" text-anchor="middle" class="">本轮问题与前文</text>
+<text x="324" y="217" font-size="19" font-weight="500" fill="#49617b" text-anchor="middle" class="">预测各组合的答对率</text>
+<path d="M407 126H431Q446 126 446 141V142Q446 157 461 157 H476" stroke="#607993" stroke-width="3" fill="none" />
+<path d="M474 151l11 6 -11 6Z" stroke="#607993" stroke-width="1.3" fill="#607993" />
+<path d="M29 260H144M278 260H411" stroke="#d5e0ea" stroke-width="1.5" fill="none" />
+<text x="211" y="269" font-size="23" font-weight="650" fill="#122640" text-anchor="middle" class="">集群状态</text>
+<rect x="24" y="320" width="23" height="24" rx="5" fill="url(#ice)" stroke="#122640" stroke-width="2"/>
+<rect x="55" y="320" width="23" height="24" rx="5" fill="url(#apricot)" stroke="#122640" stroke-width="2"/>
+<rect x="86" y="320" width="23" height="24" rx="5" fill="url(#sea)" stroke="#122640" stroke-width="2"/>
+<path d="M121 332 H149" stroke="#607993" stroke-width="2.4" fill="none" />
+<path d="M147 326l11 6 -11 6Z" stroke="#607993" stroke-width="1.3" fill="#607993" />
+<rect x="173" y="301" width="18" height="18" rx="3" fill="url(#sea)" stroke="#122640" stroke-width="1.8"/>
+<rect x="195" y="301" width="18" height="18" rx="3" fill="url(#sea)" stroke="#122640" stroke-width="1.8"/>
+<rect x="217" y="301" width="18" height="18" rx="3" fill="url(#sea)" stroke="#122640" stroke-width="1.8"/>
+<rect x="173" y="323" width="18" height="18" rx="3" fill="url(#sea)" stroke="#122640" stroke-width="1.8"/>
+<rect x="195" y="323" width="18" height="18" rx="3" fill="url(#sea)" stroke="#122640" stroke-width="1.8"/>
+<rect x="217" y="323" width="18" height="18" rx="3" fill="#f2faf9" stroke="#122640" stroke-width="1.8"/>
+<rect x="173" y="345" width="18" height="18" rx="3" fill="url(#sea)" stroke="#122640" stroke-width="1.8"/>
+<rect x="195" y="345" width="18" height="18" rx="3" fill="#f2faf9" stroke="#122640" stroke-width="1.8"/>
+<rect x="217" y="345" width="18" height="18" rx="3" fill="#f2faf9" stroke="#122640" stroke-width="1.8"/>
+<path d="M250 332 H278" stroke="#607993" stroke-width="2.4" fill="none" />
+<path d="M276 326l11 6 -11 6Z" stroke="#607993" stroke-width="1.3" fill="#607993" />
+<path d="M306 331h69l-12 34h-69Z" stroke="#122640" stroke-width="2.1" fill="#c1dff8" />
+<path d="M312 315h69l-12 34h-69Z" stroke="#122640" stroke-width="2.1" fill="#c1dff8" />
+<path d="M318 299h69l-12 34h-69Z" stroke="#122640" stroke-width="2.1" fill="#e8f5ff" />
+<text x="347" y="322" font-size="18" font-weight="700" fill="#122640" text-anchor="middle" class="en">KV</text>
+<text x="66" y="400" font-size="19" font-weight="500" fill="#49617b" text-anchor="middle" class="">请求队列</text>
+<text x="204" y="400" font-size="19" font-weight="500" fill="#49617b" text-anchor="middle" class="">连续组批</text>
+<text x="337" y="400" font-size="19" font-weight="500" fill="#49617b" text-anchor="middle" class="">KV 缓存</text>
+<path d="M400 332H431Q446 332 446 317V315Q446 300 461 300 H476" stroke="#607993" stroke-width="3" fill="none" />
+<path d="M474 294l11 6 -11 6Z" stroke="#607993" stroke-width="1.3" fill="#607993" />
+<rect x="487" y="61" width="313" height="334" rx="24" fill="url(#panel)" stroke="#359c8c" stroke-width="2.4"/>
+<rect x="632" y="82" width="23" height="10" rx="3" fill="#a6e5d8" stroke="#122640" stroke-width="2.4"/>
+<path d="M644 93V99M671 108L677 101M672 98L681 105" stroke="#122640" stroke-width="3" fill="none" />
+<circle cx="644" cy="133" r="35" fill="#9de1d2" stroke="#122640" stroke-width="2.6"/>
+<circle cx="644" cy="133" r="28" fill="white" stroke="#122640" stroke-width="1.75"/>
+<path d="M644 133V112A21 21 0 0 1 663 124Z" stroke="none" stroke-width="0" fill="#ffd898" />
+<path d="M644 133L664 121" stroke="#122640" stroke-width="3.3" fill="none" />
+<circle cx="644" cy="133" r="3.6" fill="#122640" stroke="none" stroke-width="2.5"/>
+<circle cx="670" cy="155" r="14" fill="#086d65" stroke="#fff" stroke-width="2"/>
+<path d="M664 155L668 159L676 151" stroke="#fff" stroke-width="2.7" fill="none" />
+<text x="644" y="210" font-size="27" font-weight="650" fill="#086d65" text-anchor="middle" class="">集群调度</text>
+<text x="644" y="246" font-size="20" font-weight="500" fill="#122640" text-anchor="middle" class="">筛选质量达标的组合</text>
+<path d="M519 266H768" stroke="#b5dcd6" stroke-width="1.35" fill="none" />
+<text x="644" y="308" text-anchor="middle" fill="#0c3e40" class="math" font-size="32">min [<tspan font-style="italic">T(a)</tspan> + <tspan font-style="italic">α</tspan><tspan dy="6" font-size="20" font-style="italic">t</tspan><tspan dy="-6" font-style="italic" dx="6">D(a)</tspan>]</text>
+<text x="644" y="348" font-size="18.5" font-weight="500" fill="#49617b" text-anchor="middle" class="">兼顾当前请求耗时</text>
+<text x="644" y="375" font-size="18.5" font-weight="500" fill="#49617b" text-anchor="middle" class="">与同批请求增加的等待时间</text>
+<text x="1032" y="45" font-size="24" font-weight="650" fill="#122640" text-anchor="middle" class="">执行模型与思考强度</text>
+<path d="M801 226H835V121Q835 106 850 106 H877" stroke="#607993" stroke-width="3" fill="none" />
+<path d="M875 100l11 6 -11 6Z" stroke="#607993" stroke-width="1.3" fill="#607993" />
+<path d="M835 226V334Q835 349 850 349 H877" stroke="#607993" stroke-width="3" fill="none" />
+<path d="M875 343l11 6 -11 6Z" stroke="#607993" stroke-width="1.3" fill="#607993" />
+<path d="M801 226 H877" stroke="#ce5b0b" stroke-width="4" fill="none" />
+<path d="M875 220l11 6 -11 6Z" stroke="#ce5b0b" stroke-width="1.3" fill="#ce5b0b" />
+<path d="M895 135.5l20 -20h62l-20 20Z" stroke="#153d69" stroke-width="2.4" fill="url(#ice)" />
+<path d="M895 122.5l20 -20h62l-20 20Z" stroke="#153d69" stroke-width="2.4" fill="url(#ice)" />
+<path d="M895 109.5l20 -20h62l-20 20Z" stroke="#153d69" stroke-width="2.4" fill="url(#ice)" />
+<path d="M895 96.5l20 -20h62l-20 20Z" stroke="#153d69" stroke-width="2.4" fill="url(#ice)" />
+<text x="991" y="99" font-size="21" font-weight="700" fill="#122640" text-anchor="start" class="en">DeepSeek-V4-Flash</text>
+<text x="991" y="132" font-size="18.5" font-weight="500" fill="#49617b" text-anchor="start" class="">关闭  /  高  /  最高</text>
+<path d="M895 249.0l20 -20h62l-20 20Z" stroke="#8b460b" stroke-width="2.4" fill="url(#apricot)" />
+<path d="M895 236.0l20 -20h62l-20 20Z" stroke="#8b460b" stroke-width="2.4" fill="url(#apricot)" />
+<path d="M895 223.0l20 -20h62l-20 20Z" stroke="#8b460b" stroke-width="2.4" fill="url(#apricot)" />
+<text x="991" y="219" font-size="21" font-weight="700" fill="#122640" text-anchor="start" class="en">Qwen4-35B-A3B</text>
+<text x="991" y="252" font-size="18.5" font-weight="500" fill="#49617b" text-anchor="start" class="">关闭  /  低  /</text>
+<rect x="1086" y="229" width="34" height="30" rx="7" fill="#ffecd3" stroke="none" stroke-width="2.4"/>
+<text x="1103" y="251" font-size="19" font-weight="650" fill="#ce5b0b" text-anchor="middle" class="">高</text>
+<text x="1128" y="252" font-size="18.5" font-weight="500" fill="#49617b" text-anchor="start" class="">/  最高</text>
+<path d="M895 365.5l20 -20h62l-20 20Z" stroke="#12594e" stroke-width="2.4" fill="url(#sea)" />
+<path d="M895 352.5l20 -20h62l-20 20Z" stroke="#12594e" stroke-width="2.4" fill="url(#sea)" />
+<text x="991" y="342" font-size="21" font-weight="700" fill="#122640" text-anchor="start" class="en">Qwen3.5-4B</text>
+<text x="991" y="375" font-size="18.5" font-weight="500" fill="#49617b" text-anchor="start" class="">关闭 / 短思考 / 长思考</text>
+<path d="M1210 106h23" stroke="#086d65" stroke-width="2.4" fill="none" stroke-dasharray="7 7"/>
+<circle cx="1233" cy="106" r="4" fill="#086d65" stroke="none" stroke-width="2.5"/>
+<path d="M1210 226h23" stroke="#086d65" stroke-width="2.4" fill="none" stroke-dasharray="7 7"/>
+<circle cx="1233" cy="226" r="4" fill="#086d65" stroke="none" stroke-width="2.5"/>
+<path d="M1210 349h23" stroke="#086d65" stroke-width="2.4" fill="none" stroke-dasharray="7 7"/>
+<circle cx="1233" cy="349" r="4" fill="#086d65" stroke="none" stroke-width="2.5"/>
+<path d="M1233 106V435Q1233 454 1214 454H231Q211 454 211 434V421" stroke="#086d65" stroke-width="2.4" fill="none" stroke-dasharray="7 7"/>
+<path d="M205 425L211 414L217 425Z" stroke="#086d65" stroke-width="1" fill="#086d65" />
+<rect x="450" y="432" width="392" height="40" rx="12" fill="#fff" stroke="none" stroke-width="2.4"/>
+<text x="646" y="461" font-size="20" font-weight="600" fill="#086d65" text-anchor="middle" class="">每轮更新集群状态，追问时重新选模</text>
+</g></svg>
