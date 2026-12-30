@@ -8,3 +8,10 @@ week1/batch/results/** -text linguist-generated=true
 week1/batch/results/figures/*.svg -whitespace
 week1/batch/results/report.html -whitespace
 week1/batch/results/*.csv whitespace=cr-at-eol
+
+# Preserve archived results, including the original CSV line endings.
+week4/results/*.csv -text whitespace=cr-at-eol linguist-generated=true
+week4/lab/results/* -text linguist-generated=true
+defense/**/results/*.csv -text whitespace=cr-at-eol linguist-generated=true
+defense/**/results/*.json -text linguist-generated=true
+defense/decision/comparison/*.csv -text whitespace=cr-at-eol linguist-generated=true

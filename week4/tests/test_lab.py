@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 from pathlib import Path
 
-from week4.config import validate, defaults, NAMES
+from week4.simulation.config import validate, defaults, NAMES
 from week4.lab.dataset import build, score, queries, coverage
 from week4.lab.pipeline import read, as_features, run_eval, to_console, lab_request
 from week4.lab.router import fit, decision, evaluate

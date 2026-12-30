@@ -4,8 +4,8 @@ import json
 import unittest
 from copy import deepcopy
 from pathlib import Path
-from week4.config import defaults, validate, replica_map
-from week4.engine import environment, execute
+from week4.simulation.config import defaults, validate, replica_map
+from week4.simulation.engine import environment, execute
 
 
 def pair():
@@ -92,7 +92,7 @@ class Fleet(unittest.TestCase):
         self.assertEqual(clock.pools["M"][0].device, 1)
 
     def test_catalogue_and_memory_lock(self):
-        from week4.config import metadata, GPUS
+        from week4.simulation.config import metadata, GPUS
 
         profiles = metadata()["deviceProfiles"]
         self.assertEqual(profiles["H100 SXM"]["pools"], defaults()["pools"])
@@ -116,7 +116,7 @@ class Fleet(unittest.TestCase):
         )
 
     def test_screenshot(self):
-        from week4.config import metadata
+        from week4.simulation.config import metadata
 
         c = json.loads(
             (Path(__file__).parents[1] / "examples" / "mixed-116.json").read_text()
@@ -132,7 +132,7 @@ class Fleet(unittest.TestCase):
             validate(c)
 
     def test_prefill_vs_decode_in_replica_selection(self):
-        from week4.engine import Record
+        from week4.simulation.engine import Record
         from types import SimpleNamespace
 
         def node(i, rate, decode):

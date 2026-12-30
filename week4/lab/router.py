@@ -3,7 +3,7 @@
 import math, re, time
 from collections import Counter
 from statistics import fmean
-from week4.config import check
+from week4.simulation.config import check
 from .dataset import coverage, number, ident, digest
 
 

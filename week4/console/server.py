@@ -4,15 +4,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 from zipfile import ZipFile
-from .config import metadata, validate, capacity, check, groups
-from .report import encode
-from .live_server import Sessions
+from ..simulation.config import metadata, validate, capacity, check, groups
+from ..simulation.report import encode
+from .sessions import Sessions
 
 from week2.switch.policy import BANK
 
 LIVE = Sessions()
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
+STATIC = Path(__file__).resolve().parent / "static"
 CACHE = Path(os.environ.get("FINROUTE_CACHE", ROOT.parent / "runs" / "week4")).resolve()
 SLOTS = threading.BoundedSemaphore(2)
 FILES = {
@@ -60,7 +61,7 @@ def ensure_run(c):
                             sys.executable,
                             "-B",
                             "-m",
-                            "week4.report",
+                            "week4.simulation.report",
                             str(tmp.resolve()),
                         ],
                         input=encode(c),
@@ -100,7 +101,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if path in FILES:
-            f = ROOT / "static" / FILES[path]
+            f = STATIC / FILES[path]
             return self.reply(
                 200,
                 f.read_bytes(),
@@ -162,7 +163,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/live":
                 return self.reply(200, LIVE.request(c))
             if self.path == "/api/lab":
-                from .lab.pipeline import lab_request
+                from ..lab.pipeline import lab_request
 
                 try:
                     return self.reply(200, lab_request(c))

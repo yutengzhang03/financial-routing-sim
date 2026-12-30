@@ -1,6 +1,6 @@
 # E1–E3｜证据、方法和复现
 
-[返回结果报告](README.md) · [原实验计划](../docs/FINAL_EXPERIMENT_PLAN.md) · [参数与公式证据表](../docs/FINAL_EXPERIMENT_PLAN.md)
+[返回结果报告](EXPERIMENTS.md) · [原实验计划](../docs/FINAL_EXPERIMENT_PLAN.md) · [参数与公式证据表](../docs/FINAL_EXPERIMENT_PLAN.md)
 
 ## 1. 实验边界
 
@@ -9,8 +9,8 @@
 | 设定 | 取值和依据 |
 |---|---|
 | 输入 | [ConvFinQA 原论文](https://aclanthology.org/2022.emnlp-main.421/)与[项目子集](../week2/switch/cases.json)。120 段对话、427 轮，按对话难度 39/33/28 混合。输入长度基于[分词归档](../week2/benchmark/README.md)，可见答复和额外思考长度按[项目分布](../week2/lengths/__init__.py)生成 |
-| 预测 | [七款 API 历史预测和一款本地模型](../week3/README.md)。API 使用统一的标准历史，RouteFM 使用此前问题向量与逐档评分，信息集不同。模拟回答不会改写后续 API 预测 |
-| 硬件 | 48 张 H100 SXM 80GB 为假想部署。H/M/L 单副本 4/1/1 卡，Prefill 每副本 30,000/25,000/58,716 tok/s，单副本并发上限 24/32/48。见[第三方参考与外推](../week2/README.md)、[组批与 Decode](../week2/batching/__init__.py)。未验证在同一台机器上同时运行多个副本造成的主机内存或互连争用 |
+| 预测 | [七款 API 历史预测和一款本地模型](../week3/ROUTERS.md)。API 使用统一的标准历史，RouteFM 使用此前问题向量与逐档评分，信息集不同。模拟回答不会改写后续 API 预测 |
+| 硬件 | 48 张 H100 SXM 80GB 为假想部署。H/M/L 单副本 4/1/1 卡，Prefill 每副本 30,000/25,000/58,716 tok/s，单副本并发上限 24/32/48。见[第三方参考与外推](../week2/BASELINE.md)、[组批与 Decode](../week2/batching/__init__.py)。未验证在同一台机器上同时运行多个副本造成的主机内存或互连争用 |
 | 请求 | [每分钟 450、800、900 段](../week3/lab/paired.py)，每个种子提交 180 秒，预热 0 秒，追踪到最后一段完成。种子 301–305。提交结束后允许排空，因此时延只适用于此有限时窗 |
 | 质量 | [十档能力表](../week2/predict/solver.py)和[难度与依赖](../week2/switch/policy.py)均沿用原设定。智能调度按当轮预测条件成功率 95% 筛选，若无可行项选预测最高者。固定策略不筛选。整段准确率按最终回答判定，并继承必要前序错误。该模拟任务准确率不等于路由分类准确率 |
 | 计时 | [服务端时钟](../week2/switch/engine.py)包含派发、切换、缓存、组批、排队、生成及重答。每轮 3% 概率同档重答一次。时间模型参见[这里](../week2/predict/engine.py)。除 E3 首答外统一按 8 ms 派发，无人为阅读时间 |

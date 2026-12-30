@@ -22,3 +22,18 @@ week1/results-quick/
 
 week1/batch/results-quick/
 week1/batch/results/checkpoint.jsonl
+
+# Local training artifacts, editor files, and private review notes
+*.joblib
+*.npz
+*.pkl
+*.log
+~$*
+*.egg-info/
+.ruff_cache/
+.coverage
+.envrc
+/defense/localstudy/weights/
+/defense/localstudy/TALK.md
+/docs/PRE_DEFENSE_REVIEW.md
+/gf-gemini/

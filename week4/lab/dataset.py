@@ -8,7 +8,7 @@ import unicodedata
 from collections import Counter
 from decimal import Decimal
 
-from week4.config import check
+from week4.simulation.config import check
 
 SPLITS = ("train", "validation", "test")
 USAGE = ("input_tokens", "cache_tokens", "output_tokens", "cost_usd", "elapsed_ms")

@@ -6,8 +6,8 @@ from statistics import median, fmean
 from time import perf_counter
 from datetime import datetime, timezone
 from week2.batching import PROFILES, decode_time
-from week4.config import metadata, defaults, validate, num, check
-from week4.engine import adjusted_decode
+from week4.simulation.config import metadata, defaults, validate, num, check
+from week4.simulation.engine import adjusted_decode
 
 
 def stamp():
@@ -369,7 +369,7 @@ def validate_mixed(raw, profile):
     from copy import deepcopy
     from week2.switch.engine import Clock
     from week2.switch.policy import Call
-    from week4.engine import environment
+    from week4.simulation.engine import environment
 
     check(raw["kind"] == "mixed", "仅接受混合客户端记录")
     p = config(raw["plan"])

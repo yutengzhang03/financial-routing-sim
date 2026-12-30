@@ -1,6 +1,6 @@
 # Finroute 最终答辩 · 核心论点与实验方案
 
-**执行进展**　[E1–E3 结果和四张实验图](../defense/README.md)已归档，包含补充固定档位、100 个分叉状态和逐题历史计时。[E5 稳定容量与 E6 补充验证](../defense/FINAL.md)已完成。按要求跳过 E4，未运行仿真假设敏感性分析。下文保留最初的实验计划。
+**执行进展**　[E1–E3 结果和四张实验图](../defense/EXPERIMENTS.md)已归档，包含补充固定档位、100 个分叉状态和逐题历史计时。[E5 稳定容量与 E6 补充验证](../defense/FINAL.md)已完成。按要求跳过 E4，未运行仿真假设敏感性分析。下文保留最初的实验计划。
 
 **规划时状态**　基于 `week4` 分支 `38e305e` 的历史记录制定。本次只查阅文献、代码、已有 API 日志和仿真归档，并复核汇总数字。下文的新增实验均未运行。与[答辩结构规划](FINAL_DEFENSE_PLAN.md)配套使用。
 
@@ -40,7 +40,7 @@
 
 | 要素 | 最终主实验口径 | 理由与出处 |
 |---|---|---|
-| 金融任务 | ConvFinQA dev 子集，120 段、427 轮、426 个唯一输入，覆盖 79 份财报 | 沿用 [W2 任务集](../week2/switch/cases.json)和 [W3 离线预测](../week3/README.md)。真实 API 看到标准历史，本轮标准答案不可见。上游失败沿依赖传播，但不会重写后续离线预测 |
+| 金融任务 | ConvFinQA dev 子集，120 段、427 轮、426 个唯一输入，覆盖 79 份财报 | 沿用 [W2 任务集](../week2/switch/cases.json)和 [W3 离线预测](../week3/ROUTERS.md)。真实 API 看到标准历史，本轮标准答案不可见。上游失败沿依赖传播，但不会重写后续离线预测 |
 | 硬件与模型 | 48 张 H100 SXM 80GB。H/M/L 分配 36/10/2 卡，单副本 4/1/1 卡，副本数 9/10/2 | H 为 DeepSeek-V4-Flash，M 为 Qwen4-35B-A3B-FP8，L 为 Qwen3.5-4B。固定预算为研究选择，实际公司部署情况未知 |
 | 推理配置 | 10 种模型与思考档位，副本并发上限 24/32/48，每步 2,048 Token。同副本同档、前缀匹配且可用时才复用，TTL 30 s | [组批上限](../week2/batching/__init__.py) · [缓存与执行](../week2/switch/engine.py) · [候选定义](../week2/predict/solver.py)。档位与 TTL 是模拟约定 |
 | 负载 | 每分钟 450 / 800 / 900 段新对话，换算每秒 7.5 / 13.33 / 15。提交 180 s，不预热，追踪全部提交至完成。种子 301–305 | [W3 配置](../week3/lab/paired.py) · [任务抽样](../week2/switch/mix.py)。39/33/28 是整段难度混合比例。单位为新对话，不等于活跃人数或模型调用数 |
@@ -65,7 +65,7 @@
 | W3 模拟 Router、已知难度、局部分叉 | **复用作边界分析** | [原生预测曲线](../week3/lab/results/curve_native.csv)195 行，其中真实 Router 的 120 行与 α=0 主表对应指标一致。模拟 70/80/90/95/100% 的结果仅说明固定期望调度下的表现。已知难度仅提供类别信息，局部分叉仅能评价当轮 |
 | W3 历史延迟、质量门槛扫描 | **实测耗时复用，结论需同口径重跑** | [初版记录](../week3/results/runs.csv)的历史耗时主比较用 94%、种子 101–105。不能替代最终 95%、301–305 的配对结果 |
 | W3 排队、Decode、概率校准与用户节奏 | **放附录** | [排队校准](../week3/lab/QUEUE.md)、[Decode 校准](../week3/lab/DECODE.md)、[用户行为](../week3/lab/README.md)可解释技术取舍。拟合仿真能力表不能证明真实模型质量校准有效 |
-| W4 固定实验与配卡 | **复用作工程核对** | [90 行数据](../week4/results/grid.csv)中 Luna 四种权重共 60 行，与 W3 对应对话数、调用数、平均完成、排队、P95、准确率一致。两边指纹序列化方式不同。其余 30 行为配卡和 Prefill 敏感性。另有 [50 次扩容对照](../week4/SCALING.md)，使用分时流量，单独展示 |
+| W4 固定实验与配卡 | **复用作工程核对** | [90 行数据](../week4/results/grid.csv)中 Luna 四种权重共 60 行，与 W3 对应对话数、调用数、平均完成、排队、P95、准确率一致。两边指纹序列化方式不同。其余 30 行为配卡和 Prefill 敏感性。另有 [50 次扩容对照](../week4/docs/SCALING.md)，使用分时流量，单独展示 |
 | W4 真实作答与测量工具 | **复用作可落地证据** | [测试中心](../week4/lab/README.md)中的 Luna / Qwen Flash 为另一题库的历史配对作答，180 题训练、60 题验证。展示工具和方法即可。GPU 测量工具可以运行，不代表已测过目标集群 |
 
 **重跑的触发条件**　若更换题库、模型能力表、默认配卡、服务曲线、计时规则、质量筛选、重答机制或任务生成器，须成对重跑受影响的策略。仅重画图表、做同一原始记录的分组汇总或核对来源，无需重新仿真。
@@ -158,11 +158,11 @@
 |---|---|---|
 | 财报多轮问题、程序和答案 | Chen 等，[ConvFinQA，EMNLP 2022](https://aclanthology.org/2022.emnlp-main.421/)，[作者代码](https://github.com/czyssrs/ConvFinQA) | 公开题库。120 段、427 轮是项目子集，查值、单运算、复合运算来自项目对程序的分组 |
 | 输入、数字标准答案和共同前缀长度 | [本地分词记录](../week2/benchmark/turn_lengths.csv)与[构造规则](../week2/benchmark/README.md) | 真实文本的本地计数。完整 dev 的短标准答案长度不能充当完整模型生成长度 |
-| Router 预测与计时 | [各版本与输入说明](../week3/README.md)、[API 汇总](../week3/results/api_summary.csv)、[Luna 427 轮用量](../week3/results/luna_usage.csv)、[Jev 与 RouteFM 归档](../week3/fixtures/router.json) | 七款历史 API 预测和一款本机离线预测。Decider 1.2 约 802 ms，Luna 约 1,098 ms，RouteFM 约 254 ms，均为各自条件下的历史中位数。API 含网络，两类测量条件不同 |
+| Router 预测与计时 | [各版本与输入说明](../week3/ROUTERS.md)、[API 汇总](../week3/results/api_summary.csv)、[Luna 427 轮用量](../week3/results/luna_usage.csv)、[Jev 与 RouteFM 归档](../week3/fixtures/router.json) | 七款历史 API 预测和一款本机离线预测。Decider 1.2 约 802 ms，Luna 约 1,098 ms，RouteFM 约 254 ms，均为各自条件下的历史中位数。API 含网络，两类测量条件不同 |
 | 思考 Token 量级 | 本地历史记录 `gf/runs/luna-router-stage-v1/results.jsonl` 的 182 条成功且非模拟调用。字段 `usage.output_tokens_details.reasoning_tokens`。本次按[归档分位数口径](../week2/lengths/README.md)核到 P10/P25/P50/P75/P90 = 99/186/360/620/921 | **来自真实 API 的量级参考**。它来自另一批金融任务和执行模型。没有 high 等档位标签，不能说是三款部署模型在 ConvFinQA 上的实测。仅展示汇总，无须公开原始请求 |
 | 可见回答与十档思考量 | [实际长度代码](../week2/lengths/__init__.py)和[候选定义](../week2/predict/solver.py) | 主实验开启 styles，短/标准/详细概率 60/30/10%，中心 64/192/512 Token。思考中心、难度倍率、波动和调优后 M/high、L/on_long 的 280 Token 均为情景假设。早期九条手写示例仅供参考 |
 | H100 SXM 80 GB、3.35 TB/s | [NVIDIA H100 官方规格](https://www.nvidia.com/en-us/data-center/h100.html) | 官方单卡规格。48 卡总量、36/10/2 配比和仿真部署方式由项目设定 |
-| H/M/L Prefill 每副本 30,000/25,000/58,716 tok/s | [四卡 DeepSeek 测试](https://github.com/kaitakuai/experiments/tree/main/2026-07/deepseek-v4-flash-4xh100)、[BasinKV 的 Qwen4 记录](https://github.com/zellige-ai/basinkv)、[Qwen3.5-4B 单卡测评](https://oleksgorpynich.com/blog/single-gpu-inference-part-2)及[本项目取值](../week2/README.md) | H 为四卡资料约束下的假设，原测试缓存状态不够明确。M 的约 58.6K / 3.352 s 只对应约 17.5K tok/s，25K 是短输入情景外推。L 用 2,048 / 0.03488 近似，TTFT 含其他开销。三者不能统称本地冷 Prefill 实测 |
+| H/M/L Prefill 每副本 30,000/25,000/58,716 tok/s | [四卡 DeepSeek 测试](https://github.com/kaitakuai/experiments/tree/main/2026-07/deepseek-v4-flash-4xh100)、[BasinKV 的 Qwen4 记录](https://github.com/zellige-ai/basinkv)、[Qwen3.5-4B 单卡测评](https://oleksgorpynich.com/blog/single-gpu-inference-part-2)及[本项目取值](../week2/BASELINE.md) | H 为四卡资料约束下的假设，原测试缓存状态不够明确。M 的约 58.6K / 3.352 s 只对应约 17.5K tok/s，25K 是短输入情景外推。L 用 2,048 / 0.03488 近似，TTFT 含其他开销。三者不能统称本地冷 Prefill 实测 |
 | Decode、并发与组批 | [服务模型证据](../week1/batch/evidence/service.md)、[并发计算](../week2/batching/__init__.py)、[逐步调度实现](../week2/switch/engine.py) | 按批量、上下文与模型估算。24/32/48 来自项目的显存和单步时间约束，未实测目标集群。参考上下文 2,048、预留上下文 16,384、单步目标 40 ms 与每步 Token 预算是不同参数 |
 | 十档能力表与质量筛选 | [能力表](../week2/switch/policy.py)、[十档映射](../week2/predict/solver.py)、[W3 主配置](../week3/lab/paired.py) | 能力表为假设。API 的难度分布经该表转换后得到候选分数。RouteFM 走逐档分数接口。95% 是内部控制量，既非实测准确率也非公司验收标准 |
 | 路由开销、重答、TTL、切换开销 | [估时与执行入口](../week2/predict/engine.py)、[TTL](../week2/baseline/day4.py)、[切换配置](../week2/switch/policy.py) | 统一 8 ms、重答 3%、TTL 30 秒、切换固定项 2 ms 与传输项均为工程假设。禁止用厂商 API 的缓存保留时间替代本地策略 |

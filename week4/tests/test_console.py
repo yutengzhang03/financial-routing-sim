@@ -9,10 +9,10 @@ from week2.batching import decode_time
 from week2.switch.policy import BANK
 from week3.lab.ideal import HORIZON
 from week3.study import MEASURED
-from week4.config import defaults, validate, METHODS
-from week4.engine import environment, execute, adjusted_decode, stream
-from week4.report import compute
-from week4 import server
+from week4.simulation.config import defaults, validate, METHODS
+from week4.simulation.engine import environment, execute, adjusted_decode, stream
+from week4.simulation.report import compute
+from week4.console import server
 
 
 class Console(unittest.TestCase):

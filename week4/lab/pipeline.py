@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 from week2.switch.policy import BANK
-from week4.config import NAMES, check
+from week4.simulation.config import NAMES, check
 from .dataset import queries, build, digest, coverage
 from .router import features, evaluate, experiment
 from .hardware import convert, summary

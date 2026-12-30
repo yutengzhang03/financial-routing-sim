@@ -2,7 +2,7 @@
 
 **核心结论**　在 48 张 H100、每秒 15 段财报问答的高峰仿真中，保持大中小模型配卡不变，集群感知路由比固定规则平均每段节省 11.5 秒，耗时降低 24.8%，模拟准确率提高 4.76 个百分点。
 
-[15 分钟口述提纲与 Q&A](QA.md) · [E1–E3 原始报告](README.md) · [方法和来源](METHOD.md) · [设定与公式依据](../docs/FINAL_EXPERIMENT_PLAN.md) · [稳定容量数据](results/capacity_summary.csv)
+[15 分钟口述提纲与 Q&A](QA.md) · [E1–E3 原始报告](EXPERIMENTS.md) · [方法和来源](METHOD.md) · [设定与公式依据](../docs/FINAL_EXPERIMENT_PLAN.md) · [稳定容量数据](results/capacity_summary.csv)
 
 ## 1　答辩先讲哪三个结论
 
@@ -115,12 +115,12 @@ python3 -m defense.final_stats
 |---|---|---|
 | 第 7、9 页 | 多轮财报数值推理、对话与程序 | Chen 等，[ConvFinQA，EMNLP 2022](https://aclanthology.org/2022.emnlp-main.421/) · [本地分词与案例](../week2/benchmark/README.md) |
 | 第 5、8 页 | 质量约束与模型、预算联合选择 | Feng 等，[IPR](https://aclanthology.org/2025.emnlp-industry.170/) · Xue 等，[R2-Router](https://proceedings.mlr.press/v306/xue26h.html) |
-| 第 9 页 | 标称显存、服务速度来源与外推方法 | [NVIDIA H100](https://www.nvidia.com/en-us/data-center/h100.html) · [三种模型的性能依据](../week2/README.md) · [历史思考长度](../week2/lengths/README.md) |
+| 第 9 页 | 标称显存、服务速度来源与外推方法 | [NVIDIA H100](https://www.nvidia.com/en-us/data-center/h100.html) · [三种模型的性能依据](../week2/BASELINE.md) · [历史思考长度](../week2/lengths/README.md) |
 | 第 5、8 页 | 输入和解码干扰的分解依据 | Jain 等，[Performance Aware LLM Load Balancer for Mixed Workloads，EuroMLSys 2025，第 4 页](https://euromlsys.eu/pdf/euromlsys25-20.pdf#page=4) |
 | 第 7 页 | 前缀复用、分块预填充和连续组批 | [vLLM 实现说明](https://vllm.ai/blog/2025-09-05-anatomy-of-vllm) · Agrawal 等，[Sarathi-Serve，OSDI 2024](https://www.usenix.org/conference/osdi24/presentation/agrawal) |
 | 第 5、8 页 | 干扰的秒数化、解码重叠和动态权重为项目实现 | [同批估计](../week3/lab/external.py) · [动态 α](../week3/alpha/policy.py) · [权重对照](../week3/alpha/README.md) |
 | 第 12 页 | 八种调度策略的平均用时、P95 和模拟准确率 | [七种策略](results/all_strategies.csv) · [固定规则](results/e1_summary.csv)，取每秒 15 组的新对话 |
 | 第 14 页 | 七款在线路由器相对固定规则的配对变化 | [逐题回放](results/e3_keyed.csv)中的 cluster 与[基线](results/e1_runs.csv)中的 rule，按每秒 15 组和相同种子配对 |
-| 第 10–17 页 | 单模型、消融、历史路由时间、稳定容量及工程追踪 | [方法说明](METHOD.md) · [配对记录](results/paired.csv) · [容量数据](results/capacity_summary.csv) · [追踪案例](../week4/SCALING.md) |
+| 第 10–17 页 | 单模型、消融、历史路由时间、稳定容量及工程追踪 | [方法说明](METHOD.md) · [配对记录](results/paired.csv) · [容量数据](results/capacity_summary.csv) · [追踪案例](../week4/docs/SCALING.md) |
 
 论文支持设计思路，秒数估算、同批重叠和动态 α 的具体函数由本项目构造。所有相对收益均来自本项目仿真。未对公司实际设备作性能或采购承诺。

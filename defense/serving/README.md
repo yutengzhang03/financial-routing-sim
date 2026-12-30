@@ -15,7 +15,7 @@
 
 ## 统计边界
 
-以 [NVIDIA GenAI-Perf 对首 Token、请求延迟和输出吞吐的定义](https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/perf_analyzer/genai-perf/README.html) 为参考，按 [模拟器的事件时间](../../week2/switch/engine.py) 和 [控制台单次调用计时](../../week4/report.py) 复算。时间截至模型输出事件，未叠加前端显示或下游网络传输。首个输出可能是思考 Token。
+以 [NVIDIA GenAI-Perf 对首 Token、请求延迟和输出吞吐的定义](https://docs.nvidia.com/deeplearning/triton-inference-server/user-guide/docs/perf_analyzer/genai-perf/README.html) 为参考，按 [模拟器的事件时间](../../week2/switch/engine.py) 和 [控制台单次调用计时](../../week4/simulation/report.py) 复算。时间截至模型输出事件，未叠加前端显示或下游网络传输。首个输出可能是思考 Token。
 
 - 一次请求是一次模型生成。首问、追问、重新生成分别计数。提交时刻为进入副本时间减去本轮路由耗时和上下文传输耗时。
 - TTFT 等于首个 Token 生成时刻减提交时刻。TTLT 等于末个 Token 生成时刻减提交时刻，包含 TTFT。P95 先在每条轨迹计算，再对各条轨迹等权平均。整段对话准确率按末轮及其依赖评估。

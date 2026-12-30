@@ -3,11 +3,11 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
-from week4.config import defaults
-from week4.engine import environment
-from week4.live import Live, HISTORY, CHUNK
-from week4.live_server import Sessions
-from week4.report import compute
+from week4.simulation.config import defaults
+from week4.simulation.engine import environment
+from week4.simulation.live import Live, HISTORY, CHUNK
+from week4.console.sessions import Sessions
+from week4.simulation.report import compute
 
 
 class Continuous(unittest.TestCase):

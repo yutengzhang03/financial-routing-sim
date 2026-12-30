@@ -10,7 +10,7 @@ import {
   recentPage,
   nextRecent,
   chartMotion,
-} from '../static/charts.js';
+} from '../console/static/charts.js';
 
 test('recover the previous pool across interleaved requests, including H (index zero)', () => {
   const run = {

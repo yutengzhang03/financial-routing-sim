@@ -3,8 +3,8 @@
 from multiprocessing import get_context
 import secrets
 import threading
-from .config import check, validate
-from .live import serve
+from ..simulation.config import check, validate
+from ..simulation.live import serve
 
 
 class Worker:

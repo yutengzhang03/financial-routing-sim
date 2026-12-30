@@ -1,6 +1,6 @@
 # 第一周升级：连续batch与48卡服务仿真
 
-**先看 [交互报告](results/report.html) 或 [简要结果](results/REPORT.md)。** 采用vLLM式逐步调度规则，服务耗时仍来自有来源约束的估算；没有执行模型或租GPU。单轮基线见[上级目录](../README.md)。
+**先看 [交互报告](results/report.html) 或 [简要结果](results/REPORT.md)。** 采用vLLM式逐步调度规则，服务耗时仍来自有来源约束的估算；没有执行模型或租GPU。单轮基线见[上级目录](../BASELINE.md)。
 
 ## 运行
 

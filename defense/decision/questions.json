@@ -1,0 +1,27 @@
+{
+  "route": {
+    "type": "choice",
+    "instructions": "Select the least expensive candidate likely to answer the current financial question correctly given its history. L, M, H indicate increasing model capability. No answer generation.",
+    "criteria": {
+      "L_off": "Qwen3.5-4B, off, 0 extra reasoning tokens",
+      "L_on_short": "Qwen3.5-4B, on_short, 200 extra reasoning tokens",
+      "L_on_long": "Qwen3.5-4B, on_long, 400 extra reasoning tokens",
+      "M_off": "Qwen4-35B-A3B-FP8, off, 0 extra reasoning tokens",
+      "M_low": "Qwen4-35B-A3B-FP8, low, 100 extra reasoning tokens",
+      "M_high": "Qwen4-35B-A3B-FP8, high, 400 extra reasoning tokens",
+      "M_xhigh": "Qwen4-35B-A3B-FP8, xhigh, 800 extra reasoning tokens",
+      "H_off": "DeepSeek-V4-Flash, off, 0 extra reasoning tokens",
+      "H_high": "DeepSeek-V4-Flash, high, 400 extra reasoning tokens",
+      "H_max": "DeepSeek-V4-Flash, max, 800 extra reasoning tokens"
+    }
+  },
+  "difficulty": {
+    "type": "choice",
+    "instructions": "How many arithmetic operations are needed for the current question starting from the report? Count arithmetic behind reused earlier results. Simple number retrieval does not count.",
+    "criteria": {
+      "lookup": "No arithmetic, direct retrieval",
+      "single": "One arithmetic operation",
+      "multi": "Two or more arithmetic operations"
+    }
+  }
+}

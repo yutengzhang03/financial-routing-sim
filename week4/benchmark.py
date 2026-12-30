@@ -5,9 +5,9 @@ from concurrent.futures import ProcessPoolExecutor
 from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from .config import defaults
+from .simulation.config import defaults
 import week3
-from .report import compute
+from .simulation.report import compute
 
 SETUPS = ("expected", "cluster", "double", "boost", "alt-cards", "alt-speed")
 

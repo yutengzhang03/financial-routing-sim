@@ -9,7 +9,7 @@ from statistics import median
 from threading import Barrier
 from urllib.parse import urlsplit
 
-from week4.config import check, num
+from week4.simulation.config import check, num
 from .dataset import candidates, queries, digest
 from .hardware import batches, config, stamp
 

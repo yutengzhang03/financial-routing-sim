@@ -4,7 +4,7 @@
 
 ## 1. Router 数据与验证
 
-![Router 评测页面](../preview/lab-router.png)
+![Router 评测页面](../docs/preview/lab-router.png)
 
 历史配对样例来自 BizFinBench.v2，复用同一输入下 Luna 和 Qwen Flash 的已有真实作答判分。427 轮 ConvFinQA 仍是正式仿真的唯一题库，不把执行模型的仿真正误用作训练真值。
 
@@ -61,7 +61,7 @@ python3 -m week4.lab collect week4/lab/examples/unanswered.json --models week4/l
 
 ## 2. GPU 测试与校准
 
-![GPU 性能矩阵](../preview/lab-gpu.png)
+![GPU 性能矩阵](../docs/preview/lab-gpu.png)
 
 先从仿真控制台导出当前硬件 JSON，运行 plans，为每个已部署模型池生成独立测试计划。修改实际引擎、版本、卡型和并行方式。每个部署的结果独立保存。示例的 3 种长度 × 3 档批量，每点预热 1 次，正式重复 3 次，保留 36 条原始记录。
 

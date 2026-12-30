@@ -1,0 +1,6 @@
+key,version,n,hits,p50_ms,L_off,top,top_n
+joey,baseten/joey-1-20261029,427,163,934.22,34,L/on_short,164
+nemotron,nvidia/nemotron-3.5-decision-8b-20261208,427,315,894.83,345,L/off,345
+flash12,perplexity/pplx-decider-flash-v1.2-20261016,427,294,828.87,200,M/off,203
+decider12,perplexity/pplx-decider-v1.2-20261016,427,378,801.74,78,M/low,156
+drex,nace-ai/drex-max-finance-20261110,427,319,1062.49,25,M/off,173

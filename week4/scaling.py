@@ -8,8 +8,8 @@ from pathlib import Path
 from statistics import mean
 from week2.switch.policy import steps_for
 from week2.predict.solver import action_table
-from .engine import environment, execute
-from .config import defaults, validate
+from .simulation.engine import environment, execute
+from .simulation.config import defaults, validate
 
 
 def scenario(kind):
