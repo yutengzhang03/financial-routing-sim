@@ -1,6 +1,8 @@
 """Exercise the web bundle and the independent report worker after package moves."""
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +14,18 @@ from week4.simulation.config import defaults
 
 
 class Entrypoints(unittest.TestCase):
+    def test_console_commands(self):
+        for module in ("finroute", "week4"):
+            with self.subTest(module=module):
+                result = subprocess.run(
+                    [sys.executable, "-B", "-m", module, "--help"],
+                    cwd=server.ROOT.parent,
+                    capture_output=True,
+                    check=True,
+                    timeout=20,
+                )
+                self.assertIn(b"--port", result.stdout)
+
     def test_web_bundle(self):
         for route, filename in server.FILES.items():
             with self.subTest(route=route):

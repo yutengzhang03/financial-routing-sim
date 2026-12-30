@@ -1,9 +1,9 @@
-# Week 4 · 路由控制台与可观测性
+# Finroute · 路由控制台与可观测性
 
 在仓库根目录运行以下命令，需要 Python 3.10 或更高版本。
 
 ```bash
-python3 -m week4
+python3 -m finroute
 ```
 
 打开 [控制台](http://127.0.0.1:8956/)。用 `--port` 修改端口，按 Ctrl+C 停止。前端随服务一起提供，无需单独构建。

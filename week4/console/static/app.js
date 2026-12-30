@@ -2755,7 +2755,7 @@ async function init() {
   const current = await api('meta');
   if (!current.deviceProfiles || !Array.isArray(current.defaults?.extra)) {
     $('run').disabled = true;
-    throw Error('后端版本过旧。请在 gf2 目录重启 python3 -m week4，再刷新页面。');
+    throw Error('后端版本过旧。请在项目根目录运行 python3 -m finroute 重启服务，再刷新页面。');
   }
   meta = current;
   gridRows = await api('grid').catch(() => []);

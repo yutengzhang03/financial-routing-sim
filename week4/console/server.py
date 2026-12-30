@@ -192,11 +192,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--port", default=8956, type=int)
+    parser = argparse.ArgumentParser(prog="finroute", description="Finroute · 路由控制台")
+    parser.add_argument("--port", default=8956, type=int, help="本机端口，默认 8956")
     port = parser.parse_args().port
     with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
-        print("Finroute · W4   http://127.0.0.1:" + str(server.server_port), flush=True)
+        print("Finroute · 路由控制台   http://127.0.0.1:" + str(server.server_port), flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

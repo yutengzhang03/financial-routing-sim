@@ -9,10 +9,10 @@ Finroute 在相同的金融问答流量下比较模型选择、思考强度和�
 在仓库根目录使用 Python 3.10 或更高版本启动控制台。
 
 ```bash
-python3 -m week4
+python3 -m finroute
 ```
 
-打开 [Finroute 控制台](http://127.0.0.1:8956)。端口被占用时可通过 `--port` 指定其他端口。按 `Ctrl+C` 停止服务。
+在 macOS 或 Linux 上也可以直接运行 `./finroute.py`。打开 [Finroute 控制台](http://127.0.0.1:8956)。端口被占用时可通过 `--port` 指定其他端口。按 `Ctrl+C` 停止服务。
 
 第一次使用，建议从一次配卡对照开始。
 

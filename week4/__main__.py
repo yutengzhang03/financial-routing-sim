@@ -1,4 +1,4 @@
-"""Finroute W4 offline console. Run python3 -m week4 from the repository."""
+"""Compatibility entry point for the Finroute console."""
 
 from .console.server import main
 
