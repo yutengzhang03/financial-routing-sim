@@ -3,7 +3,6 @@
 当前只展示动态页面。静态版保留在Git历史（9778d92及之前），不再作为当前入口。
 
 ```bash
-cd /Users/yutengz/Desktop/gf2
 python3 -m demo.server
 ```
 
